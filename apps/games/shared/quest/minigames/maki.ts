@@ -21,6 +21,12 @@ export const maki = puzzleRace<Level, Tap[]>({
   name: 'Maki Race',
   how: 'Sort the sushi: 4 of a kind close a box. Close every box first to win.',
   controls: 'Tap a box to send its last piece round the belt',
+  tips: [
+    'Everyone gets the same level. First to clear it wins.',
+    'Use the spare box to hold a piece you don’t need yet.',
+    'Look a few pieces ahead before you tap.',
+    'The others place in the order they finish.',
+  ],
   runMs: 150_000,
   make: makiRaceLevel,
   parseAnswer(raw) {

@@ -56,6 +56,7 @@ interface Race {
   name: string;
   how: string;
   controls: string;
+  tips?: string[];
   runMs: number;
 }
 
@@ -75,6 +76,7 @@ function base(race: Race, rank: (d: RaceData) => string[][], winners: (d: RaceDa
     name: race.name,
     how: race.how,
     controls: race.controls,
+    tips: race.tips,
     players: { min: 2, max: 24 },
     round: true,
     duel: true,

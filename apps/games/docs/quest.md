@@ -302,10 +302,22 @@ wheel of minigames on the TV spins and lands on it before its intro card; phones
 only once it lands. The intro card has no clock: the host starts the minigame (or it starts
 once everyone playing is ready), and can skip it for another, when the wheel spins again.
 
-**Practice.** On the intro card, anyone who doesn't know a minigame can tap Practice and
-play it on their own phone while the others get ready: the minigame's own rules, run on
-that phone with dice of its own, so it's never a preview of the real one. It doesn't count,
-nobody else sees it, and the TV doesn't change. It ends when the minigame starts.
+**Practice.** On the intro card, anyone playing the minigame can tap Practice, and the
+whole room goes into practice: a Practice banner across the top of every phone and the TV,
+and an End practice button for everyone in the game. Each phone playing it plays its own
+run, with Play again: the minigame's own rules, run on that phone with dice of its own, so
+it's never a preview of the real one, against the computer where it needs someone else.
+Nothing counts and nothing goes on the board; those sitting it out and the TV just see that
+the room is practicing. While it's on, Start, I'm ready and A different minigame wait (the
+host can still pause). Anyone tapping End practice takes everyone back to the intro card,
+with who's ready as it was (if the last one not ready left meanwhile, it starts then). A
+phone that reloads comes back into practice, and practice rolls nothing, so the real
+minigame is the same either way.
+
+**How to play.** The intro card's **?** opens how to play it: its line on how, the
+controls, how places pay in Quest and a few tips (each minigame's `tips`). The TV's intro
+has a box along the bottom that shows the same lines one at a time, a new one every 5
+seconds, and holds while the party is paused.
 
 | Kind | How it works | First ones |
 | --- | --- | --- |
