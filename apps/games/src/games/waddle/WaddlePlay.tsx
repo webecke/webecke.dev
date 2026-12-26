@@ -55,7 +55,7 @@ export function WaddlePlay({ round }: { round: Round }) {
   // come back to (or one already solved) was counted when it started.
   usePlayStart('waddle', saved ? null : round.key);
   // A fresh round gets a new look (turned, recolored); a round you come back to keeps its own.
-  const [view, setView] = useState<View>(() => saved?.view ?? randomView(round.size));
+  const [view, setView] = useState<View>(() => saved?.view ?? randomView(puzzleFor(round)));
   const puzzle = useMemo(() => turnPuzzle(puzzleFor(round), view.turn), [round, view.turn]);
   // An unfinished round keeps the mode it started in; anything else uses today's choice.
   const [mode, setMode] = useState<Mode>(saved && !saved.done ? saved.mode : loadMode());
@@ -243,7 +243,7 @@ export function WaddlePlay({ round }: { round: Round }) {
   function playAgain() {
     trackPlay('waddle');
     // A new look, never the same as this one: the same puzzle shouldn't look the same twice running.
-    setView(randomView(round.size, Math.random, view));
+    setView(randomView(puzzleFor(round), Math.random, view));
     setMode(loadMode());
     const on = loadSuperPenguin();
     setSuperOn(on);
