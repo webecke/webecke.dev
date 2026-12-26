@@ -61,6 +61,7 @@ import { useStreamPort, type StreamPort } from './stream';
 import { useHoldScreens } from './clock';
 import { useOpenParty } from './open';
 import { PauseButton, PausedCover } from './Pause';
+import { RoomMenu, askEndParty, askLeave } from './RoomMenu';
 import { forgetLastRoom, saveLastRoom, seatId } from './storage';
 import { useBackToParty } from './back';
 
@@ -292,10 +293,15 @@ export function PartyRoom({ code }: { code: string }) {
       }
       action={
         // In the lobby the code card has This screen is the TV; during a game it's here.
+        // The party menu (Leave, and the host's End the party) too: a game that opens early
+        // (Quest) replaces the lobby, where they are otherwise.
         act && (
-          <ButtonLink href={`/party/${room.code}/tv`} variant="ghost" size="icon" aria-label="This screen is the TV" title="This screen is the TV">
-            <Tv />
-          </ButtonLink>
+          <>
+            <ButtonLink href={`/party/${room.code}/tv`} variant="ghost" size="icon" aria-label="This screen is the TV" title="This screen is the TV">
+              <Tv />
+            </ButtonLink>
+            {you && <RoomMenu you={you} gameOn={act.winners === null} send={sock.send} disabled={disabled} />}
+          </>
         )
       }
     >
@@ -450,13 +456,7 @@ function Lobby({ room, you, send, disabled }: { room: RoomView; you: SeatView | 
         {you && (
           <Button
             variant="ghost"
-            onClick={() => {
-              if (confirm(`Leave the party? ${you.wins ? 'Your wins go with you.' : ''}`)) {
-                send({ t: 'leave' });
-                forgetLastRoom();
-                navigate('/');
-              }
-            }}
+            onClick={() => askLeave(you, send)}
             disabled={disabled}
           >
             <LogOut /> Leave the party
@@ -466,9 +466,7 @@ function Lobby({ room, you, send, disabled }: { room: RoomView; you: SeatView | 
           <Button
             variant="ghost"
             className="text-destructive hover:text-destructive"
-            onClick={() => {
-              if (confirm('End the party for everyone? Every phone and TV leaves the room, and the code stops working.')) send({ t: 'end-party' });
-            }}
+            onClick={() => askEndParty(send)}
             disabled={disabled}
           >
             <OctagonX /> End the party
