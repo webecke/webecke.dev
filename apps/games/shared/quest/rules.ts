@@ -113,11 +113,6 @@ export interface QuestSettings {
   teams: Teams;
   /** Three Bonus Boxes at the end. */
   bonus: boolean;
-  /**
-   * `library`: The Library, any minigame on its own (no board, no marbles, nothing counts;
-   * see "The Library" below). Left out: the full Quest.
-   */
-  mode?: 'library';
 }
 
 export const DEFAULT_SETTINGS: QuestSettings = { map: 'mountain', rounds: 10, teams: 'solo', bonus: false };
@@ -126,14 +121,13 @@ export function parseSettings(raw: unknown): QuestSettings | null {
   const s = raw as Partial<QuestSettings> | null;
   if (!s || typeof s !== 'object') return null;
   if (!(s.map! in MAPS) || !ROUNDS.includes(s.rounds as Rounds) || !(s.teams! in TEAM_SIZES) || typeof s.bonus !== 'boolean') return null;
-  if (s.mode !== undefined && s.mode !== 'library' && (s.mode as string) !== 'quest') return null;
-  // The Library is everyone for themselves: teams don't come into it.
-  if (s.mode === 'library') return { map: s.map!, rounds: s.rounds as Rounds, teams: 'solo', bonus: s.bonus, mode: 'library' };
+  // Anything else is left out: settings saved when The Library was a setting (`mode:
+  // 'library'`) read as the full Quest's, the rest kept.
   return { map: s.map!, rounds: s.rounds as Rounds, teams: s.teams!, bonus: s.bonus };
 }
 
-/** The Library (any minigame on its own), not the full Quest. */
-export const isLibrary = (d: { settings: QuestSettings }) => d.settings.mode === 'library';
+/** The Library is open (any minigame on its own), not the full Quest or its pick step. */
+export const isLibrary = (d: QuestData) => !!d.library;
 
 // ---------- The data ----------
 
@@ -259,6 +253,12 @@ export interface QuestData {
   box: { space: number; price: number };
   /** The Library: the last minigame's places (seat keys, each list a tie), for its results. */
   last?: { id: MinigameId; places: string[][]; players: string[] } | null;
+  /**
+   * The Library is open (the host's Go to the Library in the pick step): the pick step's teams
+   * and who was waiting, as they were then, for Back to Quest setup. Missing or null: the full
+   * Quest, or its pick step.
+   */
+  library?: { pieces: Piece[]; waiting: string[] } | null;
 }
 
 export type QuestMessage =
@@ -293,6 +293,8 @@ export type QuestMessage =
   // The host changes the settings during the pick step.
   | { t: 'settings'; settings: QuestSettings }
   | { t: 'go' }
+  // The host opens The Library from the pick step.
+  | { t: 'library' }
   // The Library, the host's: play this minigame (a duel's two named, or two at random), spin
   // the wheel, the same one again, back to the list, or back to Quest's setup.
   | { t: 'play'; id: MinigameId; two?: [string, string] }
@@ -353,6 +355,7 @@ export function parseMessage(raw: unknown): QuestMessage | null {
       const two = m.two as unknown[];
       return Array.isArray(two) && two.length === 2 && two.every((k) => typeof k === 'string') && two[0] !== two[1] ? { t: 'play', id, two: [two[0] as string, two[1] as string] } : null;
     }
+    case 'library':
     case 'spin':
     case 'again':
     case 'menu':
@@ -368,10 +371,17 @@ export function parseMessage(raw: unknown): QuestMessage | null {
 /**
  * Saved data as this code reads it: a Quest saved by an older version (still going in its
  * room) may have a piece that's since been taken out (the Box), which becomes its
- * replacement, or a minigame that's since been taken out (Dial), which `dropGone` moves
- * past. Returns the same object when there's nothing to change.
+ * replacement; one from when The Library was a setting (`mode: 'library'`) has that
+ * setting, which goes, and if it's open, `library` instead (back to setup finds everyone on
+ * their own piece, as it did then); and a minigame that's since been taken out (Dial),
+ * which `dropGone` moves past. Returns the same object when there's nothing to change.
  */
 export function upgrade(d: QuestData): QuestData {
+  const { mode, ...settings } = d.settings as QuestSettings & { mode?: unknown };
+  if (mode !== undefined) {
+    d = { ...d, settings };
+    if (mode === 'library' && d.phase !== 'pick' && !d.library) d = { ...d, library: { pieces: d.pieces, waiting: [] } };
+  }
   if (!d.pieces.every((p) => p.token === null || isToken(p.token))) {
     d = { ...d, pieces: d.pieces.map((p) => (p.token === null || isToken(p.token) ? p : { ...p, token: tokenNow(p.token) })) };
   }
@@ -462,7 +472,6 @@ function newPiece(map: QuestMap, players: string[], extra: Partial<Piece> = {}):
 }
 
 export function start(players: ActivitySeat[], settings: QuestSettings, ctx: ActivityCtx): ActivityChange<QuestData> {
-  if (settings.mode === 'library') settings = { ...settings, teams: 'solo' };
   const size = TEAM_SIZES[settings.teams];
   // It opens with whoever is here, the host alone too: the rest join the pick step as they arrive.
   if (players.length < 1) return { error: 'Quest needs someone to play.' };
@@ -632,10 +641,15 @@ function applyPick(d: QuestData, seat: string, host: boolean, msg: QuestMessage,
       return newSettings(d, msg.settings, ctx);
     case 'go':
       if (!host) return { error: 'Only the host can start.' };
-      // The Library takes one person; the full Quest needs two.
-      if (!isLibrary(d) && d.pieces.flatMap((p) => p.players).length + d.waiting.length < 2) return { error: 'Quest needs at least 2 players.' };
+      if (d.pieces.flatMap((p) => p.players).length + d.waiting.length < 2) return { error: 'Quest needs at least 2 players.' };
       if (tvs === 0) return { error: 'Quest plays on a TV. Open this party on one first.' };
-      return { data: isLibrary(d) ? openLibrary(d, ctx) : beginGame(d, ctx) };
+      return { data: beginGame(d, ctx) };
+    case 'library':
+      // The Library takes one person; the full Quest needs two.
+      if (!host) return { error: 'Only the host can open The Library.' };
+      if (d.pieces.flatMap((p) => p.players).length + d.waiting.length < 1) return { error: 'The Library needs someone in it.' };
+      if (tvs === 0) return { error: 'The Library plays on a TV. Open this party on one first.' };
+      return { data: openLibrary(d, ctx) };
     default:
       return { error: 'Pick your team first.' };
   }
@@ -1291,15 +1305,35 @@ export function libraryFit(id: MinigameId, n: number): string | null {
 /** Every minigame that can be played with this many, in the list's order. */
 export const libraryFits = (n: number): MinigameId[] => MINIGAME_IDS.filter((id) => libraryFit(id, n) === null);
 
-/** The host started The Library from the pick step: everyone's their own piece (free picks for anyone who didn't), then the list. */
+/**
+ * The host opened The Library from the pick step: everyone's their own piece (free picks for
+ * anyone who didn't), then the list. The pick step's teams are kept in `library` for Back to
+ * Quest setup.
+ */
 function openLibrary(d: QuestData, ctx: ActivityCtx): QuestData {
   const map = mapOf(d);
+  const setup = { pieces: d.pieces, waiting: d.waiting };
   const everyoneIn = [...d.pieces.flatMap((p) => p.players), ...d.waiting];
   const kept = d.pieces.filter((p) => p.players.length).map((p) => ({ ...p, players: p.players.slice(0, 1) }));
   const mine = new Set(kept.map((p) => p.players[0]));
   const more = everyoneIn.filter((k) => !mine.has(k)).slice(0, Math.max(0, MAX_PIECES - kept.length));
   d = fillPicks({ ...d, pieces: [...kept, ...more.map((k) => newPiece(map, [k]))], waiting: [] }, ctx.rand);
-  return toLibrary({ ...d, round: 0, played: [] });
+  return toLibrary({ ...d, round: 0, played: [], library: setup });
+}
+
+/**
+ * Back to Quest's pick step from The Library: the teams, pieces and colors as they were when
+ * it opened (anyone who's left since is off theirs), and anyone who joined in The Library
+ * picks like a newcomer (solo, a piece of their own; with teams, not on one yet).
+ */
+function closeLibrary(d: QuestData): QuestData {
+  const setup = d.library ?? { pieces: [], waiting: [] };
+  const placed = new Set([...setup.pieces.flatMap((p) => p.players), ...setup.waiting]);
+  const newcomers = everyone(d).filter((k) => !placed.has(k));
+  const solo = d.settings.teams === 'solo';
+  const pieces = solo ? [...setup.pieces, ...newcomers.map((k) => newPiece(mapOf(d), [k]))] : setup.pieces;
+  const waiting = solo ? setup.waiting : [...setup.waiting, ...newcomers];
+  return { ...toLibrary(d), phase: 'pick', last: null, round: 0, played: [], library: null, pieces, waiting };
 }
 
 /** Back to the list: nothing picked, nobody ready. */
@@ -1401,9 +1435,9 @@ function applyLibrary(d: QuestData, host: boolean, msg: QuestMessage, ctx: Activ
       if (d.phase === 'minigame') return { error: 'A minigame is on. Wait for it to end.' };
       return { data: { ...toLibrary(d), last: null } };
     case 'setup':
-      // Back to Quest's first step, everyone still on their piece: the host can switch to the full Quest there.
+      // Back to Quest's first step, its teams as they were: the host can start the full Quest there.
       if (d.phase === 'minigame') return { error: 'A minigame is on. Wait for it to end.' };
-      return { data: { ...toLibrary(d), phase: 'pick', last: null, round: 0, played: [] } };
+      return { data: closeLibrary(d) };
   }
   return null;
 }
@@ -1433,6 +1467,7 @@ function practice(d: QuestData, seat: string, host: boolean, on: boolean, ctx: A
 /** A message from a seat. `tvs`: how many TVs are here, when the room says (Start needs one). */
 export function apply(d: QuestData, seat: string, host: boolean, msg: QuestMessage, ctx: ActivityCtx, tvs?: number): ActivityChange<QuestData> {
   if (d.phase === 'pick') return applyPick(d, seat, host, msg, ctx, tvs);
+  if (msg.t === 'library') return { error: 'The Library opens from Quest’s setup.' };
   if (isLibrary(d)) {
     const c = applyLibrary(d, host, msg, ctx);
     if (c) return c;
@@ -1588,6 +1623,11 @@ export function leave(d: QuestData, seat: string, ctx: ActivityCtx): QuestData {
     return d;
   }
   d = { ...d, waiting: d.waiting.filter((k) => k !== seat), ready: d.ready.filter((k) => k !== seat) };
+  // The Library: they're off the team they'll come back to in setup, too.
+  if (d.library) {
+    const setup = offTeam({ ...d, pieces: d.library.pieces }, seat);
+    d = { ...d, library: { pieces: setup.pieces, waiting: d.library.waiting.filter((k) => k !== seat) } };
+  }
   const i = pieceOf(d, seat);
   if (i < 0) return d;
   const p = d.pieces[i]!;
@@ -1647,6 +1687,8 @@ export interface PieceView {
 export interface QuestView {
   map: MapId;
   settings: QuestSettings;
+  /** The Library is open (any minigame on its own), not the full Quest or its pick step. */
+  library: boolean;
   round: number;
   rounds: number;
   double: boolean;
@@ -1709,6 +1751,7 @@ export function view(d: QuestData, looking: Looking): QuestView {
   return {
     map: d.settings.map,
     settings: d.settings,
+    library: isLibrary(d),
     round: d.round,
     rounds: d.settings.rounds,
     double: isDouble(d),

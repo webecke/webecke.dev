@@ -14,6 +14,7 @@ import { MINIGAMES, MINIGAME_IDS, type MinigameId } from '../../../shared/quest/
 import { libraryFit, type PieceView, type QuestMessage, type QuestView } from '../../../shared/quest/rules';
 import type { StreamPort } from '../../party/stream';
 import type { useFullscreen } from '../../tv';
+import { LIBRARY_ORDER } from './library-order';
 import { loadMinigame, minigameIcon } from './minigames/index';
 import { MinigameIntro, MomentScene, Portrait, Wheel as MomentWheel } from './moments';
 import { MomentFrame, ordinal } from './moments/parts';
@@ -164,11 +165,12 @@ function Picker({ v, send, disabled }: { v: QuestView; send: Send; disabled: boo
   );
 }
 
+
 /** Every minigame: its icon, name and how to play; greyed, with why, when it doesn't fit `n` people. */
 function MinigameList({ n, onPick, disabled }: { n: number; onPick?: (id: MinigameId) => void; disabled?: boolean }) {
   return (
     <ul className="grid gap-2 sm:grid-cols-2" aria-label="Minigames">
-      {MINIGAME_IDS.map((id) => {
+      {LIBRARY_ORDER.map((id) => {
         const g = MINIGAMES[id];
         const Icon = minigameIcon(id);
         const why = libraryFit(id, n);
@@ -427,7 +429,7 @@ function TvLineup({ v, host }: { v: QuestView; host: string }) {
     <>
       {/* Three rows, however many minigames there are. */}
       <ul className="mt-[1.6rem] grid min-h-0 flex-1 content-center gap-[1rem]" style={{ gridTemplateColumns: `repeat(${Math.ceil(MINIGAME_IDS.length / 3)}, minmax(0, 1fr))` }} aria-label="Minigames">
-        {MINIGAME_IDS.map((id) => {
+        {LIBRARY_ORDER.map((id) => {
           const Icon = minigameIcon(id);
           const why = libraryFit(id, people.length);
           return (
