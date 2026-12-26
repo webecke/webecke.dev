@@ -753,6 +753,7 @@ with the shelf's games going by while none is picked (`.party-marquee` in
   `src/games/tuned/awards.ts`: Clue of the night, Golden ear, Lost in space; its sounds
   play in time), Clash of Quips (who won the Grand Melee), Goat Royale and Rang Riot (`quick`: no drumroll, since
   everyone just watched it) use it; Quest has its own. A new game with places should too.
+  Each step's score is hidden until it counts up, as the step comes in (never a 0 while it waits).
   So phones don't give the winner away, a game may set `finaleMs` in its screens: while a
   TV is on, phones that saw the game end say "Look up!" that long first. The host's What
   next? is there throughout.
@@ -979,8 +980,14 @@ then marbles: they "won all the marbles".
   spaces still to go, `steps`; slides don't count), what each space did, the counts in the
   standings moving as it happens. The big moments fill the screen (`moments/`): the round
   card, whose turn it is, the **minigame wheel** (`Wheel.tsx`; see below), a minigame's intro (who's ready, and the host it's waiting for), the duel's face-off, a Box
-  bought (`BoxBought` with the Box opening, `box.tsx`), the payout (people who tie share a step, each with their own column and purse), and the final standings
-  with any bonus Boxes. They're set in the map's scene (`moments/scene.tsx`: Goat Mountain
+  bought (`BoxBought` with the Box opening, `box.tsx`), the payout (people who tie share a step, each with their own column and purse;
+  a podium too wide for the screen shrinks to fit), and the final standings with any bonus Boxes. The payout leaves the
+  standings showing beside it: each person's marbles fall into their purse one by one, last place first and the winner
+  last, and the purse's "+7" and their total in the standings tick up together as each lands (`moments/payoutPlan.ts`
+  says when, well within `PAYOUT_MS`; `tests/quest-payout.test.ts`), then the rows slide to their new order. The TV's
+  standings order and number places by the counts it has shown, so they never run ahead of the board, and rows slide
+  rather than jump. Numbers that count up on the TV (here and in the party's finale) are JavaScript (`src/countUp.ts`),
+  not a CSS counter, which Safari leaves on 0 until it's done; one shows its real total until its turn, never a 0. They're set in the map's scene (`moments/scene.tsx`: Goat Mountain
   at dusk, sunset over the Isles, space round the Station). On a map where the Box moves, the board then shows it drifting
   across the water to its new beach or beaming out and into its new room (`Delivery`). Sounds are made on the page (`sound.ts`), on until turned off.
   **The camera** follows whose turn it is: on a turn the board zooms in (1.8×) on that goat, a little
