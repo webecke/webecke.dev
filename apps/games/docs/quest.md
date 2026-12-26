@@ -195,7 +195,7 @@ with 14 marbles" is a real worry. Buying one tears the Box open on the TV: insid
 | **Duel** | Pick another piece to duel (see "Duels") |
 | **Surprise** | A card from the Surprise deck, shown on the TV |
 | **Fork** | Pick a way |
-| **Box space** | The summit, a beach, a room: +10 marbles for landing on it, the Box there or not; the Box is offered here when it's here |
+| **Box space** | The summit, a beach, a room: +10 marbles for landing on it, the Box there or not; the Box is offered here when it's here. It looks the same on every map: a gold tile with a cardboard box on it |
 
 **Surprise cards** are short and happen to everyone or to you: a marble shower (everyone
 +2), a rockslide (back 3 spaces), a gust (swap places with a random goat), a gift (give 5

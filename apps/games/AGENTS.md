@@ -848,7 +848,9 @@ then marbles: they "won all the marbles".
     way?"; the phone's buttons carry the same badges by the way's name.
     `tests/quest-forks.test.ts` checks every fork on every map.
   - Spaces: marbles, thorns, power-ups, the Shop, duels, surprises and Box spots (`land`
-    in `shared/quest/rules.ts`). The TV draws the Box standing on its space (`BoxOnSpot`,
+    in `shared/quest/rules.ts`). Each map dresses the tiles its own way (`board/SpaceMark.tsx`),
+    except the Box's spaces: the summit, a beach and a room are the same gold tile with a
+    cardboard box on it on every map, the Box there or not. The TV draws the Box standing on its space (`BoxOnSpot`,
     `Delivery` and `boxBase` in `QuestPages.tsx`; the summit's too), and goats on the
     Box's space stand either side of it (`goatXY`), on the left only by the standings. The pages' words for each map (fork names, its Box rule,
     the goats' outfit) are `src/games/quest/maps.tsx`; each map's scene and way between
