@@ -12,7 +12,9 @@ import {
   BOX_PRICE,
   BOX_SPACE_MARBLES,
   DECIDE_MS,
+  DUEL_PICK_MS,
   MAX_PIECES,
+  ROLL_MS,
   SPACE_MARBLES,
   parseMessage,
   DEFAULT_SETTINGS,
@@ -105,6 +107,23 @@ function wait(d: QuestData): QuestData {
 function firstTurn(d: QuestData): QuestData {
   d = { ...d, order: d.pieces.map((_, i) => i) };
   return wait(d);
+}
+
+/**
+ * The clock on `d` runs `ms` from `from`: pages (the phones' countdown, the TV's seconds) see
+ * all of it, and time's up comes at its end, not a millisecond before.
+ */
+function clockRuns(d: QuestData, from: number, ms: number) {
+  const was = t;
+  expect(d.until).toBe(from + ms);
+  t = from;
+  expect(view(d, looking('ann')).endsIn).toBe(ms);
+  expect(view(d, looking(null)).endsIn).toBe(ms);
+  t = from + ms - 1;
+  expect(timeout(d, ctx())).toBeNull();
+  t = from + ms;
+  expect(timeout(d, ctx())).not.toBeNull();
+  t = was;
 }
 
 const who = (d: QuestData) => rollerOf(d.pieces[d.turn!.piece]!)!;
@@ -507,6 +526,13 @@ describe('a turn', () => {
     expect(d.turn!.die).toBe('steady');
   });
 
+  it('gives 30 seconds to roll', () => {
+    expect(ROLL_MS).toBe(30_000);
+    const d = firstTurn(begin(['Ann', 'Ben']));
+    expect(d.phase).toBe('roll');
+    clockRuns(d, t, 30_000);
+  });
+
   it('rolls by itself when time runs out, and the next teammate rolls next time', () => {
     let d = firstTurn(begin(['Ann', 'Ben', 'Cat', 'Dan'], { teams: 'pairs' }));
     const first = rollerOf(d.pieces[0]!);
@@ -566,6 +592,24 @@ describe('a turn', () => {
     expect(e.pieces[0]!.at).toBe(4);
   });
 
+  it('gives 30 seconds to pick a way at a fork, from when the TV has shown the goat get there', () => {
+    expect(DECIDE_MS).toBe(30_000);
+    let d = firstTurn(begin(['Ann', 'Ben']));
+    d = rollA(d, 4);
+    expect(d.phase).toBe('fork');
+    clockRuns(d, d.showUntil, 30_000);
+  });
+
+  it('gives 30 seconds at the Shop, passing it or landing on it', () => {
+    for (const roll of [3, 1]) {
+      let d = firstTurn(begin(['Ann', 'Ben']));
+      d = { ...d, pieces: d.pieces.map((q, i) => (i === 0 ? { ...q, at: 6, marbles: 9 } : q)) };
+      d = rollA(d, roll);
+      expect(d.phase).toBe('shop');
+      clockRuns(d, d.showUntil, 30_000);
+    }
+  });
+
   it('stops when passing the Shop, sells power-ups, then walks on', () => {
     let d = firstTurn(begin(['Ann', 'Ben']));
     d = { ...d, pieces: d.pieces.map((q, i) => (i === 0 ? { ...q, at: 6, marbles: 9 } : q)) };
@@ -617,6 +661,17 @@ describe('the Box at the summit', () => {
     expect(d.pieces[0]).toMatchObject({ at: 2, boxes: 0, marbles: BOX_PRICE + 2 });
     expect(boxes(d).at(-1)).toMatchObject({ bought: false, skipped: true });
     expect(d.phase).toBe('moved');
+  });
+
+  it('gives 30 seconds to answer the offer, then buys it', () => {
+    let d = climbing(11, BOX_PRICE);
+    d = rollA(d, 1);
+    expect(d.phase).toBe('box');
+    clockRuns(d, d.showUntil, 30_000);
+    t = d.showUntil + 30_000;
+    d = timeout(d, ctx())!;
+    expect(d.pieces[0]).toMatchObject({ boxes: 1 });
+    expect(boxes(d).at(-1)).toMatchObject({ bought: true, piece: 0 });
   });
 
   it('is bought when time runs out on the offer', () => {
@@ -748,6 +803,12 @@ describe('duels', () => {
     expect(d.phase).toBe('duel');
     return d;
   }
+
+  it('still gives 15 seconds to pick a rival', () => {
+    expect(DUEL_PICK_MS).toBe(15_000);
+    const d = atDuel();
+    clockRuns(d, d.showUntil, 15_000);
+  });
 
   it('plays a two-player minigame, and the winner takes up to 10 marbles', () => {
     let d = atDuel();
