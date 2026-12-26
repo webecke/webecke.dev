@@ -6,7 +6,6 @@
  * board draws it with these.
  */
 import { MAP_W, type MapId, type QuestMap } from '../../../../shared/quest/map';
-import { MOUNTAIN_SAFE } from '../../../../shared/quest/maps/mountain';
 import { HOP_MS, slideMs } from '../../../../shared/quest/rules';
 import { legPoint, trailLegs, type TrailLeg, type XY } from './geometry';
 
@@ -169,36 +168,12 @@ export function slotOffsets(n: number, x = MAP_W / 2): XY[] {
 }
 
 /**
- * Where the Box's foot is when it waits at a space. One that moves sits right on its space's
- * tile, a touch low, and goats there stand beside it (`besideBox`). Goat Mountain's never
- * moves, and the summit is the end of the climb: a goat that gets there stands on the tile,
- * so the Box waits just past it, on the slope.
+ * Where the Box's foot is when it waits at a space, on every map: on the tile, a touch high,
+ * so a goat standing on the middle covers its near corner rather than floating up its side.
  */
 export function boxFoot(map: QuestMap, space: number): XY {
   const s = map.spaces[space]!;
-  return map.boxMoves ? { x: s.x, y: s.y + 6 } : { x: s.x + 90, y: s.y + 14 };
-}
-
-/** How far from the Box's space a goat stands beside the Box, and how much further each next one out. */
-export const BESIDE = 66;
-export const BESIDE_STEP = 44;
-
-/** Which side of the Box goats stand on first: the right, unless the second goat out there would run under the standings. */
-export const besideSide = (s: { x: number }) => (s.x + BESIDE + BESIDE_STEP > MOUNTAIN_SAFE.x - 40 ? -1 : 1);
-
-/**
- * Where `n` goats stand on the space a Box that moves is on, as offsets from the space's middle, so the Box
- * and every goat show: first one side of it, then the other, then further out, staggered
- * down a little. By the standings, all on the left.
- */
-export function besideBox(n: number, space: { x: number }): XY[] {
-  const first = besideSide(space);
-  return Array.from({ length: Math.max(1, n) }, (_, k) => {
-    const side = first < 0 ? -1 : k % 2 ? -1 : 1;
-    const out = first < 0 ? k : Math.floor(k / 2);
-    const gx = space.x + side * (BESIDE + out * BESIDE_STEP);
-    return { x: Math.min(MOUNTAIN_SAFE.x - 40, Math.max(60, gx)) - space.x, y: 6 + out * 14 };
-  });
+  return { x: s.x, y: s.y - 4 };
 }
 
 /**
@@ -245,6 +220,24 @@ export interface PieceAt {
 export function standsOn(at: PieceAt): number | null {
   if (at.t >= 1) return at.to;
   return at.stop ? at.to : null;
+}
+
+/** A piece in the TV's drawing order: the ground under it, and where `usePlayback` says it is. */
+export interface Drawn {
+  y: number;
+  at: PieceAt;
+}
+
+/**
+ * Where the Box on `space` goes in the pieces' drawing order (`pieces`, back to front by the
+ * ground under them): the index of the first one drawn over it. Whoever stands on its space
+ * covers it, and so does a piece hopping onto, over or off it; a piece on another space is
+ * in front only if it's lower on the map.
+ */
+export function boxLayer(map: QuestMap, space: number, pieces: readonly Drawn[]): number {
+  const y = map.spaces[space]!.y;
+  const i = pieces.findIndex((p) => p.y > y || p.at.to === space || (p.at.t < 1 && p.at.from === space));
+  return i < 0 ? pieces.length : i;
 }
 
 /**

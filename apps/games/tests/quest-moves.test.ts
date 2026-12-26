@@ -8,7 +8,6 @@ import { describe, expect, it } from 'vitest';
 import type { ActivityCtx, ActivitySeat } from '../shared/party/activity';
 import { MAP_IDS, MAP_W, wayBetween, type MapId } from '../shared/quest/map';
 import { MAPS } from '../shared/quest/maps/index';
-import { MOUNTAIN_SAFE } from '../shared/quest/maps/mountain';
 import {
   apply,
   deadline,
@@ -25,7 +24,7 @@ import {
   type QuestMessage,
 } from '../shared/quest/rules';
 import { questShot, frame, clearPart, inside } from '../src/games/quest/board/camera';
-import { AIR, arrange, BESIDE, besideBox, ceilingAt, HEAD, hopAlong, hopPose, joined, keyed, movePlan, slidePose, slotOffsets, standsOn, wayLength, wayPoint } from '../src/games/quest/board/motion';
+import { AIR, arrange, boxLayer, ceilingAt, HEAD, hopAlong, hopPose, joined, keyed, movePlan, slidePose, slotOffsets, standsOn, wayLength, wayPoint, type PieceAt } from '../src/games/quest/board/motion';
 
 type Move = QuestEvent & { t: 'move' };
 
@@ -317,15 +316,24 @@ describe('pieces sharing a space', () => {
     for (const p of slotOffsets(4, MAP_W - 20)) expect(MAP_W - 20 + p.x).toBeLessThanOrEqual(MAP_W - 70);
   });
 
-  it('stand either side of the Box on its space, never on it, and by the standings all on its left', () => {
-    const mid = { x: 600 };
-    expect(besideBox(1, mid)).toEqual([{ x: BESIDE, y: 6 }]);
-    const four = besideBox(4, mid);
-    expect(four.map((o) => Math.sign(o.x))).toEqual([1, -1, 1, -1]);
-    for (const o of four) expect(Math.abs(o.x)).toBeGreaterThanOrEqual(BESIDE);
-    expect(new Set(four.map((o) => `${o.x},${o.y}`)).size).toBe(4);
-    const right = { x: MOUNTAIN_SAFE.x - 60 };
-    for (const o of besideBox(3, right)) expect(o.x).toBeLessThan(0);
+  it('are drawn over the Box on its space, and before or after it elsewhere by how low they are', () => {
+    for (const map of Object.values(MAPS))
+      for (const box of map.boxSpots) {
+        const s = map.spaces[box]!;
+        const other = map.spaces.find((q) => q.next.includes(box))!.id;
+        const on = (y: number, at: Partial<PieceAt> = {}) => ({ y, at: { from: other, to: box, t: 1, ...at } });
+        const off = (y: number) => ({ y, at: { from: other, to: other, t: 1 } });
+        // Every slot there, however many share it.
+        for (let n = 1; n <= 8; n++) {
+          const there = slotOffsets(n, s.x).map((o) => on(s.y + o.y)).sort((a, b) => a.y - b.y);
+          expect(boxLayer(map, box, [off(s.y - 60), ...there, off(s.y + 60)]), `${map.id} ${box}, ${n} there`).toBe(1);
+        }
+        // Hopping onto it, over it and off it; and once it's off.
+        expect(boxLayer(map, box, [on(s.y - 90, { t: 0.2 })])).toBe(0);
+        expect(boxLayer(map, box, [on(s.y - 90, { from: box, to: other, t: 0.8 })])).toBe(0);
+        expect(boxLayer(map, box, [on(s.y - 90, { from: box, to: other })])).toBe(1);
+        expect(boxLayer(map, box, [])).toBe(0);
+      }
   });
 
   it('keep their order: a newcomer stands last, and the rest close up when one leaves', () => {

@@ -259,7 +259,7 @@ export interface TurnCamera {
 /** What the TV's camera shows on a Quest board now: null for the whole map. */
 export function questShot(map: QuestMap, c: TurnCamera): Shot | null {
   if (c.deliver) {
-    // The Box is drawn up and to one side of its spot; show both spots and the water or space between.
+    // The Box stands up from its spot's tile; show both spots, each with room round it, and the water or space between.
     const spot = (id: number): Rect | null => {
       const s = map.spaces[id];
       return s ? { x: s.x - 180, y: s.y - 190, w: 360, h: 230 } : null;

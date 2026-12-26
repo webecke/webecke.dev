@@ -198,8 +198,8 @@ back to the start anyway, with your marbles. Land right on the summit (no steps 
 it pays 10 marbles first, so 10 can be enough to buy. Steps left over keep going from the
 start: a 6 with 4 to go at the summit walks 4 more from the bottom, and the space it ends on
 counts as usual. Sliding back to the start never counts as landing on Start, so it pays
-nothing. On the TV the Box waits just past the summit's tile, and a goat that gets there
-stands on the tile. So a climb is only worth making if you saved up, and "two spaces from the top
+nothing. On the TV the Box sits on the summit's tile, and a goat that gets there
+stands on the tile in front of it, covering it. So a climb is only worth making if you saved up, and "two spaces from the top
 with 14 marbles" is a real worry. Buying one tears the Box open on the TV: inside, a Box.
 
 | Space | What it does |
@@ -243,8 +243,8 @@ airlocks are forks (straight on or turn); four are rooms, spread out: half way u
 side, the middle of the top, the bottom-right corner and the middle of the bottom (none in
 the top-left corner, where the TV's die shows).
 
-On both, **the Box sits on one beach or room** at a time, drawn standing on that space (goats
-there stand either side of it). Passing it or landing on it with
+On both, **the Box sits on one beach or room** at a time, drawn standing on that space's
+tile (goats that get there stand on the tile in front of it, covering it, as on every map). Passing it or landing on it with
 20 marbles offers it: buy it or skip it, and you keep walking. Then it's delivered to another beach or room,
 picked with the game's dice, never the same one and, where there's room, at least 5 steps
 away (`BOX_FAR`), so nobody can camp on it. On the Isles it also washes up at most 10 steps

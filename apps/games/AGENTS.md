@@ -908,10 +908,10 @@ then marbles: they "won all the marbles".
   - Spaces: marbles, thorns, power-ups, the Shop, duels, surprises and Box spots (`land`
     in `shared/quest/rules.ts`). Each map dresses the tiles its own way (`board/SpaceMark.tsx`),
     except the Box's spaces: the summit, a beach and a room are the same gold tile with a
-    cardboard box on it on every map, the Box there or not. Where the Box moves, the TV draws it standing on its space (`BoxOnSpot`
-    and `Delivery` in `QuestPages.tsx`; `boxFoot` in `board/motion.ts`), and goats on that
-    space stand either side of it (`besideBox`), on the left only by the standings. On Goat
-    Mountain it waits just past the summit's tile, so a goat that gets there stands on the tile. The pages' words for each map (fork names, its Box rule,
+    cardboard box on it on every map, the Box there or not. On every map the TV draws the Box standing on its space's tile (`BoxOnSpot`
+    and `Delivery` in `QuestPages.tsx`; `boxFoot` in `board/motion.ts`). It never makes way: goats
+    stand on that tile and hop over it as anywhere, drawn in front of the Box and covering it
+    (`boxLayer`, which also puts it before or behind goats on nearby spaces). The pages' words for each map (fork names, its Box rule,
     the goats' outfit) are `src/games/quest/maps.tsx`; each map's scene and way between
     spaces are in `board/` (`QuestBoard` picks them). `tests/quest-maps.test.ts` checks
     every map.
@@ -1179,7 +1179,7 @@ then marbles: they "won all the marbles".
   space), and `blown` (a gust) floats straight there through the air; both take
   `slideMs(legs)`, and the camera shows where the slide starts and ends. `showMs` gives a
   move exactly that and `MOVE_REST_MS` more (`movePlan`; the test plays whole games to check
-  it). Pieces on one space stand side by side in the order they got there (where the Box sits on the tile, either side of it, `besideBox`, and one hopping past goes beside it), and shuffle over
+  it). Pieces on one space stand side by side in the order they got there (the Box's space too, in front of the Box), and shuffle over
   smoothly (`SHUFFLE_MS`) to make room before one lands where it'll stand, and to close up
   after one leaves; lower ones are drawn in front by the ground under them. People who reduce
   motion get steps: no arcs, squash or shuffling. The big moments fill the screen (`moments/`): the round

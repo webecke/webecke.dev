@@ -1,16 +1,18 @@
 /**
  * The top of Goat Mountain (shared/quest/rules.ts, `summit` and `slideBack`) on the real map:
- * the slide back to the start is never a landing on Start, every step of a roll is walked, and
- * the TV draws a goat at the summit standing on its tile, the Box beside it.
+ * the slide back to the start is never a landing on Start, and every step of a roll is walked.
+ * And the Box on the TV, on every map: always on its space's tile, with the goats there standing
+ * on the tile too, drawn over it.
  */
 import { createElement, type ComponentType } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { ActivityCtx, Looking } from '../shared/party/activity';
 import type { PowerUpId } from '../shared/quest/items';
+import { MAP_IDS, type MapId } from '../shared/quest/map';
 import { MAPS } from '../shared/quest/maps/index';
 import { BOX_PRICE, BOX_SPACE_MARBLES, DEFAULT_SETTINGS, SPACE_MARBLES, apply, start, timeout, view, type QuestData, type QuestEvent, type QuestMessage } from '../shared/quest/rules';
-import { boxFoot } from '../src/games/quest/board/motion';
+import { boxFoot, slotOffsets } from '../src/games/quest/board/motion';
 
 // Loaded by a path tsc doesn't follow: the tests' tsconfig has no JSX or DOM.
 const SCREENS = '../src/games/quest/QuestPages';
@@ -123,37 +125,64 @@ describe.each(ANSWERS)('reaching the summit, the Box: %s', (a) => {
   });
 });
 
-describe('the summit on the TV', () => {
+describe.each(MAP_IDS)('the Box on the TV, on the %s map', (id: MapId) => {
   // The TV asks the page whether it's full screen.
   beforeAll(() => void vi.stubGlobal('document', { fullscreenElement: null, documentElement: {} }));
   afterAll(() => void vi.unstubAllGlobals());
 
-  /** Where the TV draws a goat: the ground under the middle of its piece. */
-  function standing(d: QuestData, name: string) {
+  const NAMES = ['Ann', 'Ben', 'Cat', 'Dan', 'Eve', 'Fay'];
+  /** A game with the Box on `box` and the first `n` people there, the rest at the start. */
+  function game(box: number, n: number, phase: 'moved' | 'box' = 'moved'): QuestData {
+    t = Date.parse('2026-12-26T19:00:00Z');
+    rolls = [];
+    let d = ok(start(NAMES.map((name) => ({ key: name.toLowerCase(), name, picture: null })), { ...DEFAULT_SETTINGS, map: id }, ctx()));
+    d = send(d, { t: 'go' });
+    const at = (key: string) => (NAMES.findIndex((x) => x.toLowerCase() === key) < n ? box : MAPS[id].start);
+    d = { ...d, phase, events: [], box: { ...d.box, space: box }, pieces: d.pieces.map((p) => ({ ...p, at: at(p.players[0]!), marbles: BOX_PRICE })) };
+    return { ...d, turn: { piece: ann(d), die: 'plain', used: null, rolled: true, left: 0, path: [box], extra: false } };
+  }
+  /** What the TV draws: the Box's foot and each goat's, in map units, and where each comes in the drawing. */
+  function board(d: QuestData) {
     const looking: Looking = { seat: null, host: { key: 'ann', name: 'Ann' }, online: new Set(), tv: true, runner: false, now: t };
     const html = renderToStaticMarkup(createElement(QuestTv, { view: view(d, looking), room: { code: 'ABCD', host: 'ann' }, connected: true, corner: null }));
-    const m = new RegExp(`<g transform="translate\\(([-\\d.]+) ([-\\d.]+)\\)">(?:(?!<g transform="translate).)*?${name}: `).exec(html);
-    if (!m) throw new Error(`${name} isn’t on the board`);
-    // The piece's frame is 92 wide, its foot 92 × 1.46 × 0.945 down (QuestPages' PIECE and PIECE_FOOT).
-    return { x: Number(m[1]) + 46, y: Number(m[2]) + 92 * 1.46 * 0.945 };
+    // Only the Box on the board is 104 units wide (BOARD_BOX).
+    const b = /<g transform="translate\(([-\d.]+) ([-\d.]+)\) rotate\(0\) scale\(1\)"><svg [^>]*width="104"/.exec(html);
+    if (!b) throw new Error('No Box on the board');
+    const goat = (name: string) => {
+      const m = new RegExp(`<g transform="translate\\(([-\\d.]+) ([-\\d.]+)\\)">(?:(?!<g transform="translate).)*?${name}: `).exec(html);
+      if (!m) throw new Error(`${name} isn’t on the board`);
+      // The piece's frame is 92 wide, its foot 92 × 1.46 × 0.945 down (QuestPages' PIECE and PIECE_FOOT).
+      return { x: Number(m[1]) + 46, y: Number(m[2]) + 92 * 1.46 * 0.945, order: m.index };
+    };
+    return { box: { x: Number(b[1]), y: Number(b[2]), order: b.index }, goat };
   }
-  const tile = map.spaces[SUMMIT]!;
 
-  it('stands the goat on the middle of the tile while the Box is offered', () => {
-    const d = roll(climber(SUMMIT - 1, BOX_PRICE), 1);
-    expect(d.phase).toBe('box');
-    const p = standing(d, 'Ann');
-    expect(p.x).toBeCloseTo(tile.x, 0);
-    expect(p.y).toBeCloseTo(tile.y, 0);
-  });
+  describe.each([...MAPS[id].boxSpots])('on space %i', (space) => {
+    const tile = MAPS[id].spaces[space]!;
 
-  it('keeps the Box off the tile, beside the goat', () => {
-    // The Box is 104 wide and a piece 92: feet this far apart barely touch.
-    expect(boxFoot(map, SUMMIT).x - tile.x).toBeGreaterThanOrEqual(85);
-  });
+    it('sits on its tile and stays there, whoever comes', () => {
+      expect(boxFoot(MAPS[id], space)).toEqual({ x: tile.x, y: tile.y - 4 });
+      for (const n of [0, 1, 3, 6]) expect(board(game(space, n)).box).toMatchObject({ x: tile.x, y: tile.y - 4 });
+    });
 
-  it('leaves goats beside the Box where it sits on its tile, on the other maps', () => {
-    for (const id of ['isles', 'station'] as const)
-      for (const s of MAPS[id].boxSpots) expect(boxFoot(MAPS[id], s)).toEqual({ x: MAPS[id].spaces[s]!.x, y: MAPS[id].spaces[s]!.y + 6 });
+    it('is covered by a goat standing on the middle of the tile, moved or being offered it', () => {
+      for (const phase of ['moved', 'box'] as const) {
+        const b = board(game(space, 1, phase));
+        const p = b.goat('Ann');
+        expect(p.x).toBeCloseTo(tile.x, 0);
+        expect(p.y).toBeCloseTo(tile.y, 0);
+        expect(p.order).toBeGreaterThan(b.box.order);
+      }
+    });
+
+    it('is under every goat when several share the tile, in the usual spots', () => {
+      for (const n of [2, 4, 6]) {
+        const b = board(game(space, n));
+        const there = NAMES.slice(0, n).map((x) => b.goat(x));
+        for (const p of there) expect(p.order).toBeGreaterThan(b.box.order);
+        const spots = (ps: { x: number; y: number }[]) => ps.map((p) => `${Math.round(p.x)},${Math.round(p.y)}`).sort();
+        expect(spots(there)).toEqual(spots(slotOffsets(n, tile.x).map((o) => ({ x: tile.x + o.x, y: tile.y + o.y }))));
+      }
+    });
   });
 });

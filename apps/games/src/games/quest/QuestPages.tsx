@@ -71,7 +71,7 @@ import { ForkArrowBodies, ForkArrowHeads, QuestBoard, WayBadge } from './board/i
 import { BUBBLE_R, bubbleAt, questShot } from './board/camera';
 import type { XY } from './board/geometry';
 import { usePieces } from './board/usePieces';
-import { boxFoot } from './board/motion';
+import { boxFoot, boxLayer } from './board/motion';
 import { MAP_WORDS, wayDirection } from './maps';
 import { BoxReveal, TheBox } from './box';
 import { Die, type DieFace } from './dice';
@@ -201,8 +201,8 @@ function BoxAt({ base, k = 1, tilt = 0 }: { base: { x: number; y: number }; k?: 
 }
 
 /**
- * The Box where it waits: just past the summit's tile on Goat Mountain (so a goat can stand
- * on it), in the surf on a beach, or in a room's beam on the station.
+ * The Box where it waits, on its space's tile: the summit on Goat Mountain, in the surf on a
+ * beach, or in a room's beam on the station. A piece that gets there is drawn over it.
  */
 function BoxOnSpot({ map, space }: { map: QuestMap; space: number }) {
   const b = boxFoot(map, space);
@@ -225,10 +225,12 @@ function BoxOnSpot({ map, space }: { map: QuestMap; space: number }) {
   );
 }
 
-/** 0 to 1 over `ms`, from when `run` changes; 1 at once for people who reduce motion. It holds while paused. */
-function useProgress(run: number, ms: number): number {
-  const [t, setT] = useState(0);
+/** 0 to 1 over `ms`, from when `run` changes (0 while it's null); 1 at once for people who reduce motion. It holds while paused. */
+function useProgress(run: number | null, ms: number): number {
+  const [at, setAt] = useState({ run, t: 0 });
   useEffect(() => {
+    if (run === null) return;
+    const setT = (t: number) => setAt({ run, t });
     if (typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches) {
       setT(1);
       return;
@@ -244,7 +246,8 @@ function useProgress(run: number, ms: number): number {
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
   }, [run, ms]);
-  return t;
+  // A new run starts at 0, not where the last one got to.
+  return at.run === run ? at.t : 0;
 }
 
 const ease = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
@@ -252,10 +255,9 @@ const ease = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
 /**
  * A bought Box going to its new spot. On the isles it drifts across the water to the new
  * beach, bobbing, with foam behind it, and lands with a splash; on the station it fades
- * out in a beam, streaks across, and beams in at the new room.
+ * out in a beam, streaks across, and beams in at the new room. `t` is how far along it is.
  */
-function Delivery({ map, from, to, n }: { map: QuestMap; from: number; to: number; n: number }) {
-  const t = useProgress(n, DELIVER_MS * 0.85);
+function Delivery({ map, from, to, t }: { map: QuestMap; from: number; to: number; t: number }) {
   const a = boxFoot(map, from);
   const b = boxFoot(map, to);
   const half = BOARD_BOX / 2;
@@ -353,42 +355,41 @@ function Board({ v, play, className }: { v: QuestView; play: Playback; className
   const forkShown = fork !== null && play.at[t!.piece]?.to === fork && play.at[t!.piece]!.t >= 1 ? fork : null;
   const box = map.spaces[play.box] ?? map.spaces[v.box.space]!;
   const delivering = play.showing?.t === 'deliver' ? play.showing : null;
-  // Goats stand aside where the Box sits on its tile; while it moves, on the space it left and the one it's going to.
-  const boxAt = !map.boxMoves ? [] : delivering ? [delivering.from, delivering.to] : [box.id];
+  const along = useProgress(delivering?.n ?? null, DELIVER_MS * 0.85);
   const outfit = MAP_WORDS[v.map].outfit;
   // The camera: in close on whoever's turn it is (or the goat hopping), the whole map between turns or when they ask for it.
   const turnOn = t && (v.phase === 'roll' || v.phase === 'fork' || v.phase === 'shop' || v.phase === 'box' || v.phase === 'duel' || v.phase === 'moved');
   const focus = questShot(map, { at: play.at, piece: play.hopping ?? (turnOn ? t.piece : null), fork: forkShown, deliver: delivering, trip: play.trip, wide: wideNow(v, play) });
   const signs = useMemo(() => (forkShown === null ? [] : forkSigns(map, forkShown)), [map, forkShown]);
-  const spots = usePieces(map, play.at, reduceMotion, boxAt);
+  const spots = usePieces(map, play.at, reduceMotion);
+  // Lower goats in front, by the ground under them (not how high they've hopped).
+  const pieces = spots.map((spot, i) => ({ ...spot, i, at: play.at[i]! })).sort((a, b) => a.y - b.y);
+  // The Box is under whoever's on its space: the one it left for the first half of a delivery, then the one it's going to.
+  const under = boxLayer(map, delivering ? (along < 0.5 ? delivering.from : delivering.to) : box.id, pieces);
+  const drawPiece = ({ x, y, pose, i }: (typeof pieces)[number]) => {
+    const p = v.pieces[i];
+    if (!p?.token) return null;
+    return (
+      <g key={i} transform={`translate(${r1(x - PIECE / 2)} ${r1(y - PIECE_FOOT)})`}>
+        <Token
+          token={p.token}
+          color={colorOf(p)}
+          name={`${pieceName(p, i)}: ${TOKEN_NAMES[p.token].toLowerCase()}`}
+          size={PIECE}
+          outfit={outfit}
+          active={t?.piece === i}
+          pose={{ ...pose, lift: pose.lift / (PIECE / 100) }}
+        />
+      </g>
+    );
+  };
   return (
     <QuestBoard map={map} highlight={highlight} focus={focus} className={className} under={forkShown !== null && <ForkArrowBodies map={map} fork={forkShown} />}>
-      {delivering ? (
-        <Delivery key={delivering.n} map={map} from={delivering.from} to={delivering.to} n={delivering.n} />
-      ) : (
-        <BoxOnSpot map={map} space={box.id} />
-      )}
-      {spots
-        .map((spot, i) => ({ ...spot, i }))
-        // Lower goats in front, by the ground under them (not how high they've hopped).
-        .sort((a, b) => a.y - b.y)
-        .map(({ x, y, pose, i }) => {
-          const p = v.pieces[i];
-          if (!p?.token) return null;
-          return (
-            <g key={i} transform={`translate(${r1(x - PIECE / 2)} ${r1(y - PIECE_FOOT)})`}>
-              <Token
-                token={p.token}
-                color={colorOf(p)}
-                name={`${pieceName(p, i)}: ${TOKEN_NAMES[p.token].toLowerCase()}`}
-                size={PIECE}
-                outfit={outfit}
-                active={t?.piece === i}
-                pose={{ ...pose, lift: pose.lift / (PIECE / 100) }}
-              />
-            </g>
-          );
-        })}
+      {[
+        ...pieces.slice(0, under).map(drawPiece),
+        delivering ? <Delivery key="box" map={map} from={delivering.from} to={delivering.to} t={along} /> : <BoxOnSpot key="box" map={map} space={box.id} />,
+        ...pieces.slice(under).map(drawPiece),
+      ]}
       {forkShown !== null && <ForkArrowHeads map={map} fork={forkShown} />}
       {play.steps && play.steps.left > 0 && v.pieces[play.steps.piece]?.token && spots[play.steps.piece] && (
         <StepsLeft
@@ -1667,7 +1668,7 @@ const arrived = (play: Playback, piece: number, space: number) =>
  * The Box offered, on the TV, while whoever's rolling decides on their phone: who, what it
  * costs, what they have and what they'd have left, so the room sees the moment. A strip
  * across the bottom of the board, or across the top when the Box is low on the map, so the
- * camera's view of the goat beside the Box stays clear.
+ * camera's view of the goat on the Box's space stays clear.
  */
 function TvBoxOffer({ v, piece, marbles, left }: { v: QuestView; piece: number; marbles: number; left: number }) {
   const p = v.pieces[piece]!;

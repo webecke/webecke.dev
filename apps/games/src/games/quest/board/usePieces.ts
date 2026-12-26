@@ -5,9 +5,8 @@
  * they got there, and shuffle over smoothly to make room: before a piece lands where it'll
  * stand, so it lands in its own spot, and after one leaves.
  *
- * Where the Box sits on its tile (`box`: its space, or both ends while it's delivered) they
- * stand either side of it, and a piece hopping past goes round it, beside it, not through.
- * On Goat Mountain the Box waits past the summit's tile, so they stand on the tile as anywhere.
+ * The Box's space is like any other: they stand on the tile and hop over it, in front of the
+ * Box (`boxLayer`).
  *
  * People who reduce motion get the same places without the in-between: no arcs or squash,
  * no shuffling.
@@ -17,7 +16,7 @@ import type { QuestMap } from '../../../../shared/quest/map';
 import type { XY } from './geometry';
 import type { PieceAt } from './motion';
 import { screenPerf } from '../../../party/clock';
-import { arrange, besideBox, ceilingAt, hopAlong, hopPose, joined, slidePose, slotOffsets, standsOn, STANDING, wayPoint, type Pose } from './motion';
+import { arrange, ceilingAt, hopAlong, hopPose, joined, slidePose, slotOffsets, standsOn, STANDING, wayPoint, type Pose } from './motion';
 
 export interface PieceSpot {
   /** The ground under the piece, in map units. */
@@ -46,7 +45,7 @@ interface Track {
   launch: XY;
 }
 
-export function usePieces(map: QuestMap, at: PieceAt[], reduce: boolean, box: readonly number[] = []): PieceSpot[] {
+export function usePieces(map: QuestMap, at: PieceAt[], reduce: boolean): PieceSpot[] {
   const order = useRef(new Map<number, number[]>());
   const tracks = useRef<Track[]>([]);
   const [, tick] = useReducer((n: number) => n + 1, 0);
@@ -59,14 +58,7 @@ export function usePieces(map: QuestMap, at: PieceAt[], reduce: boolean, box: re
     if (space === null) return ZERO;
     const list = order.current.get(space) ?? [i];
     const k = Math.max(0, list.indexOf(i));
-    const s = map.spaces[space];
-    if (s && box.includes(space)) return besideBox(list.length, s)[k] ?? ZERO;
-    return slotOffsets(list.length, s?.x)[k] ?? ZERO;
-  };
-  /** Where a piece passes over a space it doesn't stop on: its middle, or beside the Box. */
-  const passing = (space: number): XY => {
-    const s = map.spaces[space];
-    return s && box.includes(space) ? besideBox(1, s)[0]! : ZERO;
+    return slotOffsets(list.length, map.spaces[space]?.x)[k] ?? ZERO;
   };
 
   let moving = false;
@@ -98,7 +90,7 @@ export function usePieces(map: QuestMap, at: PieceAt[], reduce: boolean, box: re
       tr.leg = leg;
       tr.launch = tr.shown;
     }
-    const end = p.stop ? target : passing(p.to);
+    const end = p.stop ? target : ZERO;
     tr.aim = end;
     tr.from = end;
     const slide = p.t < 0;
