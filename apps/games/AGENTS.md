@@ -706,8 +706,11 @@ players) or Pick a different game (back to none picked). The host can end
 a game, **pause** it (the button at the top of their phone: Paused over every screen, the
 game's clock stopped, then Resume and a 3, 2, 1; `src/party/Pause.tsx`, and in
 `docs/party.md`), remove someone (mid-game they can't rejoin until it's over), hand host to
-anyone, or **end the party** (in the lobby, under Leave: every phone and TV is told it's
-over, a game still going ends with no winner, and its code and the host's room count
+anyone, or **end the party** (after a confirm: in the lobby, under Leave, and during any
+game from the **party menu**, the ⋮ beside This screen is the TV at the top of the phone,
+`src/party/RoomMenu.tsx`, which also has Leave for anyone seated; it's the way out of
+Quest's pick step and The Library, which replace the lobby. Every phone and TV is told
+it's over, a game still going ends with no winner, and its code and the host's room count
 are free at once), and anyone can take host once the host's phone has been away 2 minutes. A game
 that takes newcomers seats people who join mid-game. Each game's winners get a **win**;
 the room shows everyone's wins and the last 20 games. **TV mode** (`/party/<CODE>/tv`)
