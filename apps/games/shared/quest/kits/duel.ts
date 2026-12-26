@@ -142,7 +142,10 @@ export function speedDuel(game: SpeedDuel): Minigame<DuelData, unknown> {
       if (i < 0) return { error: 'You’re not in this one.' };
       const t = d.tables[i]!;
       const me = t.seats.indexOf(seat);
-      if (!rules.toAct(t.state).includes(me)) return { error: 'It’s not your move.' };
+      // Not your move: most often a tap that just missed the clock (the move was played for
+      // you a moment before it came) or a second tap before the board came back. Normal in a
+      // 3-second game, so it's let go quietly rather than shown as an error.
+      if (!rules.toAct(t.state).includes(me)) return { data: d };
       const next = moveAt(d, i, me, move, now, ctx.rand);
       return 'error' in next ? next : { data: next };
     },

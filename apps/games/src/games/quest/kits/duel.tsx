@@ -70,7 +70,11 @@ function outcome(t: DuelTableView, seat: number): 'won' | 'drew' | 'lost' | null
   return t.places.filter((x) => x === best).length > 1 ? 'drew' : 'won';
 }
 
-/** A bar that empties over the move's time, from what's left when the view came. */
+/**
+ * A bar that empties over the move's time, from what's left when the view came. Before the
+ * first move (the moment everyone gets to see the board) more than a move's time is left:
+ * the bar waits full until the move's own time starts.
+ */
 function MoveClock({ ms, total, className }: { ms: number | null; total: number; className?: string }) {
   if (ms === null) return <div className={cn('h-2 rounded-full bg-black/10 dark:bg-white/10', className)} />;
   const start = Math.min(1, ms / total);
@@ -80,7 +84,7 @@ function MoveClock({ ms, total, className }: { ms: number | null; total: number;
       <div
         key={ms}
         className={cn('quest-duel-clock h-full rounded-full', ms < 1200 ? 'bg-rose-500' : 'bg-(--brand-accent)')}
-        style={{ width: `${start * 100}%`, animationDuration: `${ms}ms` }}
+        style={{ width: `${start * 100}%`, animationDuration: `${Math.min(ms, total)}ms`, animationDelay: `${Math.max(0, ms - total)}ms` }}
       />
     </div>
   );
@@ -133,7 +137,12 @@ function DuelPhone({ p, look }: { p: MinigameProps; look: DuelLook }) {
       <p className={cn('font-heading text-center text-2xl font-bold', mine && 'text-(--brand-accent)')} role="status" aria-live="polite">
         {status}
       </p>
-      <MoveClock ms={mine ? t.moveEndsIn : null} total={v.moveMs} />
+      {/* A round's boards end at different times: once yours is over, say why nothing's happening. */}
+      {end && v.phase === 'play' && v.tables.some((x) => x.places === null) ? (
+        <p className="text-muted-foreground -my-1.5 text-center">The others are still playing.</p>
+      ) : (
+        <MoveClock ms={mine ? t.moveEndsIn : null} total={v.moveMs} />
+      )}
       <look.Board view={t.view} you={me} toAct={t.toAct} names={namesOf(p, t)} onMove={p.send} disabled={p.disabled || !mine} />
     </div>
   );
@@ -199,7 +208,7 @@ function TvTable({ p, t, look, big, moveMs, boardRem, boardHeightRem }: { p: Min
     <div className="flex flex-col gap-2 rounded-3xl bg-white/5 p-3 pt-5">
       <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
         {side(0)}
-        <span className="text-lg opacity-60">vs</span>
+        <span className={cn('text-lg', outcome(t, 0) === 'drew' ? 'font-bold' : 'opacity-60')}>{outcome(t, 0) === 'drew' ? 'Draw' : 'vs'}</span>
         {side(1)}
       </div>
       <div className="mx-auto w-full" style={{ maxWidth: `${look.aspect ? Math.min(boardRem, boardHeightRem * look.aspect) : boardRem}rem` }}>

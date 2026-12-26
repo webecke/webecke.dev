@@ -5002,12 +5002,6 @@ html.play-full .party-pause {
   50% { opacity: 0.25; }
 }
 .quest-check { animation: quest-pop 0.45s 0.1s cubic-bezier(0.3, 1.6, 0.5, 1) both; }
-.quest-countdown-arc { stroke: #ffd36a; transition: stroke-dashoffset 1s linear, stroke 0.3s; filter: drop-shadow(0 0 0.25rem rgb(255 211 106 / 0.8)); }
-.quest-countdown-low .quest-countdown-arc { stroke: #ff5d5d; filter: drop-shadow(0 0 0.3rem rgb(255 93 93 / 0.9)); }
-.quest-countdown-low { animation: quest-throb 1s ease-in-out infinite; }
-@keyframes quest-throb {
-  50% { transform: scale(1.08); }
-}
 .quest-tick { animation: quest-tick 0.35s ease-out both; }
 @keyframes quest-tick {
   from { transform: scale(1.4); opacity: 0.3; }

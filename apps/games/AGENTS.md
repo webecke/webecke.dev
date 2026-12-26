@@ -827,7 +827,13 @@ then marbles: they "won all the marbles".
     every map.
 - **A round**: last place goes first (round 1 at random), one goat at a time; each rolls on
   their phone (20 seconds, then it rolls by itself), picks a way at a fork and shops. Then
-  a minigame for everyone pays 10/7/5/3, then 1; the last 3 rounds pay double. 6, 10 or 15
+  a minigame for everyone pays 10/7/5/3, then 1; the last 3 rounds pay double. Its intro
+  card (`intro`) has **no clock** (`until` is null): it starts once everyone playing has
+  tapped Ready (`ready`), or when the host taps Start, ready or not (`start`; refused from
+  anyone else and outside the intro), and the host can swap it for another (`skip`).
+  Phones say "2 of 4 ready · waiting for Ann to start" (the room's host now, so whoever
+  takes host gets Start; the card offers Take over as host once the host's phone has been
+  away a while). 6, 10 or 15
   rounds; solo, pairs or threes (a team shares a goat, a purse and its power-ups, and takes
   turns rolling; its place in a minigame is its best player's). At most 8 pieces.
   **Uneven teams:** each team plays a round's minigame with as many people as the
@@ -844,7 +850,7 @@ then marbles: they "won all the marbles".
   pockets filling as they buy. Landing on a duel puts **Duel!** on the TV at once (`TvDuelPick`),
   with everyone who could be picked and what each has to lose. **Duels**: landing on one
   picks a rival, for up to 10 marbles or a Box if both have one; the TV shows a face-off
-  (`FACEOFF_MS`), then the two play a duel minigame. **Bonus Boxes** (an option) go to the
+  (`FACEOFF_MS`; the duel minigame's screens download meanwhile), then the two play a duel minigame. **Bonus Boxes** (an option) go to the
   minigame star, the marble finder and the duelist at the end.
 - **Minigames** (`shared/quest/minigames/`): each is a `Minigame` (`minigame.ts`: its rules
   as plain functions, like an activity's, and its places). Quest's own are **Dial** (Tuned
@@ -852,8 +858,11 @@ then marbles: they "won all the marbles".
   everyone's place). The rest are a game's rules fitted to a
   **kit** (`shared/quest/kits/`, screens in `src/games/quest/kits/`), in a few lines each:
   - **Speed duel** (`speedDuel`): a table game's own rules with 3 seconds a move (out of
-    time, a careless computer move is played for you). A duel is one board; a round pairs
-    everyone off at once (a computer takes the odd one out), winners first, together.
+    time, a careless computer move is played for you; a tap that comes after, or out of
+    turn, is let go quietly, not refused with an error). A duel is one board; a round pairs
+    everyone off at once (a computer takes the odd one out), winners first, together. Your
+    phone says when your board is over and the others are still playing; the TV says Draw
+    between a drawn board's players.
     **Speed Connect 4** (its board is Connect 4's plate, `connect4/Plate.tsx`), **Speed Dots**
     (a 3×3 board, `dots/draw.tsx`; one tap draws a line), **Speed Filler** (a 7×7 board it
     deals itself with Filler's own deal, `filler/Tiles.tsx`) and **Speed Tack** (classic
@@ -970,7 +979,7 @@ then marbles: they "won all the marbles".
   die tumbling, goats hopping space by space (a bubble over the walking one counts down the
   spaces still to go, `steps`; slides don't count), what each space did, the counts in the
   standings moving as it happens. The big moments fill the screen (`moments/`): the round
-  card, whose turn it is, the **minigame wheel** (`Wheel.tsx`; see below), a minigame's intro (who's ready), the duel's face-off, a Box
+  card, whose turn it is, the **minigame wheel** (`Wheel.tsx`; see below), a minigame's intro (who's ready, and the host it's waiting for), the duel's face-off, a Box
   bought (`BoxBought` with the Box opening, `box.tsx`), the payout (people who tie share a step, each with their own column and purse;
   a podium too wide for the screen shrinks to fit), and the final standings with any bonus Boxes. The payout leaves the
   standings showing beside it: each person's marbles fall into their purse one by one, last place first and the winner

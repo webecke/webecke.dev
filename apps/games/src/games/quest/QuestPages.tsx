@@ -17,6 +17,7 @@ import {
   ArrowRight,
   ArrowUp,
   Check,
+  Crown,
   Dices,
   Gift,
   Maximize,
@@ -24,6 +25,7 @@ import {
   Mountain,
   OctagonX,
   PartyPopper,
+  Play,
   ShoppingBag,
   SkipForward,
   Swords,
@@ -57,7 +59,6 @@ import {
   type QuestView,
   type Teams,
   DELIVER_MS,
-  INTRO_MS,
   canPutBack,
 } from '../../../shared/quest/rules';
 import type { StreamPort } from '../../party/stream';
@@ -903,6 +904,8 @@ function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; room: Room
     case 'faceoff': {
       const duel = v.minigame?.duel;
       if (!duel) return null;
+      // The duel's screens come now, so they're here when it starts.
+      void loadMinigame(v.minigame!.id).catch(() => {});
       const mine = room.you !== null && [duel.a, duel.b].some((i) => v.pieces[i]?.players.some((q) => q.key === room.you));
       return (
         <Panel title="A duel!" icon={<Swords className="text-primary size-5" />}>
@@ -927,20 +930,29 @@ function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; room: Room
       const ready = room.you !== null && mg.ready.includes(room.you);
       const playing = room.you !== null && mg.players.includes(room.you);
       const out = sitOutLine(v, room.you);
-      const readyButton = playing && (
-        <Button size="lg" onClick={() => act(send, { t: 'ready' })} disabled={disabled || ready} autoFocus>
-          {ready ? (
-            <>
-              <Check /> Ready
-            </>
-          ) : (
-            'I’m ready'
+      const readyButton = (playing || host) && (
+        <div className="flex flex-wrap gap-2">
+          {host && (
+            <Button size="lg" onClick={() => act(send, { t: 'start' })} disabled={disabled} autoFocus>
+              <Play /> Start
+            </Button>
           )}
-        </Button>
+          {playing && (
+            <Button size="lg" variant={host ? 'outline' : 'default'} onClick={() => act(send, { t: 'ready' })} disabled={disabled || ready} autoFocus={!host}>
+              {ready ? (
+                <>
+                  <Check /> Ready
+                </>
+              ) : (
+                'I’m ready'
+              )}
+            </Button>
+          )}
+        </div>
       );
       const status = (
         <>
-          {mg.ready.length} of {mg.players.length} ready · starts in <Countdown ms={v.endsIn} />
+          {mg.ready.length} of {mg.players.length} ready · {host ? 'start when you like' : `waiting for ${room.hostName || 'the host'} to start`}
         </>
       );
       // Practice: the minigame on this phone only, in place of this card (Practice.tsx).
@@ -954,7 +966,15 @@ function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; room: Room
               <p className="text-muted-foreground text-sm">{mg.controls}</p>
               {readyButton}
               {practice}
-              <p className="text-muted-foreground text-sm">{status}</p>
+              <p className="text-muted-foreground text-sm" aria-live="polite">
+                {status}
+              </p>
+              {room.canTakeHost && (
+                // The host's phone has been away a while: someone else can take over and start it.
+                <Button variant="outline" onClick={() => send({ t: 'take-host' })} disabled={disabled} className="self-start">
+                  <Crown /> {room.hostName ? `${room.hostName} is away. Take over as host` : 'Take over as host'}
+                </Button>
+              )}
               {host && (
                 <Button variant="outline" onClick={() => act(send, { t: 'skip' })} disabled={disabled} className="self-start">
                   <SkipForward /> A different minigame
@@ -1499,7 +1519,6 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
   const t = v.turn;
   const people = Object.fromEntries(v.pieces.flatMap((p) => p.players.map((q) => [q.key, { name: q.name, picture: q.picture }])));
   const mg = v.minigame;
-  void room;
 
   useCueOn(`${v.round}-${v.phase === 'round'}`, v.phase === 'round' ? 'round' : null, sound.play);
   useCueOn(`${v.round}-${v.turnAt}-${t?.piece ?? -1}`, t && v.phase === 'roll' ? 'turn' : null, sound.play);
@@ -1508,12 +1527,17 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
   const draw = mg?.id === 'quickdraw' && v.phase === 'minigame' ? (mg.view as { phase?: string; taps?: unknown[] } | null) : null;
   useCueOn(`draw-${draw?.phase ?? ''}`, draw?.phase === 'go' ? 'go' : null, sound.play);
   useCueOn(`draw-taps-${draw?.taps?.length ?? 0}`, draw?.taps?.length ? 'land' : null, sound.play);
-  useTicks(v.endsIn, v.phase === 'roll' || v.phase === 'intro' || v.phase === 'fork' || v.phase === 'duel', sound.play);
+  useTicks(v.endsIn, v.phase === 'roll' || v.phase === 'fork' || v.phase === 'duel', sound.play);
 
   // A team as the big moments show it: its piece in its color, and its name.
   const who = (i: number): Who => ({ name: pieceName(v.pieces[i], i), token: v.pieces[i]?.token ?? null, color: colorOf(v.pieces[i]) });
   const pieceOfKey = (k: string) => v.pieces.findIndex((p) => p.players.some((q) => q.key === k));
-  const introLeft = useSecondsLeft(v.phase === 'intro' ? v.endsIn : null);
+  // Who starts the minigame: the room's host now, in their team's color if they're on one.
+  const hostWho = (): Who => {
+    const seat = room.seats.find((s) => s.key === room.host);
+    const i = pieceOfKey(room.host);
+    return { name: room.hostName || 'The host', picture: seat?.picture ?? null, color: i >= 0 ? colorOf(v.pieces[i]) : undefined };
+  };
   // The payout: who gets what, when each marble lands, and when it started, shared by the
   // moment's purses and the standings beside it so they tick up together.
   const pay = v.phase === 'payout' ? v.payout : null;
@@ -1567,6 +1591,8 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
       </main>
     );
 
+  // A duel's screens come during the face-off, so they're here when it starts.
+  if (v.phase === 'faceoff' && mg) void loadMinigame(mg.id).catch(() => {});
   // The big moments fill the whole TV; the minigame itself sits beside the standings.
   let moment: ReactNode = null;
   let over: ReactNode = null;
@@ -1588,8 +1614,7 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
           const i = pieceOfKey(k);
           return { name: people[k]?.name ?? '', picture: people[k]?.picture ?? null, color: i >= 0 ? colorOf(v.pieces[i]) : undefined, ready: mg.ready.includes(k) };
         })}
-        secondsLeft={introLeft ?? 0}
-        seconds={INTRO_MS / 1000}
+        host={hostWho()}
         teams={
           mg.out.length
             ? v.pieces
