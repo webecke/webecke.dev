@@ -989,7 +989,10 @@ then marbles: they "won all the marbles".
     that isn't about time. **Tiles Race**, **Dash Race**, **Parry Race**, **Slinger
     Race**, **Buzzy Bee Race**, **Turkey Trot Race** and **Star Slice Race** so far, each drawn with its game's
     own drawing (`tiles/draw.ts`, `dash/Board.tsx`, `parry/draw.ts`, `slinger/draw.ts`,
-    `buzzybee/draw.ts`, `turkeytrot/draw.ts`, Star Slice's `PlayField.tsx`). Tiles Race keeps Tiles' 3 hearts, shown over the keys. A race has no boon picks: going down
+    `buzzybee/draw.ts`, `turkeytrot/draw.ts`, Star Slice's `PlayField.tsx`). Tiles Race keeps Tiles' 3 hearts, shown over the keys. Its runs start
+    when each player taps Start, so lasting longest says nothing: it sets `byScore`, which
+    counts tiles hit (not Tiles' points) and places by them alone, in or out. The last one in
+    plays on until they've passed everyone else, and the TV and phones say how many they need. A race has no boon picks: going down
     or clearing a wave gives a heart back, and Dash's floors come from the seed and the
     depth, so everyone gets the same ones. In Buzzy Bee every bee takes off at GO and a bump is
     out; it's trunks, not time (no clock, a 5 minute cap), and the TV shows everyone's bee in

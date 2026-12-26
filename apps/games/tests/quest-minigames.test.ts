@@ -11,6 +11,8 @@ import type { Minigame } from '../shared/quest/minigame';
 import { MINIGAMES } from '../shared/quest/minigames/index';
 import { DUEL_START_MS, speedDuel, type DuelData, type DuelView } from '../shared/quest/kits/duel';
 import { RACE_COUNT_MS, puzzleRace, scoreRace, type RaceData, type RaceView } from '../shared/quest/kits/race';
+import { parry } from '../shared/quest/minigames/parry';
+import { tiles } from '../shared/quest/minigames/tiles';
 import { waddles, waddlesPuzzle } from '../shared/quest/minigames/waddles';
 
 let t = Date.parse('2026-12-25T19:00:00Z');
@@ -190,6 +192,121 @@ describe('the score race kit', () => {
   it('nobody playing wins nobody anything', () => {
     const d = runOut(race, atGo('Ann', 'Ben', 'Cat'));
     expect(race.result(d)).toEqual({ winners: [], places: [['ann', 'ben', 'cat']] });
+  });
+});
+
+describe('a score race by score (Tiles Race)', () => {
+  const atGo = (race: typeof tiles, ...names: string[]) => {
+    const d = race.start(seats(...names), ctx()) as RaceData;
+    t += RACE_COUNT_MS;
+    return race.timeout(d, ctx())!;
+  };
+  /** A phone's word: this many tiles, a second later. */
+  const hit = (d: RaceData, seat: string, score: number, race = tiles) => {
+    t += 1_000;
+    return ok(race.apply(d, seat, { t: 'score', score }, ctx()));
+  };
+  const out = (d: RaceData, seat: string, score: number, race = tiles) => {
+    t += 1_000;
+    return ok(race.apply(d, seat, { t: 'score', score, out: true }, ctx()));
+  };
+  const places = (d: RaceData) => tiles.result(runOut(tiles, d));
+
+  /** Ann started first and went out on 30; Ben started late and is on 12. */
+  const lateStart = () => {
+    let d = hit(atGo(tiles, 'Ann', 'Ben'), 'ann', 20);
+    d = hit(d, 'ben', 12);
+    return out(d, 'ann', 30);
+  };
+
+  it('a late starter with fewer tiles plays on, and wins the moment they pass', () => {
+    let d = lateStart();
+    expect(d.phase).toBe('play');
+    d = hit(d, 'ben', 29);
+    expect(d.phase).toBe('play');
+    d = hit(d, 'ben', 30); // level isn't enough
+    expect(d.phase).toBe('play');
+    d = hit(d, 'ben', 31);
+    expect(d.phase).toBe('shown');
+    expect(places(d)).toEqual({ winners: ['ben'], places: [['ben'], ['ann']] });
+  });
+
+  it('a late starter who goes out short comes second, though they lasted longer', () => {
+    const d = out(lateStart(), 'ben', 25);
+    expect(d.phase).toBe('shown');
+    expect(places(d)).toEqual({ winners: ['ann'], places: [['ann'], ['ben']] });
+  });
+
+  it('counts the tiles that come with going out', () => {
+    const d = out(lateStart(), 'ben', 33);
+    expect(places(d)).toEqual({ winners: ['ben'], places: [['ben'], ['ann']] });
+  });
+
+  it('ends right there if the last one in is already ahead', () => {
+    const d = out(hit(atGo(tiles, 'Ann', 'Ben'), 'ben', 31), 'ann', 30);
+    expect(d.phase).toBe('shown');
+    expect(places(d)).toEqual({ winners: ['ben'], places: [['ben'], ['ann']] });
+  });
+
+  it('the same count shares the place', () => {
+    expect(places(out(lateStart(), 'ben', 30))).toEqual({ winners: ['ann', 'ben'], places: [['ann', 'ben']] });
+  });
+
+  it('with more players, the last one in has to pass the best of them, and the rest place by tiles', () => {
+    let d = hit(atGo(tiles, 'Ann', 'Ben', 'Cat', 'Dee'), 'dee', 5);
+    d = out(d, 'ann', 40);
+    d = out(d, 'ben', 10);
+    expect(d.phase).toBe('play');
+    d = out(d, 'cat', 22);
+    expect(d.phase).toBe('play');
+    d = hit(d, 'dee', 23); // past the last one out, not past Ann
+    expect(d.phase).toBe('play');
+    expect(places(hit(d, 'dee', 41))).toEqual({ winners: ['dee'], places: [['dee'], ['ann'], ['cat'], ['ben']] });
+    expect(places(out(d, 'dee', 23))).toEqual({ winners: ['ann'], places: [['ann'], ['dee'], ['cat'], ['ben']] });
+  });
+
+  it('at time’s up, someone out with more tiles is ahead of someone still in', () => {
+    let d = lateStart();
+    t = d.endAt;
+    d = out(d, 'ben', 28); // the phone's last word
+    expect(d.phase).toBe('shown');
+    expect(places(d)).toEqual({ winners: ['ann'], places: [['ann'], ['ben']] });
+    // The same if that last word never comes.
+    expect(places(lateStart())).toEqual({ winners: ['ann'], places: [['ann'], ['ben']] });
+  });
+
+  it('someone who leaves is no longer a count to beat', () => {
+    // The leader leaves: Ben, the only one left, has won.
+    let d = tiles.leave(lateStart(), 'ann', ctx());
+    expect(d.phase).toBe('shown');
+    expect(places(d)).toEqual({ winners: ['ben'], places: [['ben']] });
+    // Of three: Cat, still in on 15, only has Ben's 10 to beat once Ann's gone.
+    d = hit(atGo(tiles, 'Ann', 'Ben', 'Cat'), 'cat', 15);
+    d = out(out(d, 'ann', 40), 'ben', 10);
+    expect(d.phase).toBe('play');
+    expect(places(tiles.leave(d, 'ann', ctx()))).toEqual({ winners: ['cat'], places: [['cat'], ['ben']] });
+    // The one still in leaves: nobody's left to play.
+    d = tiles.leave(d, 'cat', ctx());
+    expect(d.phase).toBe('shown');
+    expect(places(d)).toEqual({ winners: ['ann'], places: [['ann'], ['ben']] });
+  });
+
+  it('alone, goes on until you’re out', () => {
+    let d = hit(atGo(tiles, 'Ann'), 'ann', 50);
+    expect(d.phase).toBe('play');
+    d = out(d, 'ann', 51);
+    expect(d.phase).toBe('shown');
+    expect(places(d)).toEqual({ winners: ['ann'], places: [['ann']] });
+  });
+
+  it('the other score races still end at the last one in, whatever the scores', () => {
+    let d = hit(atGo(parry, 'Ann', 'Ben'), 'ben', 12, parry);
+    d = out(d, 'ann', 30, parry);
+    expect(d.phase).toBe('shown');
+    expect(parry.result(runOut(parry, d))).toEqual({ winners: ['ben'], places: [['ben'], ['ann']] });
+    expect(parry.view(d, looking(null))).not.toHaveProperty('byScore');
+    // Tiles alone goes by score.
+    expect(Object.values(MINIGAMES).filter((g) => (g.view(g.start(seats('Ann', 'Ben'), ctx()) as never, looking(null)) as { byScore?: true }).byScore).map((g) => g.id)).toEqual(['tiles']);
   });
 });
 
