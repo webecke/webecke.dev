@@ -1177,9 +1177,9 @@ then marbles: they "won all the marbles".
   not a CSS counter, which Safari leaves on 0 until it's done; one shows its real total until its turn, never a 0. They're set in the map's scene (`moments/scene.tsx`: Goat Mountain
   at dusk, sunset over the Isles, space round the Station). On a map where the Box moves, the board then shows it drifting
   across the water to its new beach or beaming out and into its new room (`Delivery`). Sounds are made on the page (`sound.ts`), on until turned off.
-  **Music** (`src/games/quest/music.ts`, `tests/music.test.ts`): Team Selection (`lobby`) while
-  everyone picks and in The Library's list, wheel and results; the theme for round 1's card
-  and the final standings; the map's song on the board, the wheel and the payout, and its
+  **Music** (`src/games/quest/music.ts`, `tests/music.test.ts`): the theme while everyone
+  picks pieces and teams, carrying straight on into round 1's card, and for the final
+  standings; Team Selection (`lobby`) in The Library's list, wheel and results; the map's song on the board, the wheel and the payout, and its
   final version (`mountain-final`…) in the last 3 rounds; a minigame's song quietly
   (`INTRO_VOLUME`, 40%) on its intro or a duel's face-off and full once it starts: score
   races `arcade`, puzzle races `puzzle`, speed duels and Rock Paper Scissors `showdown`,
