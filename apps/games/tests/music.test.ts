@@ -157,15 +157,15 @@ function view(o: Partial<QuestView> & { mg?: MinigameId; land?: MinigameId }): Q
 }
 
 describe('Webecke Quest’s music', () => {
-  it('plays Team Selection while everyone picks, and in The Library’s list and results', () => {
-    expect(questMusic(view({ phase: 'pick' }))).toEqual({ cue: 'lobby' });
+  it('plays Team Selection in The Library’s list and results', () => {
     expect(questMusic(view({ phase: 'library', library: true }))).toEqual({ cue: 'lobby' });
     expect(questMusic(view({ phase: 'results', library: true }))).toEqual({ cue: 'lobby' });
     // The Library's wheel keeps it going.
     expect(questMusic(view({ phase: 'wheel', library: true, land: 'dash' }))).toEqual({ cue: 'lobby' });
   });
 
-  it('opens with the theme, and ends on it', () => {
+  it('plays the theme while everyone picks, carries it on into round 1’s card, and ends on it', () => {
+    expect(questMusic(view({ phase: 'pick' }))).toEqual({ cue: 'theme' });
     expect(questMusic(view({ phase: 'round', round: 1 }))).toEqual({ cue: 'theme' });
     expect(questMusic(view({ phase: 'bonus' }))).toEqual({ cue: 'theme' });
     expect(questMusic(view({ phase: 'over' }))).toEqual({ cue: 'theme' });
@@ -223,7 +223,7 @@ describe('Webecke Quest’s music', () => {
 
   it('loads the next songs early: the wheel’s pick, and the final version the round before the last ones', () => {
     expect(questSoon(view({ phase: 'wheel', land: 'sudoku' }))).toEqual(['puzzle']);
-    expect(questSoon(view({ phase: 'pick' }))).toEqual(['theme', 'mountain']);
+    expect(questSoon(view({ phase: 'pick' }))).toEqual(['mountain']);
     expect(questSoon(view({ phase: 'roll', round: 7, rounds: 10 }))).toEqual(['mountain-final']);
     expect(questSoon(view({ phase: 'roll', round: 10, rounds: 10, double: true }))).toEqual(['mountain-final', 'theme']);
     expect(questSoon(view({ phase: 'roll', round: 3 }))).toEqual([]);

@@ -2,8 +2,10 @@
  * Webecke Quest's music on the TV: which song plays when (`questMusic`, a plain function
  * of the view; the TV plays it with `useMusic`, src/music/player.ts).
  *
- * - The pick step, and The Library's list and results: Team Selection (`lobby`).
- * - Round 1's card, as the Quest opens, and the final standings: the theme.
+ * - The Library's list and results: Team Selection (`lobby`).
+ * - The pick step (pieces and teams), round 1's card as the Quest opens, and the final
+ *   standings: the theme. It carries straight on from the pick step into round 1's card,
+ *   since the same cue again changes nothing.
  * - The board (rolling, moving, a fork, the Shop, the Box, picking a rival, a round's card,
  *   the payout, and the minigame wheel): the map's own song, and its final version for the
  *   last rounds, the ones that pay double (`double` in the view).
@@ -81,10 +83,10 @@ export function questMusic(v: QuestView): MusicPick | null {
   const home: MusicCue = library ? 'lobby' : boardCue(v);
   const mg = v.minigame;
   switch (v.phase) {
-    case 'pick':
     case 'library':
     case 'results':
       return { cue: 'lobby' };
+    case 'pick':
     case 'bonus':
     case 'over':
       return { cue: 'theme' };
@@ -105,13 +107,14 @@ export function questMusic(v: QuestView): MusicPick | null {
 /**
  * Songs likely to be wanted next, to load early (two at most: a TV keeps only a few): the
  * wheel's pick as it spins, the final version of the board's song the round before the
- * last rounds, the theme near the end, and from the pick step the opening theme and the board.
+ * last rounds, the theme near the end, and from the pick step the board (the theme is
+ * already playing there).
  */
 export function questSoon(v: QuestView): MusicCue[] {
   const soon: (MusicCue | null)[] = [];
   if (v.wheel) soon.push(minigameCue(v.wheel.slices[v.wheel.land]?.id as MinigameId));
   if (!v.library) {
-    if (v.phase === 'pick') soon.push('theme', boardCue(v));
+    if (v.phase === 'pick') soon.push(boardCue(v));
     if (v.round >= v.rounds - DOUBLE_ROUNDS) soon.push(boardCue({ map: v.map, double: true }));
     if (v.round >= v.rounds) soon.push('theme');
   }
