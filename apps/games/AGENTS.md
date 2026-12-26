@@ -861,8 +861,8 @@ then marbles: they "won all the marbles".
     every map.
 - **A round**: last place goes first (round 1 at random), one goat at a time; each rolls on
   their phone (30 seconds, `ROLL_MS`, then it rolls by itself), picks a way at a fork, shops
-  and buys or skips the Box (30 seconds each, `DECIDE_MS`; a Duel space's pick of a rival
-  has 15, `DUEL_PICK_MS`). Then
+  and buys or skips the Box, or picks a rival on a Duel space (30 seconds each,
+  `DECIDE_MS`). Then
   a minigame for everyone pays 10/7/5/3, then 1; the last 3 rounds pay double. Its intro
   card (`intro`) has **no clock** (`until` is null): it starts once everyone playing has
   tapped Ready (`ready`), or when the host taps Start, ready or not (`start`; refused from

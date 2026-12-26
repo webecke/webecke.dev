@@ -12,7 +12,6 @@ import {
   BOX_PRICE,
   BOX_SPACE_MARBLES,
   DECIDE_MS,
-  DUEL_PICK_MS,
   MAX_PIECES,
   ROLL_MS,
   SPACE_MARBLES,
@@ -846,10 +845,10 @@ describe('duels', () => {
     return d;
   }
 
-  it('still gives 15 seconds to pick a rival', () => {
-    expect(DUEL_PICK_MS).toBe(15_000);
+  it('gives 30 seconds to pick a rival, the same as a fork or the Shop', () => {
     const d = atDuel();
-    clockRuns(d, d.showUntil, 15_000);
+    clockRuns(d, d.showUntil, DECIDE_MS);
+    expect(DECIDE_MS).toBe(30_000);
   });
 
   it('plays a two-player minigame, and the winner takes up to 10 marbles', () => {

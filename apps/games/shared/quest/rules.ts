@@ -56,10 +56,8 @@ export const SHOP_PRICES: Record<PowerUpId, number> = { double: 5, steady: 4, ga
 export const ROUND_CARD_MS = 3_500;
 /** A turn's time to roll before the die rolls itself. */
 export const ROLL_MS = 30_000;
-/** Time to pick a way at a fork, shop at the Shop, or answer the Box offer (time's up buys it, if they can pay). */
+/** Time to pick a way at a fork, shop at the Shop, answer the Box offer (time's up buys it, if they can pay), or pick a rival and the stakes on a Duel space. */
 export const DECIDE_MS = 30_000;
-/** Time to pick a rival and the stakes on a Duel space. */
-export const DUEL_PICK_MS = 15_000;
 export const PAYOUT_MS = 9_000;
 /** A piece nobody holds rolls, picks and passes by itself, after this long. */
 export const AUTO_MS = 1_500;
@@ -862,7 +860,7 @@ function land(d: QuestData, ctx: ActivityCtx): QuestData {
     case 'shop':
       return p.players.length ? decide(d, 'shop', DECIDE_MS, now) : moved(d, ctx);
     case 'duel':
-      return p.players.length && rivals(d, t.piece).length ? decide(d, 'duel', DUEL_PICK_MS, now) : moved(d, ctx);
+      return p.players.length && rivals(d, t.piece).length ? decide(d, 'duel', DECIDE_MS, now) : moved(d, ctx);
     case 'surprise':
       return surprise(d, ctx);
     case 'start':

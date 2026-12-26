@@ -269,7 +269,8 @@ when we first play it.
 
 ## Duels
 
-**Land on a Duel space** and you pick another piece and the stakes:
+**Land on a Duel space** and you pick another piece and the stakes (30 seconds, the same
+as a fork or the Shop):
 
 - **Marbles:** 10 of theirs against 10 of yours.
 - **A Box:** only if you both have one. The loser gives one Box to the winner.
