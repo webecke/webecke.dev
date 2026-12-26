@@ -818,7 +818,7 @@ then marbles: they "won all the marbles".
   **Buy the Box (20 marbles)** and **Skip** (`{ t: 'box', buy }`, refused from anyone but
   the roller and outside the step); the TV shows who, what it costs, what they have and
   what they'd have left (`TvBoxOffer`, once it has shown them getting there). It has
-  `DECIDE_MS` like a fork or the Shop (`AUTO_MS` for a goat nobody holds), and time's up
+  `DECIDE_MS` (30 seconds) like a fork or the Shop (`AUTO_MS` for a goat nobody holds), and time's up
   **buys** it. Bought, the Box moment plays as before; skipped, a short "let the Box go"
   (`{ t: 'box', bought: false, skipped: true }`); either way the walk goes on with the
   steps left. **Landing on a Box space pays `BOX_SPACE_MARBLES` (10), the Box there or
@@ -855,8 +855,9 @@ then marbles: they "won all the marbles".
     spaces are in `board/` (`QuestBoard` picks them). `tests/quest-maps.test.ts` checks
     every map.
 - **A round**: last place goes first (round 1 at random), one goat at a time; each rolls on
-  their phone (20 seconds, then it rolls by itself), picks a way at a fork, shops and buys
-  or skips the Box. Then
+  their phone (30 seconds, `ROLL_MS`, then it rolls by itself), picks a way at a fork, shops
+  and buys or skips the Box (30 seconds each, `DECIDE_MS`; a Duel space's pick of a rival
+  has 15, `DUEL_PICK_MS`). Then
   a minigame for everyone pays 10/7/5/3, then 1; the last 3 rounds pay double. Its intro
   card (`intro`) has **no clock** (`until` is null): it starts once everyone playing has
   tapped Ready (`ready`), or when the host taps Start, ready or not (`start`; refused from

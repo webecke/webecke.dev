@@ -121,13 +121,14 @@ picked, and opens once the host's Settings fit.
    then the die. Tap to stop it. The TV shows the roll and your piece moving. At a fork,
    your phone asks which way: each way is a letter in a colored badge (A, B), and the TV
    draws a big arrow down the start of each way with the same badge, so everyone can see
-   which is which. A turn has 20 seconds to roll, or the die rolls itself.
+   which is which. A turn has 30 seconds to roll, or the die rolls itself, and 30 seconds
+   to pick a way at a fork, or it takes the first way.
 3. **The space you land on does its thing** (see "Goat Mountain"). Passing a Shop stops
-   you there to decide. **Reaching the Box** (passing or landing on its space) with enough
-   marbles stops you there too: your phone shows **Buy the Box (20 marbles)** and **Skip**,
-   and the TV shows the offer (who, what it costs, what they have and what they'd have
-   left) so the room sees the moment. In a team, whoever is rolling decides. It has the
-   same 15 seconds as a fork or the Shop, and time's up buys it: Boxes win the game. Then
+   you there to decide (30 seconds). **Reaching the Box** (passing or landing on its
+   space) with enough marbles stops you there too: your phone shows **Buy the Box (20
+   marbles)** and **Skip**, and the TV shows the offer (who, what it costs, what they have
+   and what they'd have left) so the room sees the moment. In a team, whoever is rolling decides. It has the
+   same 30 seconds as a fork or the Shop, and time's up buys it: Boxes win the game. Then
    you walk on with the steps you had left. Without the marbles, nothing stops you.
 4. **The minigame.** The TV shows its name, a one-line how-to, the controls, who's ready
    and that it's waiting for the host; phones say Ready ("2 of 4 ready · waiting for Ann
