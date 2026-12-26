@@ -158,8 +158,9 @@ least counting. Levels before 50 and the days' puzzles are made as they always w
 them fails. A board can take a moment to make (an 11×11 hard one up to about half a
 second), so the next level's is made while you look at the one you've just solved, and
 the level Play opens while Waddles' page is open (`makeAhead`). Boards over 9×9 add two
-patterned floe colors (speckled and checked, `floe-9` and `floe-10`; `view.ts`), since
-more than nine colors can't all be told apart.
+more floe colors (`floe-9` and `floe-10`). Colors that look alike (`SIMILAR` in `view.ts`)
+can share a board but never touch, not even at a corner; `tests/view.test.ts` measures the
+colors in `styles.css`, so changing one there may mean changing that list.
 
 **Wipes.** When levels from some point on get new boards, everyone past that point goes
 back to it and the times from it on go: a **wipe**, listed in `WIPES`

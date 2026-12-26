@@ -24,7 +24,7 @@ import { clear, clearable, commit, freshGo, place, readGo, undo, type WaddlesGo 
 
 function Play({ seed, playing, onProgress, onSolve }: PuzzlePlayProps) {
   const puzzle = useMemo(() => waddlesPuzzle(seed), [seed]);
-  const colors = useMemo(() => randomView(WADDLES_SIZE, seededRandom(seed)).colors, [seed]);
+  const colors = useMemo(() => randomView(puzzle, seededRandom(seed)).colors, [puzzle, seed]);
   const [go, setGoState] = useState<WaddlesGo>(() => readGo(loadPuzzle('waddles', seed), WADDLES_SIZE) ?? freshGo(WADDLES_SIZE));
   // The latest go, for a tap's commit before React has drawn its change.
   const latest = useRef(go);

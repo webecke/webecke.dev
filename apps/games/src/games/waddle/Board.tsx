@@ -22,7 +22,7 @@ const COLS: Record<number, string> = {
   10: 'grid-cols-10 grid-rows-10',
   11: 'grid-cols-11 grid-rows-11',
 };
-const NAMES = ['pink', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'gray', 'tan', 'speckled', 'checked'];
+const NAMES = ['pink', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'gray', 'tan', 'grass green', 'deep blue'];
 
 interface Props {
   puzzle: Puzzle;
