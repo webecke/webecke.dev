@@ -12,6 +12,7 @@
  */
 import { Avatar, Button, ButtonLink, Container, cn } from '@webecke/ui';
 import {
+  BookOpen,
   ArrowDown,
   ArrowLeft,
   ArrowRight,
@@ -74,6 +75,7 @@ import { MAP_WORDS, wayDirection } from './maps';
 import { BoxReveal, TheBox } from './box';
 import { Die, type DieFace } from './dice';
 import { Marble } from './marbles';
+import { LibraryPhone, LibraryTv } from './Library';
 import { PickPhone } from './Pick';
 import { howToLines } from './howto';
 import { HowToPlay, PracticeBanner, PracticeRun } from './Practice';
@@ -142,7 +144,7 @@ function TeamChip({ p, className }: { p: PieceView; className?: string }) {
 }
 
 /** Someone's own picture (minigames show people, not pieces), ringed in their team's color. */
-function Face({ name, picture, color, className }: { name: string; picture: string | null; color: string; className?: string }) {
+export function Face({ name, picture, color, className }: { name: string; picture: string | null; color: string; className?: string }) {
   return (
     <span className={cn('relative inline-flex shrink-0 rounded-full p-[3px]', className)} style={{ background: color }}>
       <Avatar name={name} src={picture} className="size-full" />
@@ -593,9 +595,54 @@ function Segmented<T extends string | number>({
 
 const TEAM_NAMES: Record<Teams, string> = { solo: 'Solo', pairs: 'Up to 2', threes: 'Up to 3' };
 
+/** The full Quest or The Library: the choice above Quest's settings, and on the host's card in the pick step. */
+export function QuestMode({ settings, onChange, disabled }: { settings: QuestSettings; onChange: (s: QuestSettings) => void; disabled?: boolean }) {
+  const library = settings.mode === 'library';
+  return (
+    <div className="flex flex-col gap-2">
+      <Segmented
+        label="What to play"
+        value={library ? 'library' : 'quest'}
+        options={[
+          { value: 'quest', label: 'Full Quest' },
+          {
+            value: 'library',
+            label: (
+              <>
+                <BookOpen aria-hidden /> The Library
+              </>
+            ),
+          },
+        ]}
+        onChange={(m) => {
+          const { mode: _mode, ...quest } = settings;
+          onChange(m === 'library' ? { ...quest, teams: 'solo', mode: 'library' } : quest);
+        }}
+        disabled={disabled}
+      />
+      <span className="text-muted-foreground text-sm">
+        {library ? 'The Library: study up on the minigames. Pick any one, or spin the wheel. No board, and nothing counts. One person is enough.' : 'The board game: roll, collect marbles, buy Boxes. Two people or more.'}
+      </span>
+    </div>
+  );
+}
+
 export function QuestSettings({ settings, players, onChange, disabled }: { settings: QuestSettings; players: number; onChange: (s: QuestSettings) => void; disabled?: boolean }) {
   const size = TEAM_SIZES[settings.teams];
   const fewest = Math.ceil(players / size);
+  return (
+    <>
+      <div className="flex flex-col gap-2">
+        <span className="font-semibold">Play</span>
+        <QuestMode settings={settings} onChange={onChange} disabled={disabled} />
+      </div>
+      {settings.mode !== 'library' && <QuestBoardSettings settings={settings} players={players} size={size} fewest={fewest} onChange={onChange} disabled={disabled} />}
+    </>
+  );
+}
+
+/** The full Quest's own settings: the map, rounds, teams and Bonus Boxes. */
+function QuestBoardSettings({ settings, players, size, fewest, onChange, disabled }: { settings: QuestSettings; players: number; size: number; fewest: number; onChange: (s: QuestSettings) => void; disabled?: boolean }) {
   return (
     <>
       <div className="flex flex-col gap-2">
@@ -732,6 +779,7 @@ export function QuestPhone({ view, room, send, stream, disabled }: { view: unkno
   const mine = v.you === null ? null : v.pieces[v.you]!;
   const host = room.you !== null && room.you === room.host;
   if (v.phase === 'pick') return <PickPhone v={v} room={room} send={send} disabled={disabled} />;
+  if (v.settings.mode === 'library') return <LibraryPhone v={v} room={room} send={send} stream={stream} disabled={disabled} />;
   const playing = v.phase === 'minigame' && v.minigame && room.you !== null && v.minigame.players.includes(room.you);
   // The room is practicing the intro's minigame: a banner across the top of every phone.
   const practice = v.phase === 'intro' && v.minigame?.practice ? v.minigame : null;
@@ -790,7 +838,7 @@ function useMinigameStream(stream: StreamPort | undefined, id: MinigameId): Stre
   );
 }
 
-function MinigamePhone({ v, room, send, stream, disabled }: { v: QuestView; room: RoomView; send: Send; stream?: StreamPort; disabled: boolean }) {
+export function MinigamePhone({ v, room, send, stream, disabled }: { v: QuestView; room: RoomView; send: Send; stream?: StreamPort; disabled: boolean }) {
   const mg = v.minigame!;
   const port = useMinigameStream(stream, mg.id);
   const Icon = minigameIcon(mg.id);
@@ -810,7 +858,7 @@ function MinigamePhone({ v, room, send, stream, disabled }: { v: QuestView; room
 }
 
 /** A minigame on the TV, once its screens are here. */
-function MinigameTv({ id, stream, ...props }: MinigameProps & { id: MinigameId }) {
+export function MinigameTv({ id, stream, ...props }: MinigameProps & { id: MinigameId }) {
   const S = useMinigameScreens(id);
   const port = useMinigameStream(stream, id);
   return S ? <S.Tv {...props} stream={port} /> : null;
@@ -843,7 +891,7 @@ function Countdown({ ms, act = false }: { ms: number | null; act?: boolean }) {
   return <span className={cn('tabular-nums', close ? 'text-destructive font-semibold motion-safe:animate-pulse' : 'text-muted-foreground')}>{left}s</span>;
 }
 
-function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; room: RoomView; send: Send; disabled: boolean; host: boolean }) {
+export function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; room: RoomView; send: Send; disabled: boolean; host: boolean }) {
   const t = v.turn;
   const turnName = t ? pieceName(v.pieces[t.piece], t.piece, v.you) : '';
   const myTurn = t !== null && t.piece === v.you;
@@ -1748,6 +1796,7 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
       </main>
     );
 
+  if (v.settings.mode === 'library') return <LibraryTv v={v} room={room} connected={connected} corner={corner} stream={stream} sound={sound} full={full} />;
   // A duel's screens come during the face-off, so they're here when it starts.
   if (v.phase === 'faceoff' && mg) void loadMinigame(mg.id).catch(() => {});
   // The big moments fill the whole TV; the minigame itself sits beside the standings.

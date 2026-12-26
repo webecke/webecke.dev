@@ -352,6 +352,40 @@ show). It's a family game.
 **While a minigame runs,** everyone in it sees its own screens. Anyone not in it (the
 others during a duel, or people watching) sees it on the TV.
 
+## The Library
+
+**The Library** is Quest's minigames on their own, to study up for a Quest or try one out:
+no board, no dice, no Shop or Box, no marbles and no wins. The host picks it at the top of
+Quest's settings (Full Quest, the default, or The Library) and opens it with Open The
+Library. It needs the TV, like Quest, but **one person is enough** (Full Quest needs two).
+The map, rounds, teams and Bonus Boxes don't apply, so they're hidden; everyone is their
+own piece, for a color, up to 8.
+
+- **The host's phone** has **Spin the wheel** and, under it, **every minigame**: its icon,
+  name and how to play. One that doesn't fit how many are here is greyed out, with why
+  (Dial needs 3). A duel-only minigame (none yet) with more than two here asks the host who
+  plays, or picks two at random. Everyone else's phone shows the same list to read while
+  the host picks.
+- **Spin the wheel** spins Quest's wheel on the TV, picking from every minigame that fits,
+  the ones not played yet first, so they all come up before any comes again. A minigame
+  picked from the list counts as played too.
+- **A minigame plays as in Quest:** its intro card (how to play, I'm ready, the host's
+  Start, Practice, and the host's A different minigame, which goes back to the list), the
+  minigame, then its places on the TV and every phone. The host gets **Play again** (the
+  same minigame, a fresh seed) or **Pick another**.
+- **The TV** shows "The Library", the room's code, every minigame (greyed where it doesn't
+  fit) and who's here, then the wheel, the intro, the minigame and its places.
+- **One player:** a score race runs until you're out (or time's up), and a puzzle race
+  until you've solved it (or time's up). Quick Draw, the speed duels (against the
+  computer) and the watch games play as they do with more. With two or more, everything
+  is as in Quest.
+- **Coming and going:** anyone who joins the room is in the list and plays the next
+  minigame (one who joins mid-minigame watches it); anyone who leaves is gone from it. If
+  the minigame in its intro no longer fits, it's back to the list; a duel whose player left
+  gets someone else. The host can go **Back to Quest setup** (to play the full Quest with
+  whoever's here) or **Leave The Library**.
+- **Nothing counts:** the room records no winner or history for it.
+
 ## People coming and going
 
 - **Someone's phone goes** mid-Quest: their piece stays. The die rolls itself on their turn,

@@ -143,7 +143,8 @@ export function watchGame<Q, A>(game: WatchGame<Q, A>): Minigame<WatchData, Watc
     how: game.how,
     controls: game.controls,
     tips: game.tips,
-    players: { min: 2, max: 24 },
+    // One is enough (The Library); Quest's rounds take two at least.
+    players: { min: 1, max: 24 },
     round: true,
     duel: true,
     runsOn: 'server',

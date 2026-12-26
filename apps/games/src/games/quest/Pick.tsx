@@ -7,7 +7,7 @@
  * side is `Picking` (moments/).
  */
 import { Avatar, Button, Dialog, cn } from '@webecke/ui';
-import { Check, Crown, LoaderCircle, LogOut, Pencil, Play, Plus, Shuffle, SlidersHorizontal, X } from 'lucide-react';
+import { BookOpen, Check, Crown, LoaderCircle, LogOut, Pencil, Play, Plus, Shuffle, SlidersHorizontal, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ClientMessage as RoomMessage, RoomView } from '../../../shared/party/online';
 import { MAPS } from '../../../shared/quest/maps/index';
@@ -16,7 +16,7 @@ import { COLOR_IDS, TOKEN_IDS, type ColorId, type TokenId } from '../../../share
 import { MAP_WORDS } from './maps';
 import type { PieceOutfit } from './piece';
 import { colorFor } from './props';
-import { QuestSettings } from './QuestPages';
+import { QuestMode, QuestSettings } from './QuestPages';
 import { TOKEN_NAMES, Token, TokenChip } from './tokens';
 
 type Send = (m: RoomMessage) => void;
@@ -203,7 +203,7 @@ function Teams({
       <h3 className="flex items-baseline justify-between gap-2 font-bold">
         {solo ? 'Pieces' : 'Teams'}
         <span className="text-muted-foreground text-sm font-normal">
-          {solo ? 'Solo' : `Up to ${size}`} · {MAPS[v.map].name} · {v.rounds} rounds
+          {v.settings.mode === 'library' ? 'The Library' : `${solo ? 'Solo' : `Up to ${size}`} · ${MAPS[v.map].name} · ${v.rounds} rounds`}
         </span>
       </h3>
       {canMove && <p className="text-muted-foreground -mt-2 text-sm">Tap someone to move them.</p>}
@@ -247,11 +247,13 @@ function Teams({
   );
 }
 
-/** The host's Start (it needs a TV and two people), Settings and a different game. */
+/** The host's Start (it needs a TV, and two people for the full Quest), what to play, Settings and a different game. */
 function HostCard({ v, room, send, disabled }: { v: QuestView; room: RoomView; send: Send; disabled: boolean }) {
   const people = v.pieces.reduce((n, p) => n + p.players.length, 0) + v.waiting.length;
   const noTv = room.tvs === 0;
-  const tooFew = people < 2;
+  // The Library takes one person.
+  const library = v.settings.mode === 'library';
+  const tooFew = !library && people < 2;
   const [setting, setSetting] = useState(false);
   const [edited, setEdited] = useState<Settings | null>(null);
   const settings = edited ?? v.settings;
@@ -262,14 +264,17 @@ function HostCard({ v, room, send, disabled }: { v: QuestView; room: RoomView; s
   };
   return (
     <Card>
+      <QuestMode settings={v.settings} onChange={(s) => act(send, { t: 'settings', settings: s })} disabled={disabled} />
       <Button size="lg" className="h-14 text-lg" onClick={() => act(send, { t: 'go' })} disabled={disabled || noTv || tooFew}>
-        <Play /> Start Quest
+        {library ? <BookOpen /> : <Play />} {library ? 'Open The Library' : 'Start Quest'}
       </Button>
       <p className="text-muted-foreground text-sm">
         {noTv
           ? 'Quest plays on a TV. Open this party on one first.'
           : tooFew
             ? 'Waiting for one more person.'
+            : library
+              ? 'Everyone here is in. People can join between minigames.'
             : v.pick?.ready
               ? 'Everyone’s set.'
               : v.pick?.size === 1

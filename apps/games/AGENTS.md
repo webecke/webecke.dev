@@ -1041,6 +1041,27 @@ then marbles: they "won all the marbles".
   `src/games/quest/minigames/<id>.tsx` (each its own download, fetched when Quest picks it),
   and a line in each `index`. `tests/quest-minigames.test.ts` plays every listed minigame to
   the end, as a round and a duel, with nobody playing and with someone leaving.
+- **The Library** (`docs/quest.md`, "The Library"): the minigames on their own, to study up
+  for a Quest, with nothing counting. `mode: 'library'` in Quest's settings (`QuestMode`, the
+  Full Quest / The Library choice at the top of its settings and on the host's pick card;
+  `parseSettings` makes it solo and drops the board's settings from the screen). The host's
+  `go` opens it with **one person or more** (Full Quest still needs 2; the activity's
+  `players.min` stays 2 since Quest opens early) and a TV: everyone gets their own piece, up
+  to 8 (`openLibrary`). Its phases are `library` (the list), then `wheel`, `intro` and
+  `minigame` as in Quest, then `results` (the places, in `last`). The host's messages:
+  `play` (an id, and `two` for a duel-only minigame, or two at random), `spin` (Quest's
+  wheel, picking from every minigame that fits, unplayed first, `played` cycling as in
+  `pickMinigame`), `again`, `menu`, `skip` (in the intro, back to the list) and `setup`
+  (back to the pick step). `libraryFit` says why a minigame doesn't fit how many are here
+  (it greys out on phones and the TV). No marbles, no `sat`, and `result` never names a
+  winner, so the room counts no wins and no history. People who join play the next
+  minigame (`join` takes `ctx` for that); `libraryLineup` keeps an intro's lineup right as
+  people come and go. Full Quest's round minigames still need 2 (`ROUND_LEAST`). The
+  screens are `src/games/quest/Library.tsx` (`LibraryPhone`, `LibraryTv`, reusing
+  `PhaseCard`, `MinigamePhone`, `MinigameTv` and the moments); `tests/quest-library.test.ts`.
+  The kits and Quick Draw take one player (`players.min: 1`): a score race played alone
+  runs until you're out or time's up (`alone` in `kits/race.ts`), a puzzle race until you've
+  solved it, a speed duel against the computer.
 - **People coming and going**: in the pick step, newcomers pick and leavers free their
   spot. After it, a latecomer joins at the next round (solo, a new piece with a free piece
   and color and the fewest marbles; in teams, the smallest team), and a piece whose people

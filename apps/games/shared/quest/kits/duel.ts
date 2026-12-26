@@ -111,7 +111,8 @@ export function speedDuel(game: SpeedDuel): Minigame<DuelData, unknown> {
     how: game.how,
     controls: game.controls,
     tips: game.tips,
-    players: { min: 2, max: 24 },
+    // One is enough (The Library): a computer plays them, as it does the odd one out.
+    players: { min: 1, max: 24 },
     round: true,
     duel: rules.minSeats <= 2 && rules.maxSeats >= 2,
     runsOn: 'server',
