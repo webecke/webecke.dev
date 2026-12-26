@@ -27,6 +27,7 @@ import { screenNow, screenTimeout, useScreenNow, useScreensHeld } from "../../..
 import type { StreamPort } from "../../../party/stream";
 import {
   nameOf,
+  useClockBeeps,
   type MinigameProps,
   type MinigameScreens,
   type PracticeProps,
@@ -585,6 +586,8 @@ function RaceTv({
   const v = p.view as RaceView;
   const now = useNow(v.phase === "count" || v.phase === "play", 250);
   const { goAt, endAt } = useRaceClock(v);
+  // The clock's alerts on the TV: 10 seconds, the last 5, and time's up (useClockBeeps).
+  useClockBeeps(clock && (v.phase === "count" || v.phase === "play") ? endAt : null, "race");
   const over = v.phase === "shown" || v.phase === "done";
   const order = [...v.scores].sort(better);
   // While a pack race is on, those still in stay in their own order: nobody's ahead.
