@@ -69,7 +69,7 @@ export const SPACE_NAMES: Record<SpaceKind, string> = {
 };
 
 /** What a Box spot is on each map, for a screen reader. */
-const BOX_SPOT_NAMES: Record<MapId, string> = { mountain: 'Box spot', isles: 'Beach', station: 'Room' };
+const BOX_SPOT_NAMES: Record<MapId, string> = { mountain: 'Box spot', isles: 'Box beach', station: 'Box room' };
 
 const f = (n: number) => Math.round(n * 100) / 100;
 
@@ -447,6 +447,8 @@ export function SpaceMark({ space, highlight, theme = 'mountain' }: { space: Spa
           <circle r={r + 10} fill="none" stroke="#fffbe0" strokeWidth="4" className="qb-ring" />
         </g>
       )}
+      {/* A beach the Box can wash up on: a treasure-map ring of red dashes round it, so it reads as a Box spot even empty. */}
+      {space.kind === 'boxspot' && theme === 'isles' && <circle r={r + 10} fill="none" stroke="#d62828" strokeWidth="3.4" strokeDasharray="9 7" strokeLinecap="round" opacity="0.75" />}
       <ellipse cy={r * 0.4} rx={r * 0.98} ry={r * 0.5} fill="#1a1020" opacity="0.4" />
       <path d={outer} transform="translate(0 5)" fill={own('side')} />
       <path d={outer} fill={own('rim')} stroke={RIMS[theme].edge} strokeWidth="1.4" />

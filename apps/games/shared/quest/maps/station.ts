@@ -7,8 +7,10 @@
  * every other.
  *
  * A fork's `next[0]` carries straight on where it can and `next[1]` turns; the phone names
- * them by where they go (left, right, up, down). The Box is beamed into one of five rooms;
- * once someone buys it, it's beamed into another.
+ * them by where they go (left, right, up, down). The Box is beamed into one of four rooms:
+ * the observatory half way up the west side, the bridge on the top, the engine room in the
+ * south-east corner and the lab on the bottom (none in the top-left corner, under the TV's
+ * die). Once someone buys it, it's beamed into another. A room without the Box pays marbles.
  *
  * Positions are in map units (MAP_W × MAP_H), on a grid: airlocks every 360 across and
  * 260 down. No React.
@@ -20,9 +22,9 @@ const SPACES: [SpaceKind, number, number, number[]][] = [
   // Round the outside, from the docking bay: up the west side, then the top heading east.
   ['start', 160, 790, [1]], // 0: the docking bay
   ['marbles', 160, 660, [2]], // 1
-  ['duel', 160, 530, [3]], // 2
+  ['boxspot', 160, 530, [3]], // 2: the observatory
   ['powerup', 160, 400, [4]], // 3
-  ['boxspot', 160, 270, [5]], // 4: the observatory
+  ['duel', 160, 270, [5]], // 4
   ['marbles', 280, 270, [6]], // 5
   ['surprise', 400, 270, [7]], // 6
   ['fork', 520, 270, [8, 26]], // 7: east, or down the middle
@@ -32,7 +34,7 @@ const SPACES: [SpaceKind, number, number, number[]][] = [
   ['duel', 1000, 270, [12]], // 11
   ['marbles', 1120, 270, [13]], // 12
   // Down the east side, then the bottom heading west.
-  ['boxspot', 1240, 270, [14]], // 13: the greenhouse
+  ['surprise', 1240, 270, [14]], // 13
   ['powerup', 1240, 400, [15]], // 14
   ['fork', 1240, 530, [16, 29]], // 15: on down, or west along the middle
   ['thorns', 1240, 660, [17]], // 16
@@ -68,6 +70,6 @@ export const STATION: QuestMap = {
   shape: 'grid',
   spaces,
   start: 0,
-  boxSpots: [4, 10, 13, 17, 23],
+  boxSpots: [2, 10, 17, 23],
   boxMoves: true,
 };

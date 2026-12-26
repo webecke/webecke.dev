@@ -6,7 +6,7 @@
 
 /** What a space does when a piece lands on it (docs/quest.md, "Goat Mountain"). */
 export type SpaceKind =
-  | 'start' // where every piece begins, and comes back to after the summit
+  | 'start' // where every piece begins, and comes back to after the summit; landing on it pays START_MARBLES
   | 'marbles' // +3 marbles
   | 'thorns' // −3 marbles
   | 'powerup' // a random power-up, free
@@ -14,8 +14,8 @@ export type SpaceKind =
   | 'duel' // pick another piece to duel
   | 'surprise' // a Surprise card
   | 'fork' // pick a way: next[0] is the short way (straight on, on a grid), next[1] the long way (the turn)
-  | 'summit' // where the Box waits on a line map
-  | 'boxspot'; // where the Box can be on a loop or a grid (a beach, a room): nothing happens here unless it is
+  | 'summit' // where the Box waits on a line map (its Box space: landing on it pays, like a boxspot)
+  | 'boxspot'; // where the Box can be on a loop or a grid (a beach, a room): landing on it pays BOX_SPACE_MARBLES, the Box there or not, and the Box is offered when it's here
 
 export const SPACE_KINDS: readonly SpaceKind[] = ['start', 'marbles', 'thorns', 'powerup', 'shop', 'duel', 'surprise', 'fork', 'summit', 'boxspot'];
 
@@ -44,7 +44,10 @@ export interface QuestMap {
   spaces: Space[];
   /** The start space's id. */
   start: number;
-  /** The spaces the Box can be on: on a line map, just the summit. */
+  /**
+   * The spaces the Box can be on: on a line map, just the summit; where the Box moves, a few
+   * `boxspot`s spread round the map (3 or 4), and every `boxspot` is one of them.
+   */
   boxSpots: number[];
   /**
    * The Box moves (the loop and the grid): it starts on one of `boxSpots`, a goat that

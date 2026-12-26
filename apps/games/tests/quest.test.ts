@@ -10,6 +10,8 @@ import { dial, type DialData, type DialView } from '../shared/quest/minigames/di
 import { quickdraw, type DrawData } from '../shared/quest/minigames/quickdraw';
 import {
   BOX_PRICE,
+  BOX_SPACE_MARBLES,
+  DECIDE_MS,
   MAX_PIECES,
   SPACE_MARBLES,
   parseMessage,
@@ -24,13 +26,14 @@ import {
   rollerOf,
   start,
   timeout,
+  upgrade,
   view,
   type QuestData,
   type QuestMessage,
   type QuestSettings,
 } from '../shared/quest/rules';
 import { questActivity } from '../shared/quest/activity';
-import { COLOR_IDS, TOKEN_IDS } from '../shared/quest/tokens';
+import { COLOR_IDS, TOKEN_IDS, isToken, tokenNow, type TokenId } from '../shared/quest/tokens';
 import { WHEEL_AGAIN_MS, WHEEL_MS } from '../shared/quest/wheel';
 import { MINIGAMES } from '../shared/quest/minigames/index';
 
@@ -293,7 +296,7 @@ describe('picking teams, pieces and colors', () => {
   it('starts when the host says: anyone left is dealt to a team with room, and missing picks are filled', () => {
     let d = picking(['Ann', 'Ben', 'Cat', 'Dan', 'Eve'], { teams: 'pairs' });
     d = send(d, 'ann', { t: 'make' });
-    d = send(d, 'ann', { t: 'token', token: 'box' });
+    d = send(d, 'ann', { t: 'token', token: 'lantern' });
     d = send(d, 'ann', { t: 'color', color: 'red' });
     d = send(d, 'cat', { t: 'make' });
     d = send(d, 'cat', { t: 'color', color: 'blue' });
@@ -307,7 +310,7 @@ describe('picking teams, pieces and colors', () => {
     const sizes = d.pieces.map((p) => p.players.length);
     expect(sizes.reduce((a, b) => a + b, 0)).toBe(5);
     expect(Math.max(...sizes)).toBeLessThanOrEqual(2);
-    expect(d.pieces[0]).toMatchObject({ token: 'box', color: 'red' });
+    expect(d.pieces[0]).toMatchObject({ token: 'lantern', color: 'red' });
     expect(d.pieces[1]!.color).toBe('blue');
     expect(d.pieces.every((p) => TOKEN_IDS.includes(p.token!) && COLOR_IDS.includes(p.color!))).toBe(true);
     expect(new Set(d.pieces.map((p) => p.token)).size).toBe(d.pieces.length);
@@ -577,19 +580,161 @@ describe('a turn', () => {
     expect(d.pieces[0]!.marbles).toBe(1);
   });
 
-  it('buys a Box passing the summit with enough marbles, goes back to the start either way, and walks on with the steps left', () => {
-    let d = firstTurn(begin(['Ann', 'Ben']));
-    d = { ...d, pieces: d.pieces.map((q, i) => (i === 0 ? { ...q, at: 11, marbles: BOX_PRICE + 2 } : { ...q, at: 10, marbles: 5 })) };
-    d = rollA(d, 2); // the summit, then 1 more step from the start: the marbles space
+});
+
+describe('the Box at the summit', () => {
+  /** Ann on `at` with `marbles`, Ben at the bottom with `ben`. */
+  function climbing(at: number, marbles: number, ben = 0) {
+    const d = firstTurn(begin(['Ann', 'Ben']));
+    return { ...d, pieces: d.pieces.map((q, i) => (i === 0 ? { ...q, at, marbles } : { ...q, at: 0, marbles: ben })) };
+  }
+  const boxes = (d: QuestData) => d.events.filter((e) => e.t === 'box');
+
+  it('offers the Box passing the summit with enough marbles; bought, back to the start and on with the steps left', () => {
+    let d = climbing(11, BOX_PRICE + 2);
+    d = rollA(d, 2); // the summit, with 1 step left
+    expect(d.phase).toBe('box');
+    expect(d.pieces[0]).toMatchObject({ at: 12, marbles: BOX_PRICE + 2, boxes: 0 });
+    expect(d.turn!.left).toBe(1);
+    // The phone answers only once the TV has shown the climb, and the clock starts from then.
+    expect(d.until).toBe(d.showUntil + DECIDE_MS);
+    expect(view(d, looking('ann')).phase).toBe('box');
+    d = send(d, 'ann', { t: 'box', buy: true });
     expect(d.pieces[0]).toMatchObject({ at: 1, marbles: 2 + SPACE_MARBLES, boxes: 1 });
-    expect(d.events.filter((e) => e.t === 'box')).toEqual([expect.objectContaining({ bought: true, piece: 0 })]);
+    expect(boxes(d)).toEqual([expect.objectContaining({ bought: true, piece: 0 })]);
     expect(d.events.filter((e) => e.t === 'move' && e.piece === 0).map((e) => (e as { path: number[] }).path)).toEqual([[11, 12], [12, 0], [0, 1]]);
+    expect(d.phase).toBe('moved');
+  });
+
+  it('skipped, still slides back to the start and walks on, with its marbles', () => {
+    let d = climbing(10, BOX_PRICE + 2);
+    d = rollA(d, 4); // 11, the summit, then 2 more
+    expect(d.phase).toBe('box');
+    expect(d.turn!.left).toBe(2);
+    d = send(d, 'ann', { t: 'box', buy: false });
+    expect(d.pieces[0]).toMatchObject({ at: 2, boxes: 0, marbles: BOX_PRICE + 2 });
+    expect(boxes(d).at(-1)).toMatchObject({ bought: false, skipped: true });
+    expect(d.phase).toBe('moved');
+  });
+
+  it('is bought when time runs out on the offer', () => {
+    let d = climbing(11, BOX_PRICE);
+    d = rollA(d, 1);
+    expect(d.phase).toBe('box');
     d = wait(d);
-    d = rollA(d, 2); // right onto the summit: no steps left, so it stays at the start
-    expect(d.pieces[1]).toMatchObject({ at: 0, marbles: 5, boxes: 0 });
-    expect(d.events.filter((e) => e.t === 'box').at(-1)).toMatchObject({ bought: false, piece: 1 });
-    // Then a slide back down to the start.
+    expect(d.pieces[0]).toMatchObject({ at: 0, boxes: 1, marbles: BOX_PRICE + BOX_SPACE_MARBLES - BOX_PRICE });
+  });
+
+  it('isn’t offered without the marbles: the goat slides back, and the TV says so', () => {
+    let d = climbing(11, 3);
+    d = rollA(d, 2);
+    expect(d.phase).toBe('moved');
+    expect(d.pieces[0]).toMatchObject({ at: 1, boxes: 0, marbles: 3 + SPACE_MARBLES });
+    expect(boxes(d).at(-1)).toMatchObject({ bought: false });
+    expect(boxes(d).at(-1)).not.toHaveProperty('skipped');
+  });
+
+  it('pays its marbles to a goat that lands right on it, first, so it may then afford the Box', () => {
+    let d = climbing(11, BOX_PRICE - BOX_SPACE_MARBLES + 1);
+    const n = d.nextEvent - 1;
+    d = rollA(d, 1);
+    expect(d.pieces[0]).toMatchObject({ at: 12, marbles: BOX_PRICE + 1, found: BOX_SPACE_MARBLES });
+    expect(d.events.filter((e) => e.n > n).map((e) => e.t)).toEqual(['roll', 'move', 'space']);
+    expect(d.events.at(-1)).toMatchObject({ t: 'space', kind: 'summit', marbles: BOX_SPACE_MARBLES });
+    expect(d.phase).toBe('box');
+    d = send(d, 'ann', { t: 'box', buy: true });
+    // The slide back isn't a landing on Start: no Start marbles.
+    expect(d.pieces[0]).toMatchObject({ at: 0, boxes: 1, marbles: 1 });
     expect(d.events.at(-1)).toMatchObject({ t: 'move', path: [12, 0] });
+    expect(d.phase).toBe('moved');
+  });
+
+  it('pays a goat that lands right on it without enough even then, which slides back', () => {
+    let d = climbing(11, 5);
+    d = rollA(d, 1);
+    expect(d.pieces[0]).toMatchObject({ at: 0, marbles: 5 + BOX_SPACE_MARBLES, boxes: 0 });
+    expect(boxes(d).at(-1)).toMatchObject({ bought: false });
+    expect(d.events.at(-1)).toMatchObject({ t: 'move', path: [12, 0] });
+  });
+
+  it('doesn’t pay for passing it', () => {
+    let d = climbing(11, 0);
+    d = rollA(d, 3); // the summit, then 0 → 1 → 2 (a power-up)
+    expect(d.pieces[0]).toMatchObject({ at: 2, marbles: 0, found: 0 });
+  });
+
+  it('takes the answer only from whoever rolls, and only while it’s offered', () => {
+    let d = climbing(11, BOX_PRICE + 2);
+    expect(apply(d, 'ann', false, { t: 'box', buy: true }, ctx())).toEqual({ error: 'There’s no Box to buy here.' });
+    d = rollA(d, 2);
+    expect(apply(d, 'ben', false, { t: 'box', buy: true }, ctx())).toEqual({ error: 'It’s not your turn.' });
+    // The Shop's and a fork's answers don't count here either.
+    expect(apply(d, 'ann', false, { t: 'done' }, ctx())).toEqual({ error: 'Not now.' });
+    expect(apply(d, 'ann', false, { t: 'way', i: 0 }, ctx())).toEqual({ error: 'There’s no way to pick.' });
+    expect(parseMessage({ t: 'box', buy: 'yes' })).toBeNull();
+    expect(parseMessage({ t: 'box', buy: false })).toEqual({ t: 'box', buy: false });
+  });
+
+  it('in a team, is the roller’s call', () => {
+    let d = firstTurn(begin(['Ann', 'Ben', 'Cat', 'Dan'], { teams: 'pairs' }));
+    const p = d.turn!.piece;
+    d = { ...d, pieces: d.pieces.map((q, i) => (i === p ? { ...q, at: 11, marbles: BOX_PRICE + 2 } : q)) };
+    d = rollA(d, 2);
+    expect(d.phase).toBe('box');
+    const roller = who(d);
+    const mate = d.pieces[p]!.players.find((k) => k !== roller)!;
+    expect(apply(d, mate, false, { t: 'box', buy: true }, ctx())).toEqual({ error: expect.stringContaining('’s call') });
+    d = send(d, roller, { t: 'box', buy: true });
+    expect(d.pieces[p]!.boxes).toBe(1);
+  });
+
+  it('is bought at once by a goat nobody holds', () => {
+    let d = climbing(11, BOX_PRICE + 2);
+    d = { ...d, pieces: d.pieces.map((q, i) => (i === 0 ? { ...q, players: [] } : q)) };
+    rolls = [face(2)];
+    d = wait(d); // it rolls by itself
+    expect(d.phase).toBe('box');
+    expect(d.until! - d.showUntil).toBeLessThan(DECIDE_MS);
+    d = wait(d);
+    expect(d.pieces[0]).toMatchObject({ boxes: 1, at: 1 });
+  });
+});
+
+describe('a Quest saved when the Box was a piece', () => {
+  /** A game going on in its room from before: Ann's team is the Box. */
+  function old() {
+    const d = firstTurn(begin(['Ann', 'Ben']));
+    return { ...d, pieces: d.pieces.map((q, i) => (i === 0 ? { ...q, token: 'box' as unknown as TokenId } : { ...q, token: 'potato' as const })) };
+  }
+  const tvLook = (): Looking => ({ ...looking(null), now: t });
+
+  it('still loads and draws: the Box piece reads as the lantern', () => {
+    const d = old();
+    expect(isToken('box')).toBe(false);
+    expect(tokenNow('box')).toBe('lantern');
+    expect(TOKEN_IDS).not.toContain('box');
+    expect(TOKEN_IDS).toContain('lantern');
+    expect(TOKEN_IDS).toHaveLength(14);
+    const v = questActivity.view(d, tvLook()) as ReturnType<typeof view>;
+    expect(v.pieces.map((p) => p.token)).toEqual(['lantern', 'potato']);
+    expect(upgrade(d).pieces[0]!.token).toBe('lantern');
+    // Up to date already: the same data back.
+    const now = upgrade(d);
+    expect(upgrade(now)).toBe(now);
+  });
+
+  it('plays on: a move saves the new piece', () => {
+    rolls = [face(1)];
+    const c = questActivity.apply(old(), { seat: 'ann', host: false }, { t: 'roll' }, ctx());
+    if ('error' in c) throw new Error(c.error);
+    expect(c.data.pieces[0]!.token).toBe('lantern');
+    const timed = questActivity.timeout!({ ...old(), until: t - 1 }, ctx());
+    expect(timed && 'data' in timed ? timed.data.pieces[0]!.token : null).toBe('lantern');
+  });
+
+  it('can’t be picked any more', () => {
+    expect(parseMessage({ t: 'token', token: 'box' })).toBeNull();
+    expect(parseMessage({ t: 'token', token: 'lantern' })).toEqual({ t: 'token', token: 'lantern' });
   });
 });
 

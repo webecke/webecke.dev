@@ -785,9 +785,11 @@ then marbles: they "won all the marbles".
   `join`). Solo, everyone is their own piece at once; in Up to 2 or Up to 3 (`pairs`,
   `threes`: the most on a team), people **make a team** or **join** one on their phone, and
   leave or switch until it starts. A team's maker (its first person, on a team of one too) picks its
-  **piece** (`TOKEN_IDS`, 14: a Box, potato, surf boat, cheese, duck, marble, goat bell,
-  truck, rocket, teapot, sushi roll, mushroom, pinecone, cactus) and **color**
-  (`COLOR_IDS`, 12), each unique (`shared/quest/tokens.ts`). The messages are `make`,
+  **piece** (`TOKEN_IDS`, 14: a lantern, potato, surf boat, cheese, duck, marble, goat bell,
+  truck, rocket, teapot, sushi roll, mushroom, pinecone, cactus; never the Box, which is
+  only the prize) and **color** (`COLOR_IDS`, 12), each unique (`shared/quest/tokens.ts`).
+  The Box was a piece once: a game saved then reads its piece as the lantern (`OLD_TOKENS`,
+  `tokenNow`, and `upgrade` in `rules.ts`, which `activity.ts` runs on every way in). The messages are `make`,
   `join` (naming the team by `first`, a person on it), `leave`, `token`, `color`, and the
   host's `go` and `move` (`{ t: 'move', who, to: 'team', first }`, `to: 'new'` or `to:
   'waiting'`; refused from anyone else, onto a full team, or past 8 teams; moving a maker
@@ -803,16 +805,33 @@ then marbles: they "won all the marbles".
 
 - **The board** (`shared/quest/maps/`; the host picks one in Quest's settings, Goat
   Mountain by default). A fork's `next[0]` is the short way (straight on, on a grid). The
-  Box costs 20 and passing it counts.
+  Box costs 20 (`BOX_PRICE`), and passing it counts: a goat that passes or lands on the
+  Box's space with 20 marbles is **offered** it (the `box` phase). The roller's phone shows
+  **Buy the Box (20 marbles)** and **Skip** (`{ t: 'box', buy }`, refused from anyone but
+  the roller and outside the step); the TV shows who, what it costs, what they have and
+  what they'd have left (`TvBoxOffer`, once it has shown them getting there). It has
+  `DECIDE_MS` like a fork or the Shop (`AUTO_MS` for a goat nobody holds), and time's up
+  **buys** it. Bought, the Box moment plays as before; skipped, a short "let the Box go"
+  (`{ t: 'box', bought: false, skipped: true }`); either way the walk goes on with the
+  steps left. **Landing on a Box space pays `BOX_SPACE_MARBLES` (10), the Box there or
+  not** (a `space` event of kind `boxspot`, or `summit`), first, so the offer comes after
+  it with the 10 counted. **Landing on Start pays `START_MARBLES` (8)** (kind `start`;
+  every map's first space, where the goats begin); passing it doesn't, and nor does a
+  slide or a Surprise putting a goat there.
   - **Goat Mountain** (a line): a trail with two forks, each a steep short way and a long
-    easy way. The Box waits at the summit, and every goat slides back to the start after,
-    then walks on with any steps left.
+    easy way. The Box waits at the summit, its Box space; a climb always ends there. Landing
+    right on it pays the 10, then the offer if they can pay; bought or not, every goat
+    slides back to the start after, then walks on with any steps left. The slide isn't a
+    landing, so it never pays Start's 8: on Goat Mountain nothing walks onto Start, so in
+    practice it never pays there.
   - **Treasure Isles** (a loop, 34 spaces): round a lagoon, two forks over a reef or round
     an island. **Star Station** (a grid, 38 spaces): one-way corridors, five airlock forks.
-    On both the Box sits on one of the map's `boxspot` spaces (a beach, a room;
-    `boxMoves`), and once bought it's delivered to another (`farSpot`: never the same, at
-    least `BOX_FAR` steps away where it can be; on the Isles also at most `boxAhead` steps
-    ahead of a goat who could buy it next) with a `deliver` event, and the buyer walks on. Nobody slides back. A rockslide goes back 3 spaces, down either way at random where two ways meet.
+    On both the Box sits on one of the map's few `boxspot` spaces (3 or 4, spread round
+    the map, at least `BOX_FAR` apart; four beaches, four rooms; `boxMoves`), and once
+    bought it's delivered to another (`farSpot`: never the same, at least `BOX_FAR` steps
+    away where it can be; on the Isles also at most `boxAhead` steps ahead of a goat who
+    could buy it next) with a `deliver` event, and the buyer walks on (and may be offered
+    it again, if it lands ahead and they still have 20). Nobody slides back. A rockslide goes back 3 spaces, down either way at random where two ways meet.
   - **Picking a way at a fork:** each way has a letter in a colored badge, in `next` order
     (A gold, B blue, C vermilion; `WAY_LABELS` in `src/games/quest/ways.ts`, which both
     screens import). The TV draws a big arrow down the first steps of each way with its
@@ -821,12 +840,15 @@ then marbles: they "won all the marbles".
     way?"; the phone's buttons carry the same badges by the way's name.
     `tests/quest-forks.test.ts` checks every fork on every map.
   - Spaces: marbles, thorns, power-ups, the Shop, duels, surprises and Box spots (`land`
-    in `shared/quest/rules.ts`). The pages' words for each map (fork names, its Box rule,
+    in `shared/quest/rules.ts`). The TV draws the Box standing on its space (`BoxOnSpot`,
+    `Delivery` and `boxBase` in `QuestPages.tsx`; the summit's too), and goats on the
+    Box's space stand either side of it (`goatXY`), on the left only by the standings. The pages' words for each map (fork names, its Box rule,
     the goats' outfit) are `src/games/quest/maps.tsx`; each map's scene and way between
     spaces are in `board/` (`QuestBoard` picks them). `tests/quest-maps.test.ts` checks
     every map.
 - **A round**: last place goes first (round 1 at random), one goat at a time; each rolls on
-  their phone (20 seconds, then it rolls by itself), picks a way at a fork and shops. Then
+  their phone (20 seconds, then it rolls by itself), picks a way at a fork, shops and buys
+  or skips the Box. Then
   a minigame for everyone pays 10/7/5/3, then 1; the last 3 rounds pay double. Its intro
   card (`intro`) has **no clock** (`until` is null): it starts once everyone playing has
   tapped Ready (`ready`), or when the host taps Start, ready or not (`start`; refused from

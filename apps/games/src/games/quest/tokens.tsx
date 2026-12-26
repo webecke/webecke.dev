@@ -1,5 +1,5 @@
 /**
- * Webecke Quest's pieces: fourteen little game tokens, everyday things, each drawn in its team's color with dark
+ * Webecke Quest's pieces: fourteen little game tokens, everyday things (never the Box: that's the prize), each drawn in its team's color with dark
  * outlines and a shine, standing on a round base in the same color, like shiny metal tokens
  * on a board. Shapes only. The rules know them by id (`TOKEN_IDS` in shared/quest/tokens.ts).
  *
@@ -15,7 +15,7 @@ import { Outfit, OUTLINE, shade, type PieceOutfit } from './piece';
 
 /** Each token's name, for the picker and screen readers. */
 export const TOKEN_NAMES: Record<TokenId, string> = {
-  box: 'Box',
+  lantern: 'Lantern',
   potato: 'Potato',
   surfboat: 'Surf boat',
   cheese: 'Cheese',
@@ -47,17 +47,24 @@ const line = { stroke: OUTLINE, strokeWidth: W, strokeLinejoin: 'round', strokeL
 const shine = { stroke: '#fff', strokeOpacity: 0.75, strokeWidth: 3.2, strokeLinecap: 'round', fill: 'none' } as const;
 
 const DRAW: Record<TokenId, (k: Ink) => ReactNode> = {
-  // Quest's own Box, closed with tape: the family joke.
-  box: (k) => (
+  // A camping lantern: a frame in the team's color round a glass with a flame lit inside.
+  lantern: (k) => (
     <g>
-      <path d="M14 42L50 56V106L14 91Z" fill={k.mid} {...line} />
-      <path d="M50 56L86 42V91L50 106Z" fill={k.dark} {...line} />
-      <path d="M14 42L50 27L86 42L50 56Z" fill={k.light} {...line} />
-      {/* The tape, across the top and down the front. */}
-      <path d="M28 36.3L37 32.6L72 47.2L63 50.8Z" fill="#fff" fillOpacity={0.55} />
-      <path d="M63 50.8L72 47.2V96.6L63 100.3Z" fill="#fff" fillOpacity={0.4} />
-      <path d="M18 46.5L18 84" {...shine} />
-      <path d="M22 41.5L46 31.5" {...shine} strokeOpacity={0.6} />
+      <path d="M36 30C36 9 64 9 64 30" fill="none" stroke={OUTLINE} strokeWidth={8} strokeLinecap="round" />
+      <path d="M36 30C36 9 64 9 64 30" fill="none" stroke={k.dark} strokeWidth={4} strokeLinecap="round" />
+      <path d="M33 42H67Q75 54 73 64Q75 75 67 86H33Q25 75 27 64Q25 54 33 42Z" fill="#fff4c2" {...line} />
+      <ellipse cx={50} cy={66} rx={18} ry={17} fill="#ffd34d" opacity={0.75} />
+      <path d="M50 50C57 58 60 67 50 78C40 67 43 58 50 50Z" fill="#ff8f1f" stroke={OUTLINE} strokeWidth={1.6} strokeLinejoin="round" />
+      <path d="M50 60C54 64 55 69 50 75C45 69 46 64 50 60Z" fill="#fff6b0" />
+      <path d="M50 78V84" stroke={OUTLINE} strokeWidth={2.4} strokeLinecap="round" />
+      <path d="M39 42V86M61 42V86" stroke={k.dark} strokeWidth={3.4} />
+      <path d="M39 42V86M61 42V86" stroke={OUTLINE} strokeWidth={1} strokeOpacity={0.5} />
+      <path d="M28 42Q50 20 72 42Z" fill={`url(#${k.body})`} {...line} />
+      <circle cx={50} cy={28} r={4.4} fill={k.deep} {...line} strokeWidth={1.8} />
+      <path d="M27 86H73L77 100Q50 107 23 100Z" fill={`url(#${k.body})`} {...line} />
+      <path d="M27 91.5H73" stroke={k.light} strokeWidth={3} />
+      <path d="M33 50C30 60 30 72 34 81" {...shine} />
+      <path d="M36 37Q44 31 52 30" {...shine} strokeOpacity={0.6} />
     </g>
   ),
   // A big glass marble with a swirl.
@@ -300,7 +307,7 @@ const DRAW: Record<TokenId, (k: Ink) => ReactNode> = {
  * the token wears none (the surf boat's board has nowhere to put one).
  */
 const HAT_AT: Partial<Record<TokenId, { x: number; y: number; r: number; s: number }>> = {
-  box: { x: 56, y: 31, r: 12, s: 0.78 },
+  lantern: { x: 51, y: 16, r: 8, s: 0.6 },
   potato: { x: 56, y: 34, r: 12, s: 0.74 },
   cheese: { x: 66, y: 45, r: 14, s: 0.62 },
   marble: { x: 54, y: 35, r: 14, s: 0.8 },
