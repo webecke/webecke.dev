@@ -390,10 +390,10 @@ function useFinaleWait(room: RoomView, screens: ActivityScreens | null): boolean
   return until > Date.now();
 }
 
-/** After a game: the host plays it again or picks a different one; everyone else hears which. */
+/** After a game: the host plays it again or picks a different one. Nobody else is told the host is choosing. */
 function WhatNext({ room, send, disabled }: { room: RoomView; send: Send; disabled: boolean }) {
   const ui = SHELF[room.activity!.id];
-  if (room.you !== room.host) return <p className="text-muted-foreground">{room.hostName ? `${room.hostName} is picking what’s next.` : 'The host is picking what’s next.'}</p>;
+  if (room.you !== room.host) return null;
   return (
     <Panel title="What next?" icon={<Play className="text-primary size-5" />}>
       <div className="flex flex-col gap-2 sm:flex-row">
@@ -603,26 +603,23 @@ function JoinPanel({ room, send, disabled }: { room: RoomView; send: Send; disab
   );
 }
 
-/** Everyone but the host, in the lobby: the game the host picked, or that they're picking one. */
+/** Everyone but the host, in the lobby: the game picked, once there is one. It never says what the host is doing. */
 function UpNext({ room, seated }: { room: RoomView; seated: boolean }) {
-  const host = room.hostName || 'The host';
   if (!room.choice)
-    return (
+    return seated ? (
       <Panel>
-        {seated && (
-          <p className="flex items-center gap-2 text-lg font-semibold">
-            <Check className="text-primary" /> You’re in.
-          </p>
-        )}
-        <p className="text-muted-foreground">{host} is picking a game.</p>
+        <p className="flex items-center gap-2 text-lg font-semibold">
+          <Check className="text-primary" /> You’re in.
+        </p>
+        <p className="text-muted-foreground">The next game shows up here once it’s picked.</p>
       </Panel>
-    );
+    ) : null;
   const ui = SHELF[room.choice];
   return (
     <div className="flex flex-col gap-3">
       <GameBanner id={room.choice} />
       <p className="text-muted-foreground">
-        Up next: <span className="text-foreground font-semibold">{ui.name}</span>. {host} is getting it ready.
+        Up next: <span className="text-foreground font-semibold">{ui.name}</span>.
       </p>
     </div>
   );

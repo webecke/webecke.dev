@@ -1,16 +1,16 @@
 /**
  * The minigame's title card: its icon, its name, how to play in a line and the controls,
- * then everyone's picture, each lighting up with a check as they tap Ready, and the host who
- * starts it. It has no clock: it stays up until everyone's ready or the host taps Start (the
- * page decides). With uneven teams, it shows each team's piece, who's in for it and who sits
- * this one out.
+ * then everyone's picture, each lighting up with a check as they tap Ready. It never says who
+ * starts it or that it's waiting on the host. It has no clock: it stays up until everyone's
+ * ready or the host taps Start (the page decides). With uneven teams, it shows each team's
+ * piece, who's in for it and who sits this one out.
  *
  * Along the bottom, a how-to box goes through the minigame's lines (how, controls, scoring
  * and its tips: ../howto.ts), one every few seconds, on the screens' clock so it holds while
  * the party is paused. While the room practices (`practice`), a Practice banner tops it and
  * the ready line says so.
  */
-import { Check, Dumbbell, Play, Smartphone } from 'lucide-react';
+import { Check, Dumbbell, Smartphone } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { cn } from '@webecke/ui';
 import { screenNow, useScreenNow } from '../../../party/clock';
@@ -38,7 +38,6 @@ export function MinigameIntro({
   controls,
   icon,
   ready,
-  host,
   teams,
   lines = [],
   practice = null,
@@ -51,8 +50,6 @@ export function MinigameIntro({
   /** The minigame's icon, drawn big. */
   icon: ReactNode;
   ready: ReadyPlayer[];
-  /** The room's host, who starts it from their phone. */
-  host: Who;
   /** Uneven teams: who's in for each team and who sits out, instead of one row of faces. */
   teams?: LineupTeam[];
   /** What the how-to box goes through. */
@@ -116,16 +113,13 @@ export function MinigameIntro({
 
         <div className="quest-rise flex w-full max-w-[80rem] items-end justify-center gap-[3rem]" style={{ animationDelay: '0.9s' }}>
           <div className="min-w-0 flex-1">
-            <div className="mb-[0.8rem] flex flex-wrap items-center justify-center gap-x-[1.6rem] gap-y-[0.6rem]">
-              <p className="text-[1.6rem] font-medium text-white/85" aria-live="polite">
-                {practice
-                  ? `Practicing on phones${practice.name ? ` · ${practice.name} started it` : ''} · it doesn’t count`
-                  : count === ready.length
-                    ? 'Everyone’s ready!'
-                    : `Tap Ready on your phone · ${count} of ${ready.length} ready`}
-              </p>
-              {!practice && <Starter who={host} />}
-            </div>
+            <p className="mb-[0.8rem] text-center text-[1.6rem] font-medium text-white/85" aria-live="polite">
+              {practice
+                ? `Practicing on phones${practice.name ? ` · ${practice.name} started it` : ''} · it doesn’t count`
+                : count === ready.length
+                  ? 'Everyone’s ready!'
+                  : `Tap Ready on your phone · ${count} of ${ready.length} ready`}
+            </p>
             {teams ? (
               <Lineup teams={teams} />
             ) : (
@@ -253,19 +247,3 @@ function Lineup({ teams }: { teams: LineupTeam[] }) {
   );
 }
 
-/** The host, who starts it: "Waiting for Ann to start", with their picture and a Play badge. */
-function Starter({ who }: { who: Who }) {
-  return (
-    <p className="inline-flex max-w-full items-center gap-[0.8rem] rounded-full bg-black/40 py-[0.25rem] pr-[1.3rem] pl-[0.25rem] text-[1.6rem] font-medium text-white ring-1 ring-[#ffd36a]/50 backdrop-blur-sm">
-      <span className="relative shrink-0">
-        <Portrait name={who.name} picture={who.picture} color={who.color ?? '#ffd36a'} className="size-[2.5rem] [--ring:0.16rem]" />
-        <span className="absolute -right-[0.35rem] -bottom-[0.2rem] flex size-[1.3rem] items-center justify-center rounded-full bg-[#ffd36a] text-[#140c31] ring-[0.15rem] ring-[#140c31]">
-          <Play className="size-[0.7rem] translate-x-[0.05rem] fill-current" strokeWidth={3} aria-hidden />
-        </span>
-      </span>
-      <span className="min-w-0 truncate">
-        Waiting for <span className="font-bold text-[#ffd36a]">{who.name}</span> to start
-      </span>
-    </p>
-  );
-}

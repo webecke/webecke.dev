@@ -43,7 +43,7 @@ export function LibraryPhone({ v, room, send, stream, disabled }: { v: QuestView
   const mg = v.minigame;
   const playing = v.phase === 'minigame' && mg && room.you !== null && mg.players.includes(room.you);
   let main: ReactNode;
-  if (v.phase === 'library') main = host ? <Picker v={v} send={send} disabled={disabled} /> : <Waiting v={v} room={room} />;
+  if (v.phase === 'library') main = host ? <Picker v={v} send={send} disabled={disabled} /> : <Waiting v={v} />;
   else if (v.phase === 'wheel')
     main = (
       <Card>
@@ -133,12 +133,12 @@ function HostTools({ v, send, disabled }: { v: QuestView; send: Send; disabled: 
   );
 }
 
-/** Everyone but the host, while the host picks: the same list, to read up on. */
-function Waiting({ v, room }: { v: QuestView; room: RoomView }) {
+/** Everyone but the host, while the host picks: the same list, to read up on. It doesn't say the host is picking. */
+function Waiting({ v }: { v: QuestView }) {
   return (
     <Card>
-      <p className="font-heading text-2xl font-bold">{room.hostName || 'The host'} is picking a minigame</p>
-      <p className="text-muted-foreground">Read up while you wait. Each one has a Practice on its intro card.</p>
+      <p className="font-heading text-2xl font-bold">Every minigame</p>
+      <p className="text-muted-foreground">Read up on them. Each one has a Practice on its intro card.</p>
       <MinigameList n={here(v).length} />
     </Card>
   );
@@ -280,7 +280,7 @@ function Results({ v, room, send, disabled, host }: { v: QuestView; room: RoomVi
       </p>
       <Places last={last} you={room.you} color={color} />
       <p className="text-muted-foreground text-sm">Just for practice: no marbles, and no wins.</p>
-      {host ? (
+      {host && (
         <div className="flex flex-wrap gap-2">
           <Button size="lg" onClick={() => act(send, { t: 'again' })} disabled={disabled} autoFocus>
             <RotateCcw /> Play again
@@ -289,8 +289,6 @@ function Results({ v, room, send, disabled, host }: { v: QuestView; room: RoomVi
             <LayoutList /> Pick another
           </Button>
         </div>
-      ) : (
-        <p className="text-muted-foreground">{room.hostName || 'The host'} picks what’s next.</p>
       )}
     </Card>
   );
@@ -338,8 +336,6 @@ export function LibraryTv({
   const people = here(v);
   const byKey = Object.fromEntries(people.map((q) => [q.key, q]));
   const mg = v.minigame;
-  const host = room.hostName || 'The host';
-  const hostSeat = room.seats.find((s) => s.key === room.host);
 
   const tools = (
     <span className="flex items-center gap-1">
@@ -376,7 +372,6 @@ export function LibraryTv({
         controls={mg.controls}
         icon={<Icon className="size-full" />}
         ready={mg.players.map((k) => ({ name: byKey[k]?.name ?? '', picture: byKey[k]?.picture ?? null, color: byKey[k]?.color, ready: mg.ready.includes(k) }))}
-        host={{ name: host, picture: hostSeat?.picture ?? null, color: byKey[room.host]?.color }}
       />
     );
   } else
@@ -400,11 +395,11 @@ export function LibraryTv({
               <MinigameTv id={playing.id} view={playing.view} people={byKey} players={playing.players} you={null} send={() => {}} stream={stream} disabled colors={Object.fromEntries(playing.players.map((k) => [k, byKey[k]?.color ?? colorFor(null).hex]))} />
             </div>
           ) : v.phase === 'results' && v.last ? (
-            <TvResults v={v} host={host} />
+            <TvResults v={v} />
           ) : v.phase === 'over' ? (
             <p className="m-auto text-[3rem] text-white/85">Everyone has left The Library.</p>
           ) : (
-            <TvLineup v={v} host={host} />
+            <TvLineup v={v} />
           )}
         </div>
       </MomentFrame>
@@ -423,7 +418,7 @@ export function LibraryTv({
 }
 
 /** The TV while the host picks: every minigame, greyed where it doesn't fit, and who's here. */
-function TvLineup({ v, host }: { v: QuestView; host: string }) {
+function TvLineup({ v }: { v: QuestView }) {
   const people = here(v);
   return (
     <>
@@ -460,7 +455,6 @@ function TvLineup({ v, host }: { v: QuestView; host: string }) {
             ),
           )}
         </ul>
-        <p className="shrink-0 rounded-full bg-[#1b0f36]/70 px-[2rem] py-[0.4rem] text-[1.7rem] text-white/85 ring-1 ring-white/15">{host} picks one, or spins the wheel.</p>
       </footer>
     </>
   );
@@ -472,8 +466,8 @@ function shortWhy(id: MinigameId) {
   return isDuel(id) ? 'A duel: needs 2' : `${min}–${max} players`;
 }
 
-/** The TV after a minigame: its places, then the host picks what's next. */
-function TvResults({ v, host }: { v: QuestView; host: string }) {
+/** The TV after a minigame: its places. It doesn't say what the host does next. */
+function TvResults({ v }: { v: QuestView }) {
   const last = v.last!;
   const Icon = minigameIcon(last.id);
   const color = (k: string) => here(v).find((q) => q.key === k)?.color;
@@ -502,7 +496,7 @@ function TvResults({ v, host }: { v: QuestView; host: string }) {
           </li>
         ))}
       </ol>
-      <p className="mt-[1rem] text-center text-[1.7rem] text-white/80">Just for practice: nothing counts. {host} picks what’s next.</p>
+      <p className="mt-[1rem] text-center text-[1.7rem] text-white/80">Just for practice: nothing counts.</p>
     </div>
   );
 }
