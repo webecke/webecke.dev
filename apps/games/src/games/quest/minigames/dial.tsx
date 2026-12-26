@@ -1,7 +1,7 @@
 /** Dial on the phones and the TV (shared/quest/minigames/dial.ts). */
 import { Avatar, Button, Input, cn } from '@webecke/ui';
 import { Check, Lock, LockOpen } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { computerClue, type DialData, type DialView } from '../../../../shared/quest/minigames/dial';
 import { CARDS } from '../../../../shared/tuned/cards';
 import { RulesPractice } from '../kits/practice';
@@ -9,7 +9,8 @@ import { PRACTICE_COMPUTER } from '../kits/practice-run';
 import { CLUE_MAX, DIAL_MAX, tidyClue } from '../../../../shared/tuned/online';
 import { Dial, NEEDLE_COLORS } from '../../tuned/Dial';
 import type { ActivityCtx } from '../../../../shared/party/activity';
-import { Panel, nameOf, useSecondsLeft, type MinigameProps, type MinigameScreens, type PracticeProps } from './types';
+import { screenNow } from '../../../party/clock';
+import { Panel, nameOf, useClockBeeps, useSecondsLeft, type MinigameProps, type MinigameScreens, type PracticeProps } from './types';
 
 
 function DialPhone(p: MinigameProps) {
@@ -100,6 +101,9 @@ function Clue({ v, giver, big }: { v: DialView; giver: string; big?: boolean }) 
 function DialTv(p: MinigameProps) {
   const v = p.view as DialView;
   const left = useSecondsLeft(v.endsIn);
+  // The clue's and the tuning's alerts: 10 seconds, the last 5, and time's up.
+  const endAt = useMemo(() => (v.phase === 'clue' || v.phase === 'tune' ? screenNow() + v.endsIn : null), [v]);
+  useClockBeeps(endAt, v.phase);
   const giver = nameOf(p, v.giver);
   return (
     <div className="flex h-full flex-col items-center justify-center gap-6 p-8 text-center">

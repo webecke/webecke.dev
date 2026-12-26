@@ -16,6 +16,7 @@ import { followbox } from './followbox';
 import { maki } from './maki';
 import { parry } from './parry';
 import { quickdraw } from './quickdraw';
+import { rps } from './rps';
 import { slinger } from './slinger';
 import { starslice } from './starslice';
 import { stopclock } from './stopclock';
@@ -26,7 +27,7 @@ import { turkeytrot } from './turkeytrot';
 import { waddles } from './waddles';
 import { wordwood } from './wordwood';
 
-const LIST = { dial, quickdraw, connect4, dots, filler, tack, tiles, waddles, sudoku, wordwood, maki, dash, parry, slinger, buzzybee, turkeytrot, starslice, stopclock, flock, followbox, copycat } satisfies Record<string, Minigame>;
+const LIST = { dial, quickdraw, connect4, dots, filler, tack, tiles, waddles, sudoku, wordwood, maki, dash, parry, slinger, buzzybee, turkeytrot, starslice, stopclock, flock, followbox, copycat, rps } satisfies Record<string, Minigame>;
 export type MinigameId = keyof typeof LIST;
 export const MINIGAMES: Record<MinigameId, Minigame> = LIST;
 export const MINIGAME_IDS = Object.keys(MINIGAMES) as MinigameId[];

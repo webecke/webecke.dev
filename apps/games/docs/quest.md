@@ -130,6 +130,11 @@ picked, and opens once the host's Settings fit.
    and what they'd have left) so the room sees the moment. In a team, whoever is rolling decides. It has the
    same 30 seconds as a fork or the Shop, and time's up buys it: Boxes win the game. Then
    you walk on with the steps you had left. Without the marbles, nothing stops you.
+   **Every one of these clocks warns as it runs out** (`src/games/quest/countdown.ts`): the
+   TV gives a double beep at 10 seconds, a beep each second for the last 5 (each a little
+   higher) and a short buzz at 0 if nobody chose; the phone that must choose buzzes at 10
+   and at 5 (where phones can, and not with buzzing turned off), and its seconds go red and
+   pulse for the last 5. Phones make no sound. A goat nobody holds gets none of it.
 4. **The minigame.** The TV shows its name, a one-line how-to, the controls, who's ready
    and that it's waiting for the host; phones say Ready ("2 of 4 ready · waiting for Ann
    to start"). There's no clock: it starts once everyone playing is ready, or when the host
@@ -327,6 +332,7 @@ seconds, and holds while the party is paused.
 | **Duels** | Two players, a timer on every turn, the board on the TV | Connect 4, Dots and Boxes (3×3), Filler (7×7) and Tack (classic; a tie is played again, up to 3 boards), with 3 seconds a move (run out and a careless move is played for you) |
 | **Watch** | The TV shows something, phones answer, three or so rounds. Closest or quickest scores most | Stop the Clock, Follow the Box, Count the Flock, Copycat |
 | **Two sides** | The room splits into two sides of whole teams | Sol & Nox (pairs race a short level) |
+| **Quest's own** | Made for Quest, with no game behind them | Quick Draw (tap on GO), Rock Paper Scissors (a knockout: pairs play a best of 3, all at once, and winners play winners until one is left; a bye for an odd one out; the rest place by the round they went out in, then games won) |
 
 Score races and puzzle races are where most minigames will come from cheaply: those games
 already build a run or a puzzle from a seed, so the same seed gives everyone the same game.
@@ -453,7 +459,9 @@ Small changes inside `apps/games/` (`shared/party/`, `worker/party/`), each test
 
 - **TV:** first the pick step (above). Then the map with every piece, the Box, a scoreboard down the side (Boxes, marbles,
   power-ups) and the round. During a minigame, the minigame's TV screen with the Quest
-  strip.
+  strip. Its clocks beep as they run out: a score or puzzle race's time (not one with no
+  clock, like Buzzy Bee's), a watch game's answer time, and Dial's clue and tuning; a speed
+  duel's 3 seconds a move doesn't, or it would beep all game.
 - **Phone:** first the pick step. Then your piece's marbles, Boxes, power-ups and place; on your turn, power-ups,
   the die and the fork; the Shop, the Box (Buy or Skip) and the Duel when you reach them; Ready on the
   intro card (or that you're sitting it out), and the host's Start; then the minigame's

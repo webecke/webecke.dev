@@ -5297,6 +5297,16 @@ html.screens-held body *:not(.party-paused, .party-paused *)::after {
   .quest-sc-sweep { display: none; }
 }
 
+/* Rock Paper Scissors in Quest (src/games/quest/minigames/rps.tsx): both fists pump three times before the hands open. */
+.quest-rps-shake { animation: quest-rps-shake 0.3s ease-in-out 3; transform-origin: 30% 60%; }
+@keyframes quest-rps-shake {
+  0%, 100% { transform: translateY(0) rotate(0); }
+  50% { transform: translateY(-22%) rotate(-10deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .quest-rps-shake { animation: none; }
+}
+
 /* Quest's speed duels (src/games/quest/kits/duel.tsx): the move clock empties over the time left. */
 .quest-duel-clock { animation: quest-duel-clock linear forwards; }
 @keyframes quest-duel-clock {

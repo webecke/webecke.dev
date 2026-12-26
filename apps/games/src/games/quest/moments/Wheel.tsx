@@ -47,6 +47,7 @@ const LOOK: Record<MinigameId, string> = {
   flock: '#55a630',
   followbox: '#a47148',
   copycat: '#06aed5',
+  rps: '#d63384',
 };
 const lookOf = (id: string) => LOOK[id as MinigameId] ?? '#7c5cff';
 
