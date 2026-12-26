@@ -100,10 +100,14 @@ picked, and opens once the host's Settings fit.
   If the host's phone goes away, anyone can take over as host from the pick screen once
   it's been gone 2 minutes, as in the room's lobby.
 - **The TV** (`Picking`, `moments/Picking.tsx`) shows the room's code big, top right, for
-  anyone still to join, and every team as a card: its piece pops in and the card turns its
-  color when the maker picks, people's faces drop in under it when they join and slide
-  away when they leave, and anyone not on a team waits at the side. Along the bottom,
-  "Everyone's ready!" when all is set (it never says who starts it).
+  anyone still to join, and every team as a compact card: its piece big in its color, with
+  its people's faces and names right by it. The cards stand in a centered grid that grows
+  and shrinks with how many there are (`moments/pickLayout.ts`), so one team is one card in
+  the middle and eight teams of three still fit a 1280×720 TV. A card pops in, its piece
+  bounces in and the card glows its color when the maker picks, faces drop in when people
+  join and slide away when they leave, and cards glide to their new spots. Anyone not on a
+  team waits in a panel at the side. The host shows only as a crown by their name. Along the
+  bottom, "Starting soon", and "Everyone's ready!" when all is set (it never says who starts it).
 - **The phone** (`Pick.tsx`) is one screen. At the top, your team: Make a team if you're
   not on one; once you are, your piece as it'll stand on the board, and if you made the
   team, the grid of pieces and the colors right there (ones another team has are greyed
@@ -364,7 +368,7 @@ here; everyone is their own piece, for a color, up to 8, whatever the teams.
 
 - **The host's phone** has **Spin the wheel** and, under it, **every minigame**: its icon,
   name and how to play. One that doesn't fit how many are here is greyed out, with why
-  (none does now: every minigame plays with one). A duel-only minigame (none yet) with more than two here asks the host who
+  (Dial needs 3). A duel-only minigame (none yet) with more than two here asks the host who
   plays, or picks two at random. Everyone else's phone shows the same list ("Every
   minigame") to read up on, without saying the host is picking.
 - **Spin the wheel** spins Quest's wheel on the TV, picking from every minigame that fits,

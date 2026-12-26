@@ -1722,6 +1722,7 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
             canMake={v.pieces.length < MAX_PIECES}
             code={room.code}
             joinAt={location.host}
+            host={room.host}
             tools={
               <span className="flex items-center">
                 <TvSoundButton sound={sound} className="text-white hover:bg-white/10 hover:text-white" />
