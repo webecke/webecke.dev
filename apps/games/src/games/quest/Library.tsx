@@ -7,7 +7,7 @@
  * again or Pick another. The rules are the `library` phases in shared/quest/rules.ts.
  */
 import { Button, Dialog, cn } from '@webecke/ui';
-import { ArrowLeft, BookOpen, Check, Crown, Disc3, LayoutList, LogOut, Maximize, RotateCcw, Shuffle, Trophy, Volume2, VolumeX, WifiOff } from 'lucide-react';
+import { ArrowLeft, BookOpen, Check, Crown, Disc3, LayoutList, LogOut, Maximize, RotateCcw, Shuffle, Trophy, WifiOff } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import type { ClientMessage as RoomMessage, RoomView } from '../../../shared/party/online';
 import { MINIGAMES, MINIGAME_IDS, type MinigameId } from '../../../shared/quest/minigames/index';
@@ -21,6 +21,7 @@ import { JoinCode } from './moments/Picking';
 import { colorFor } from './props';
 import { Face, MinigamePhone, MinigameTv, PhaseCard, sitOutLine } from './QuestPages';
 import type { Sound } from './sound';
+import { TvSoundButton } from '../../components/TvSoundButton';
 
 type Send = (m: RoomMessage) => void;
 const act = (send: Send, m: QuestMessage) => send({ t: 'act', m });
@@ -342,16 +343,7 @@ export function LibraryTv({
   const tools = (
     <span className="flex items-center gap-1">
       {corner}
-      <Button
-        variant="ghost"
-        size={sound.blocked ? 'sm' : 'icon'}
-        aria-label={sound.on && !sound.blocked ? 'Turn off sound' : 'Turn on sound'}
-        onClick={sound.toggle}
-        className={cn('hover:bg-white/10', sound.blocked ? 'text-(--brand-accent)' : 'text-white')}
-      >
-        {sound.on && !sound.blocked ? <Volume2 /> : <VolumeX />}
-        {sound.blocked && 'Sound'}
-      </Button>
+      <TvSoundButton sound={sound} className="text-white hover:bg-white/10 hover:text-white" />
       {full.can && (
         <Button variant="ghost" size="icon" aria-label={full.on ? 'Leave full screen' : 'Full screen'} onClick={full.toggle} className="text-white hover:bg-white/10">
           <Maximize />

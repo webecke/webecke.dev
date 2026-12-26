@@ -672,7 +672,7 @@ TV ones too, go to wherever the code is now (`CodeForward`), or say it's gone.
   counts down whenever there's a timer. It has **sounds** (`sound.ts`, made on the page;
   `cues.ts` works out which from the game before and after), on until someone turns them
   off; browsers hold them back until someone clicks or presses a key on the page, and it
-  shows **Turn on sound** until then. Phones make none. The switch (`useSoundSwitch`) and the
+  shows **Click to turn on sound** until then. Phones make none. The switch (`useSoundSwitch`) and the
   page's one AudioContext are `src/sound.ts`, shared with Quest, Rang Riot and Mafia: a new
   party game's sounds use it too, so a press on a blocked button turns sound on, with a chime.
 - **The bands that score show only at the reveal**, on phones and the TV. Before it, a
@@ -765,6 +765,46 @@ with the shelf's games going by while none is picked (`.party-marquee` in
   So phones don't give the winner away, a game may set `finaleMs` in its screens: while a
   TV is on, phones that saw the game end say "Look up!" that long first. The host's What
   next? is there throughout.
+- **Sound in a party room** (`src/sound.ts`, `src/soundEngine.ts`, `src/soundLevels.ts`). Every
+  sound on a page goes through one AudioContext and one mix: a music bus and an effects
+  bus into the page's volume, into the speakers. A game's sound effect plays into
+  `effectsOut(a)`, music into `musicOut()`; a new party game's sounds do the same, through
+  `useSoundButton` and `playing()`, never an AudioContext of its own.
+  - **The host's levels.** The Sound button beside Pause on the host's phone
+    (`HostButtons` in `src/party/Pause.tsx`, the dialog `src/party/SoundLevels.tsx`) sets
+    Volume, Music and Sound effects for every TV (`audio` in the room, `{ t: 'audio' }`;
+    `docs/party.md`). It's there in the lobby and during any game, over the Paused cover
+    too, and hidden with Pause in full-screen play.
+  - **Each TV's mute.** On a party TV every game's Sound button is the TV's own switch
+    (`games:party:v1:tv-sound`, kept on that device), top right beside full screen on the
+    lobby, Quest (its pick step, The Library, the board, minigames and the big moments),
+    Tuned In, Mafia, Rang Riot, Clash of Quips and Undertow. It says "Sound on", "Muted" or
+    "Click to turn on sound" (`TvSoundButton`). A TV plays at its mute × Volume × the bus,
+    each level squared so the sliders feel even, gliding to a change in about a tenth of
+    a second. Solo pages play at full with their own switches.
+  - **Safari** (the TV is a Mac running Safari): a click, key, mouse button or lifted
+    finger anywhere resumes the context there and then (`PRESS_EVENTS`; not `pointerup`,
+    which Safari doesn't count for a mouse). The first press on a context that never
+    played makes a fresh one inside the press; `interrupted` counts as blocked; focus or
+    the page shown again tries to resume; a context that says `running` while its clock
+    stands still counts as blocked, and the next press replaces it (the music starts
+    again on the new one). `src/soundEngine.ts` has the reasons, and
+    `tests/sound-engine.test.ts` plays them with a fake context. Opening a TV at
+    `/party/<CODE>/tv?sounddebug` shows what the browser reports, with a **Test beep**
+    straight to the speakers (`src/components/SoundDebug.tsx`).
+  - **Music** plays only on TVs (`useMusic` in `src/music/player.ts`): one song at a time,
+    fetched and decoded the first time it's wanted, looping with no gap between its loop
+    points, crossfading over 1.5 seconds to the next cue, fading out and in again from the
+    same place for a pause. A game's screens say which cue from their view
+    (`ActivityScreens.music`); only Quest has music so far, and the lobby none
+    (`LOBBY_MUSIC` in `PartyPages.tsx` is where it would go). **To add a song:** put the
+    file in `apps/games/music/<cue>.m4a` (AAC-LC, 128 kb/s, 48 kHz stereo, about -16
+    LUFS) and its line (title and loop points in seconds) in `src/music/tracks.ts`, with a
+    new cue in `MUSIC_CUES` if it's one; `tests/music.test.ts` checks the files and the
+    list agree and every loop ends inside its file. The songs are **not** in `public/`:
+    the SDK's offline service worker would make every phone download them all. A Vite
+    plugin (`webeckeMusic` in `vite.config.ts`) serves them in dev and copies them into
+    `dist/music/` after the service worker's list is made.
 - **Emotes** (below) work after every game in the room, with nothing for a game to add: each
   seated phone gets the React button (after "Look up!"), and they float up both sides of the TV.
   With a TV on, a phone floats only its own; without one, everyone's. Never saved.
@@ -1098,6 +1138,15 @@ then marbles: they "won all the marbles".
   not a CSS counter, which Safari leaves on 0 until it's done; one shows its real total until its turn, never a 0. They're set in the map's scene (`moments/scene.tsx`: Goat Mountain
   at dusk, sunset over the Isles, space round the Station). On a map where the Box moves, the board then shows it drifting
   across the water to its new beach or beaming out and into its new room (`Delivery`). Sounds are made on the page (`sound.ts`), on until turned off.
+  **Music** (`src/games/quest/music.ts`, `tests/music.test.ts`): Team Selection (`lobby`) while
+  everyone picks and in The Library's list, wheel and results; the theme for round 1's card
+  and the final standings; the map's song on the board, the wheel and the payout, and its
+  final version (`mountain-final`…) in the last 3 rounds; a minigame's song quietly
+  (`INTRO_VOLUME`, 40%) on its intro or a duel's face-off and full once it starts: score
+  races `arcade`, puzzle races `puzzle`, speed duels and Rock Paper Scissors `showdown`,
+  watch games `gameshow`. Tiles Race, Quick Draw, Copycat and Stop the Clock play by ear,
+  so they have none and keep the board's song quietly on their intro (`OWN`, where a
+  minigame can get a song of its own). `questSoon` loads the next songs early.
   **Countdown alerts** (`countdown.ts`, `tests/quest-countdown.test.ts`): every clock
   someone's choosing against (rolling, a fork, the Shop, the Box offer, the duel's pick of
   a rival) and the minigames' clocks on the TV (a race's time where it shows one, a watch

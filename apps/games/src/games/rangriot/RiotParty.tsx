@@ -24,7 +24,10 @@ import { LEVEL_NAMES, Segmented } from '../../table/parts';
 import { useFullscreen } from '../../tv';
 import { CritterFace, RangRiotIcon } from './art';
 import { TouchPad, buzz } from './controls';
-import { ARENA_OPTIONS, Banners, Pips, ScoreStrip, SoundButton, useMatchSounds } from './RiotPages';
+import { ARENA_OPTIONS, Banners, Pips, ScoreStrip, useMatchSounds } from './RiotPages';
+import { SOUND_KEY, riotSounds } from './sound';
+import { useSoundButton } from '../../sound';
+import { TvSoundButton } from '../../components/TvSoundButton';
 import { useRiot, type Board, type Match } from './useRiot';
 
 type Send = (m: RoomMessage) => void;
@@ -442,7 +445,7 @@ export function RiotTv({ view, room, connected, corner, send, stream }: { view: 
           </span>
         )}
         <span className="rounded-2xl bg-white/15 px-4 py-1">{corner}</span>
-        {run && <SoundButton className="text-white hover:bg-white/10 hover:text-white" />}
+        {run && <RiotTvSound />}
         {fullButton}
       </div>
       {run ? (
@@ -470,4 +473,12 @@ export function RiotTv({ view, room, connected, corner, send, stream }: { view: 
       )}
     </div>
   );
+}
+
+const riotChime = () => riotSounds().chime();
+
+/** The lead TV's Sound button: the TV's own mute (src/sound.ts). */
+function RiotTvSound() {
+  const sound = useSoundButton(SOUND_KEY, true, riotChime);
+  return <TvSoundButton sound={sound} className={sound.blocked ? undefined : 'text-white hover:bg-white/10 hover:text-white'} />;
 }

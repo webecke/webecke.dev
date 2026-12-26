@@ -4,36 +4,23 @@
  * sparkle, a fanfare for a Box, a drum roll into a duel, a chime for each round, a clock's
  * alerts as it runs out (a double beep at 10 seconds, a beep a second for the last 5 and a
  * buzz at 0: `playCountdown`, timed by countdown.ts), the minigame wheel's ticks and its
- * ding, and a cheer at the end. On until someone turns them off (kept under
- * games:quest:v1:sound).
+ * ding, and a cheer at the end. On until someone turns them off: Quest is only ever on a
+ * party room's TV, so its Sound button is the TV's own mute (src/sound.ts). They play
+ * through the page's effects bus, at the room's levels.
  *
  * Browsers keep a page silent until someone has clicked or pressed a key on it, so
  * `useSound` says when it's `blocked`; the first click or key anywhere starts it
  * (src/sound.ts).
  */
-import { useCallback, useRef, useState } from 'react';
-import { playing, useSoundSwitch } from '../../sound';
+import { useCallback, useRef } from 'react';
+import { effectsOut, playing, soundOn, useSoundButton, type SoundButtonState } from '../../sound';
 import { kindOf, type Mark } from './countdown';
 
 const KEY = 'games:quest:v1:sound';
 
 export type Cue = 'roll' | 'land' | 'hop' | 'marbles' | 'thorns' | 'item' | 'box' | 'nobox' | 'surprise' | 'duel' | 'round' | 'go' | 'payout' | 'win' | 'turn';
 
-function wanted(): boolean {
-  try {
-    return localStorage.getItem(KEY) !== 'off';
-  } catch {
-    return true;
-  }
-}
-
-function save(on: boolean) {
-  try {
-    localStorage.setItem(KEY, on ? 'on' : 'off');
-  } catch {
-    // Private mode: it just won't be remembered.
-  }
-}
+const wanted = () => soundOn(KEY);
 
 /** One note: a frequency (sliding to `to`), from `at` seconds from now, for `dur`. */
 function tone(a: AudioContext, out: AudioNode, f: number, at: number, dur: number, { type = 'triangle', gain = 0.18, to }: { type?: OscillatorType; gain?: number; to?: number } = {}) {
@@ -78,7 +65,7 @@ const C6 = 1046.5;
 function play(a: AudioContext, cue: Cue) {
   const out = a.createGain();
   out.gain.value = 0.8;
-  out.connect(a.destination);
+  out.connect(effectsOut(a));
   switch (cue) {
     case 'roll':
       // The die rattling in a cup.
@@ -148,7 +135,7 @@ export function playNote(f: number, dur: number, { gain = 0.16 }: { gain?: numbe
   if (!a) return;
   const out = a.createGain();
   out.gain.value = 0.8;
-  out.connect(a.destination);
+  out.connect(effectsOut(a));
   tone(a, out, f, 0, dur, { type: 'triangle', gain });
   tone(a, out, f * 2, 0, dur * 0.7, { type: 'sine', gain: gain * 0.35 });
 }
@@ -159,7 +146,7 @@ function live(): { a: AudioContext; out: GainNode } | null {
   if (!a) return null;
   const out = a.createGain();
   out.gain.value = 0.8;
-  out.connect(a.destination);
+  out.connect(effectsOut(a));
   return { a, out };
 }
 
@@ -218,14 +205,11 @@ export function playMiss() {
   if (!a) return;
   const out = a.createGain();
   out.gain.value = 0.8;
-  out.connect(a.destination);
+  out.connect(effectsOut(a));
   tone(a, out, 160, 0, 0.22, { type: 'sawtooth', gain: 0.06, to: 80 });
 }
 
-export interface Sound {
-  on: boolean;
-  blocked: boolean;
-  toggle: () => void;
+export interface Sound extends SoundButtonState {
   play: (cue: Cue) => void;
 }
 
@@ -235,14 +219,9 @@ const chime = () => {
 };
 
 export function useSound(): Sound {
-  const [on, setOn] = useState(wanted);
+  const { on, blocked, toggle } = useSoundButton(KEY, true, chime);
   const live = useRef(on);
   live.current = on;
-  const set = useCallback((next: boolean) => {
-    save(next);
-    setOn(next);
-  }, []);
-  const { blocked, toggle } = useSoundSwitch(on, set, chime);
 
   const cue = useCallback((c: Cue) => {
     const a = live.current ? playing() : null;

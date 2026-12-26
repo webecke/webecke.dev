@@ -1,33 +1,18 @@
 /**
  * Tuned In's sounds, for its TV, all made on the page (nothing downloaded): a blip as each
  * clue climbs and each needle locks, a sweep across the stations into the reveal, ticks as
- * the clock runs down. On until someone turns them off (kept under games:tuned:v1:sound).
+ * the clock runs down. On until someone turns them off: on a party room's TV that's the
+ * TV's own mute (src/sound.ts). They play through the page's effects bus, at the room's levels.
  *
  * Browsers keep a page silent until someone has clicked or pressed a key on it, so
  * `useSound` says when it's `blocked`; the first click or key anywhere starts it
  * (src/sound.ts).
  */
-import { useCallback, useState } from 'react';
-import { playing, useSoundSwitch } from '../../sound';
+import { useCallback } from 'react';
+import { effectsOut, playing, useSoundButton } from '../../sound';
 import type { Cue } from './cues';
 
 const KEY = 'games:tuned:v1:sound';
-
-function wanted(): boolean {
-  try {
-    return localStorage.getItem(KEY) !== 'off';
-  } catch {
-    return true;
-  }
-}
-
-function save(on: boolean) {
-  try {
-    localStorage.setItem(KEY, on ? 'on' : 'off');
-  } catch {
-    // Private mode: it just won't be remembered.
-  }
-}
 
 const chime = () => {
   const a = playing();
@@ -35,12 +20,7 @@ const chime = () => {
 };
 
 export function useSound(): { on: boolean; blocked: boolean; toggle: () => void; play: (cue: Cue) => void } {
-  const [on, setOn] = useState(wanted);
-  const set = useCallback((next: boolean) => {
-    save(next);
-    setOn(next);
-  }, []);
-  const { blocked, toggle } = useSoundSwitch(on, set, chime);
+  const { on, blocked, toggle } = useSoundButton(KEY, true, chime);
   const play = useCallback(
     (cue: Cue) => {
       const a = on ? playing() : null;
@@ -62,7 +42,7 @@ function tone(a: AudioContext, freq: number, at: number, dur: number, gain: numb
   g.gain.setValueAtTime(0.0001, t);
   g.gain.exponentialRampToValueAtTime(gain, t + 0.02);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  osc.connect(g).connect(a.destination);
+  osc.connect(g).connect(effectsOut(a));
   osc.start(t);
   osc.stop(t + dur + 0.05);
 }
@@ -82,7 +62,7 @@ function hiss(a: AudioContext, dur: number, gain: number) {
   const g = a.createGain();
   g.gain.setValueAtTime(gain, a.currentTime);
   g.gain.linearRampToValueAtTime(0.0001, a.currentTime + dur);
-  src.connect(band).connect(g).connect(a.destination);
+  src.connect(band).connect(g).connect(effectsOut(a));
   src.start();
 }
 

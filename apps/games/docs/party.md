@@ -76,6 +76,7 @@ evening. The activity is the cartridge, swapped between games.
 | `game` | How many games have started in this room, for play counts |
 | `shelf` | The settings last used for each activity, so Play again keeps them |
 | `history` | The last 20 games: which activity, who won, when |
+| `audio` | The host's sound levels for every TV, 0 to 100: `master` (Volume), `music` and `effects` (80, 50 and 100 to start; a room saved before has these) |
 | `version`, `createdAt`, `updatedAt` | As every venue keeps them |
 
 ### Seats
@@ -135,6 +136,15 @@ people can rejoin from the lobby, as a new seat.
     cover and carries on from there, with no jump. CSS animations under the cover hold
     too, and a run on a phone (a race's game, Undertow's walking and jobs) stands still.
     Outside a party it's the page's own clock.
+
+- The host sets the **sound** for every TV from the Sound button beside Pause on their
+  phone: Volume, Music and Sound effects, each 0 to 100. It works in the lobby, with no
+  game picked, and during any game, paused too. The sliders send a few times a second
+  while they move and once more when let go. A change is saved and goes to every page
+  (the room's view has `audio`), but doesn't write the room's row in the database.
+- **Each TV can mute itself** with its own Sound button (kept on that device), which
+  mutes its music and sound effects and nothing on another TV. What a TV plays is: its
+  mute × Volume × Music or Sound effects (`src/soundLevels.ts`, each level on a curve).
 
 ### TVs
 
@@ -328,6 +338,7 @@ fails, so each is written with `insert or ignore`.
 | `end-party` | The host | End the whole party: every page is told it's gone |
 | `pause` | The host | Pause the game; during a Resume's 3, 2, 1, stop the count |
 | `resume` | The host | Carry on, after a 3, 2, 1 (`RESUME_MS`) |
+| `audio {master?, music?, effects?}` | The host | Set the TVs' sound levels (whole numbers 0 to 100, at least one); any time |
 | `act {…}` | Anyone the activity allows | A message for the activity |
 | `emote {emote}` | A seat | After a game: a reaction (`shared/emotes.ts`); passed on to every other page, never saved |
 | `run {…}` | The runner | A message for the activity from the page running it |
