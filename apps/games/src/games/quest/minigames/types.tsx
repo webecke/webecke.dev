@@ -6,7 +6,8 @@
 import { useState, type ComponentType, type ReactNode } from 'react';
 import type { Minigame } from '../../../../shared/quest/minigame';
 import { screenNow, useScreenNow } from '../../../party/clock';
-import { useCountdownAlerts } from '../countdown';
+import { MARKS, useCountdownAlerts } from '../countdown';
+import { soundAhead } from '../ahead';
 import { playCountdown } from '../sound';
 import type { StreamPort } from '../../../party/stream';
 
@@ -69,5 +70,5 @@ export function Panel({ children }: { children: ReactNode }) {
  * when the TV's sound is on. `key` names the clock (a round, a phase), so a new one starts afresh.
  */
 export function useClockBeeps(endAt: number | null, key: string) {
-  useCountdownAlerts(endAt, key, playCountdown);
+  useCountdownAlerts(endAt, key, playCountdown, MARKS, soundAhead);
 }

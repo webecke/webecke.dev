@@ -19,7 +19,7 @@ import { Avatar, cn } from '@webecke/ui';
 import { Check, Crown, Hand } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import type { WatchView } from '../../../../shared/quest/kits/watch';
-import { CLOCK_BEAT_MS, CLOCK_GO_MS, CLOCK_POINTS, clockGap, clockLetGo, clockStage, type ClockQuestion, type ClockStage } from '../../../../shared/quest/minigames/stopclock';
+import { CLOCK_BEAT_MS, CLOCK_GO_MS, CLOCK_POINTS, clockGap, clockLetGo, clockStage, type ClockQuestion } from '../../../../shared/quest/minigames/stopclock';
 import { useInPractice } from '../kits/practice';
 import { watchScreens, type AnswerProps, type ShowProps } from '../kits/watch';
 import { screenNow, useScreenNow } from '../../../party/clock';
@@ -95,22 +95,18 @@ function useHolding(stream: StreamPort | undefined, round: number) {
   };
 }
 
-/** The TV's tick on Ready and Set, and a higher note on Go, as each comes (not one a TV joins halfway through). */
-function useCountInSound(stage: ClockStage, into: number, goAt: number, round: number) {
+/** The TV's tick on Ready and Set, and a higher note on Go, as each comes (not one already past, for a TV that just joined). `goAt` is on the screens' clock. */
+function useCountInSound(goAt: number) {
   const practice = useInPractice();
-  const played = useRef<string | null>(null);
   useEffect(() => {
-    if (practice || stage === 'hold' || stage === 'run') return;
-    const key = `${round}:${stage}`;
-    if (played.current === key) return;
-    played.current = key;
-    const since = into - (goAt - (stage === 'ready' ? 2 : stage === 'set' ? 1 : 0) * CLOCK_BEAT_MS);
-    if (since > 250) return;
-    if (stage === 'go') playNote(1318.5, 0.4, { gain: 0.2 });
-    else playNote(659.3, 0.14);
-    // Only a new stage plays.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stage, round]);
+    if (practice) return;
+    // Set ahead, so each is heard as its word comes up (../ahead.ts).
+    const sounds = [2, 1, 0].flatMap((beats) => {
+      const inMs = goAt - beats * CLOCK_BEAT_MS - screenNow();
+      return inMs <= 0 ? [] : [beats ? playNote(659.3, 0.14, { inMs }) : playNote(1318.5, 0.4, { gain: 0.2, inMs })];
+    });
+    return () => sounds.forEach((cancel) => cancel());
+  }, [practice, goAt]);
 }
 
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -279,7 +275,7 @@ function ClockLive({ clue, start, endAt, round, stream, p }: { clue: ClockQuesti
   const over = now >= endAt;
   const target = clockText(clue.target);
   const holding = useHolding(stream, round);
-  useCountInSound(stage, into, clue.goAt, round);
+  useCountInSound(start + clue.goAt);
   const targetLine = (
     <p className="text-3xl font-semibold opacity-80">
       Let go at <span className="font-heading quest-gold-text text-5xl font-bold tabular-nums">{target}</span> seconds

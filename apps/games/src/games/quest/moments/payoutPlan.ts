@@ -74,6 +74,16 @@ export function payoutPlan(rows: readonly PlanRow[]): PayoutPlan {
   return { rows: out, done, settle: done + SETTLE };
 }
 
+/** When marbles land, for the clinks: every landing in order, those within 30 ms of each other as one. */
+export function clinksOf(plan: PayoutPlan): number[] {
+  const all = Object.values(plan.rows)
+    .flatMap((r) => r.drops.map((d) => d.at))
+    .sort((a, b) => a - b);
+  const out: number[] = [];
+  for (const at of all) if (!out.length || at - out.at(-1)! > 0.03) out.push(at);
+  return out;
+}
+
 /** How many of someone's marbles have landed `t` seconds in. */
 export function landed(p: Planned | undefined, t: number): number {
   if (!p) return 0;

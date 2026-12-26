@@ -2,7 +2,8 @@
  * What the browser says about the page's sound, for a party TV opened with `?sounddebug`
  * (`/party/<CODE>/tv?sounddebug`): so someone whose TV stays silent can read out what
  * Safari reports. It shows the AudioContext's state and its last changes, its clock (it
- * should tick), its sample rate, the audio session's type (iPhones and iPads), the last
+ * should tick), its sample rate, how long it says sound takes to reach the speakers
+ * (`latency`), how much of that sounds make up for (`lead`), the audio session's type (iPhones and iPads), the last
  * press and what its resume() did. **Test beep** plays a tone straight to the speakers,
  * past every level and mute.
  */
@@ -27,6 +28,16 @@ function beep() {
   o.stop(t + 0.45);
 }
 
+const ms = (s: number | null) => (s === null ? 'not said' : `${Math.round(s * 1000)} ms`);
+
+/** How far what's being heard is behind the context's clock, by the browser's own timestamp. */
+function behind(): number | null {
+  const a = engine.ctx;
+  const ts = a?.getOutputTimestamp?.();
+  if (!a || !ts?.contextTime || !ts.performanceTime) return null;
+  return a.currentTime - (ts.contextTime + (performance.now() - ts.performanceTime) / 1000);
+}
+
 export function SoundDebug() {
   const [, redraw] = useState(0);
   useEffect(() => {
@@ -44,6 +55,8 @@ export function SoundDebug() {
     ['state', d.state],
     ['currentTime', d.currentTime === null ? '–' : d.currentTime.toFixed(2)],
     ['sampleRate', d.sampleRate === null ? '–' : String(d.sampleRate)],
+    ['latency', `base ${ms(d.baseLatency)}, output ${ms(d.outputLatency)}, timestamp ${ms(behind())}`],
+    ['lead', ms(d.lead)],
     ['audioSession', d.session ?? 'none'],
     ['blocked', String(engine.blocked())],
     ['stalled / failed', `${d.stalled} / ${d.failed}`],

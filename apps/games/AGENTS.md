@@ -799,8 +799,8 @@ with the shelf's games going by while none is picked (`.party-marquee` in
     stands still counts as blocked, and the next press replaces it (the music starts
     again on the new one). `src/soundEngine.ts` has the reasons, and
     `tests/sound-engine.test.ts` plays them with a fake context. Opening a TV at
-    `/party/<CODE>/tv?sounddebug` shows what the browser reports, with a **Test beep**
-    straight to the speakers (`src/components/SoundDebug.tsx`).
+    `/party/<CODE>/tv?sounddebug` shows what the browser reports (how long it says sound takes to reach the speakers
+    among it), with a **Test beep** straight to the speakers (`src/components/SoundDebug.tsx`).
   - **Music** plays only on TVs (`useMusic` in `src/music/player.ts`): one song at a time,
     fetched and decoded the first time it's wanted, looping with no gap between its loop
     points, crossfading over 1.5 seconds to the next cue, fading out and in again from the
@@ -1193,6 +1193,12 @@ then marbles: they "won all the marbles".
   not a CSS counter, which Safari leaves on 0 until it's done; one shows its real total until its turn, never a 0. They're set in the map's scene (`moments/scene.tsx`: Goat Mountain
   at dusk, sunset over the Isles, space round the Station). On a map where the Box moves, the board then shows it drifting
   across the water to its new beach or beaming out and into its new room (`Delivery`). Sounds are made on the page (`sound.ts`), on until turned off.
+  **Sounds on time** (`ahead.ts`, `cueLine.ts`, `tests/quest-sound-ahead.test.ts`): a sound whose moment is known
+  (the die landing, each hop, what's at the end of a walk, the wheel's pegs and ding, a payout's marbles, a countdown's
+  beeps, Copycat's lights, Stop the Clock's count) is asked for with `inMs` and set on the audio clock a little early. It
+  makes up for the delay the browser reports, but never more than 45 ms of it (`outputLead` in `src/soundEngine.ts`): over
+  AirPlay the picture may be late too, and sounds would come early. A pause, a mute or the page going takes back what
+  hasn't played. A new sound with a known moment does the same; notes start at full in 3 ms, with no quiet lead-in.
   **Music** (`src/games/quest/music.ts`, `tests/music.test.ts`): the theme while everyone
   picks pieces and teams, carrying straight on into round 1's card, and for the final
   standings; Team Selection (`lobby`) in The Library's list, wheel and results; the map's song on the board, the wheel and the payout, and its

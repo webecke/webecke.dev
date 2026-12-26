@@ -44,6 +44,9 @@ export interface ContextLike {
   readonly state: string;
   readonly currentTime: number;
   readonly sampleRate: number;
+  /** Seconds, where the browser says (Safari has `outputLatency` from 18.4). */
+  readonly baseLatency?: number;
+  readonly outputLatency?: number;
   readonly destination: unknown;
   resume(): Promise<void>;
   close(): Promise<void>;
@@ -70,10 +73,33 @@ const GLIDE_S = 0.03;
 /** How many state changes the debug readout keeps. */
 const HISTORY = 12;
 
+/**
+ * The most of the reported delay made up for, in seconds: people hardly notice a sound this
+ * much before its picture, but they do much more. The report can't be trusted past that:
+ * over AirPlay a Mac may give a long one while the picture is held back too, and taking all
+ * of it off would play every sound early.
+ */
+export const MAX_DELAY_S = 0.045;
+/** A frame takes about this long to be drawn and shown after its moment, seconds: a sound needn't beat it. */
+export const PICTURE_S = 0.02;
+
+/** What the browser says it takes from the context's clock to the speakers, in seconds: what it doesn't say, or can't be, counts as 0. */
+export function outputDelay(c: Pick<ContextLike, 'baseLatency' | 'outputLatency'>): number {
+  const ok = (x: number | undefined) => (typeof x === 'number' && Number.isFinite(x) && x > 0 ? x : 0);
+  return ok(c.baseLatency) + ok(c.outputLatency);
+}
+
+/** How far ahead of its moment to start a sound that's known in advance: the reported delay (up to `MAX_DELAY_S`), less the picture's own. */
+export const outputLead = (c: Pick<ContextLike, 'baseLatency' | 'outputLatency'>): number => Math.max(0, Math.min(MAX_DELAY_S, outputDelay(c)) - PICTURE_S);
+
 export interface SoundDebug {
   state: string;
   sampleRate: number | null;
   currentTime: number | null;
+  baseLatency: number | null;
+  outputLatency: number | null;
+  /** How far ahead sounds known in advance start, seconds. */
+  lead: number;
   session: string | null;
   stalled: boolean;
   failed: boolean;
@@ -119,6 +145,11 @@ export class SoundEngine<C extends ContextLike = ContextLike> {
     const c = this.ctx;
     if (!c || this.stalled) return null;
     return c.state === 'running' || (this.resumed && c.state !== 'closed') ? c : null;
+  }
+
+  /** How far ahead of its moment to start a sound that's known in advance, in seconds (`outputLead`). */
+  lead(): number {
+    return this.ctx ? outputLead(this.ctx) : 0;
   }
 
   /** Sound can't be heard yet: the browser holds it back, or the context has stood still. */
@@ -263,6 +294,9 @@ export class SoundEngine<C extends ContextLike = ContextLike> {
       state: c?.state ?? 'none',
       sampleRate: c?.sampleRate ?? null,
       currentTime: c?.currentTime ?? null,
+      baseLatency: c?.baseLatency ?? null,
+      outputLatency: c?.outputLatency ?? null,
+      lead: this.lead(),
       session,
       stalled: this.stalled,
       failed: this.failed,

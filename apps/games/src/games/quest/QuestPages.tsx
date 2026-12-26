@@ -106,9 +106,10 @@ import {
 import { Wheel as MomentWheel } from './moments/Wheel';
 import { loadMinigame, minigameIcon, useMinigameScreens } from './minigames/index';
 import { useSecondsLeft, type MinigameProps } from './minigames/types';
+import { soundAhead } from './ahead';
 import { playCountdown, useSound, type Cue } from './sound';
 import { TvSoundButton } from '../../components/TvSoundButton';
-import { PHONE_MARKS, useCountdownAlerts, type Mark } from './countdown';
+import { MARKS, PHONE_MARKS, useCountdownAlerts, type Mark } from './countdown';
 import { loadHaptics } from '../waddle/storage';
 import { usePlayback, type Playback } from './usePlayback';
 import { forkSigns, wayLabel } from './ways';
@@ -1764,14 +1765,15 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
 
   useCueOn(`${v.round}-${v.phase === 'round'}`, v.phase === 'round' ? 'round' : null, sound.play);
   useCueOn(`${v.round}-${v.turnAt}-${t?.piece ?? -1}`, t && v.phase === 'roll' ? 'turn' : null, sound.play);
-  useCueOn(`${v.phase}`, v.phase === 'payout' ? 'payout' : v.phase === 'over' ? 'win' : v.phase === 'intro' ? 'go' : v.phase === 'faceoff' || v.phase === 'duel' ? 'duel' : null, sound.play);
+  // The payout clinks as each marble lands (moments/Payout.tsx).
+  useCueOn(`${v.phase}`, v.phase === 'over' ? 'win' : v.phase === 'intro' ? 'go' : v.phase === 'faceoff' || v.phase === 'duel' ? 'duel' : null, sound.play);
   // Quick Draw: GO, and each tap as it lands.
   const draw = mg?.id === 'quickdraw' && v.phase === 'minigame' ? (mg.view as { phase?: string; taps?: unknown[] } | null) : null;
   useCueOn(`draw-${draw?.phase ?? ''}`, draw?.phase === 'go' ? 'go' : null, sound.play);
   useCueOn(`draw-taps-${draw?.taps?.length ?? 0}`, draw?.taps?.length ? 'land' : null, sound.play);
   // A choice someone's phone is waiting on (not a goat nobody holds): alerts at 10 seconds, each of the last 5, and 0.
   const choosing = (v.phase === 'roll' || v.phase === 'fork' || v.phase === 'shop' || v.phase === 'box' || v.phase === 'duel') && !!t && !!v.pieces[t.piece]?.players.length;
-  useCountdownAlerts(useEndAt(choosing ? v.endsIn : null, v), `${v.round}-${v.turnAt}-${v.phase}-${t?.left ?? ''}`, playCountdown);
+  useCountdownAlerts(useEndAt(choosing ? v.endsIn : null, v), `${v.round}-${v.turnAt}-${v.phase}-${t?.left ?? ''}`, playCountdown, MARKS, soundAhead);
 
   // A team as the big moments show it: its piece in its color, and its name.
   const who = (i: number): Who => ({ name: pieceName(v.pieces[i], i), token: v.pieces[i]?.token ?? null, color: colorOf(v.pieces[i]) });

@@ -135,6 +135,25 @@ export function wheelAngle(w: Spin, t: number): number {
   return end * spinEase((t - WHEEL_IN_MS) / spinMs(w));
 }
 
+/** Pegs closer together than this (ms) click as one. */
+const PEG_GAP_MS = 32;
+
+/**
+ * When each peg passes the pointer, in ms from the start of the moment, and how fast the
+ * wheel turns then (0 to 1, of its fastest): `wheelAngle` the other way round, so each
+ * click can be set before its peg gets there.
+ */
+export function pegTimes(w: Spin): { at: number; speed: number }[] {
+  const end = endAngle(w);
+  const out: { at: number; speed: number }[] = [];
+  for (let k = 0; k * sliceDeg(w) < end; k++) {
+    const speed = Math.sqrt(1 - (k * sliceDeg(w)) / end);
+    const at = WHEEL_IN_MS + spinMs(w) * (1 - speed);
+    if (!out.length || at - out.at(-1)!.at > PEG_GAP_MS) out.push({ at, speed });
+  }
+  return out;
+}
+
 /** The slice under the pointer when the wheel has turned `angle` degrees. */
 export function underPointer(w: Pick<Spin, 'slices'>, angle: number): number {
   const s = sliceDeg(w);
