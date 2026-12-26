@@ -97,17 +97,6 @@ describe("the pick step's cards", () => {
     }
   });
 
-  it('gives The Library tall cards, each person\u2019s picture over their name', () => {
-    for (const { w, h } of Object.values(SCREENS))
-      for (let n = 1; n <= 8; n++) {
-        const g = pickGrid(n, w, h, 1, true);
-        expect(g.shape).toBe('tall');
-        expect(g.parts.face).toBe(0);
-        checkFits(g, n, w, h);
-        expect(g.parts.hero).toBeGreaterThan(5);
-      }
-  });
-
   it('keeps the parts inside any card it is asked about', () => {
     for (const shape of ['tall', 'wide'] as const)
       for (const [cw, ch] of [

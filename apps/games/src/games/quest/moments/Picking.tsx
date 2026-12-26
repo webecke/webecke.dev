@@ -6,19 +6,13 @@
  * centered, and glide to their new spots as teams come and go; a card pops in, a piece
  * bounces in when it's picked, faces drop in as people join, and a team with its piece and
  * color glows "Ready!". The host is marked only by the crown by their name.
- *
- * In The Library it's the same step with its own words: "The Library", study up on the
- * minigames, everyone here (their own picture big, their piece in their pill), and the
- * minigames going by along the bottom, as the Library's own TV screen (Library.tsx) lists them.
  */
 import { cn } from '@webecke/ui';
-import { BookOpen, Check, Crown, Plus } from 'lucide-react';
+import { Check, Crown, Plus } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { MINIGAMES, MINIGAME_IDS } from '../../../../shared/quest/minigames/index';
 import type { TokenId } from '../../../../shared/quest/tokens';
-import { minigameIcon } from '../minigames/index';
 import type { PieceOutfit } from '../piece';
-import { TOKEN_NAMES, Token, TokenChip } from '../tokens';
+import { TOKEN_NAMES, Token } from '../tokens';
 import { MomentFrame, NO_COLOR, Portrait, type Vars, type Who } from './parts';
 import { pickGrid, waitingGrid, WAITING, type CardParts, type CardShape, type PickGrid } from './pickLayout';
 
@@ -93,7 +87,6 @@ export function Picking({
   code,
   joinAt,
   host,
-  library = false,
   tools,
 }: {
   teams: PickTeam[];
@@ -110,8 +103,6 @@ export function Picking({
   joinAt: string;
   /** The host's key: their name gets the crown, nothing more. */
   host: string;
-  /** The Library's pick step (solo, nothing counts), with its own words. */
-  library?: boolean;
   /** Buttons for the TV itself (full screen), top right. */
   tools?: ReactNode;
 }) {
@@ -126,23 +117,16 @@ export function Picking({
   const many = teams.length > 4;
   const wait = waiting.length ? waitingGrid(waiting.length, box.h, box.w * (!teams.length ? 0.6 : many ? 0.22 : 0.3), many ? 3.2 : 4.2) : null;
   const cardsW = Math.max(10, box.w - (wait ? wait.w + SIDE_GAP : 0));
-  const grid = pickGrid(teams.length + (make ? 1 : 0), cardsW, box.h, Math.max(1, size), library);
+  const grid = pickGrid(teams.length + (make ? 1 : 0), cardsW, box.h, Math.max(1, size));
 
-  const title = library ? 'The Library' : solo ? 'Pick your pieces!' : 'Pick your teams!';
-  const line = library
-    ? 'Study up on the minigames: nothing counts here. On your phone, pick a piece and a color.'
-    : solo
-      ? 'On your phone: pick a piece and a color.'
-      : `On your phone: make a team or join one, up to ${size}. Whoever makes it picks the piece.`;
+  const title = solo ? 'Pick your pieces!' : 'Pick your teams!';
+  const line = solo ? 'On your phone: pick a piece and a color.' : `On your phone: make a team or join one, up to ${size}. Whoever makes it picks the piece.`;
   return (
-    <MomentFrame label={library ? 'The Library: who’s here' : solo ? 'Pick your pieces' : 'Pick your teams'} dim>
+    <MomentFrame label={solo ? 'Pick your pieces' : 'Pick your teams'} dim>
       <div className="absolute inset-0 z-10 flex flex-col px-[3rem] pt-[2rem] pb-[1.6rem]">
         <header className="flex items-start gap-[2rem]">
           <div className="quest-title-in min-w-0 flex-1">
-            <h2 className="font-heading flex items-center gap-[1.2rem] text-[4.6rem] leading-none font-bold whitespace-nowrap text-white [text-shadow:0_0.3rem_0_rgb(20_10_50/0.5)]">
-              {library && <BookOpen className="size-[4.4rem] shrink-0 text-[#ffd36a]" aria-hidden />}
-              {title}
-            </h2>
+            <h2 className="font-heading text-[4.6rem] leading-none font-bold whitespace-nowrap text-white [text-shadow:0_0.3rem_0_rgb(20_10_50/0.5)]">{title}</h2>
             <p className="mt-[0.9rem] text-[1.9rem] leading-snug text-balance text-white/85">{line}</p>
           </div>
           <JoinCode code={code} joinAt={joinAt} />
@@ -152,9 +136,9 @@ export function Picking({
         <div ref={area} className="relative mt-[1.4rem] min-h-0 flex-1">
           {measured && wait && <Waiting people={waiting} grid={wait} host={host} />}
           {measured && (
-            <ul className="absolute inset-y-0 right-0" style={{ left: wait ? rem(wait.w + SIDE_GAP) : 0 }} aria-label={library ? 'Here now' : solo ? 'Pieces' : 'Teams'}>
+            <ul className="absolute inset-y-0 right-0" style={{ left: wait ? rem(wait.w + SIDE_GAP) : 0 }} aria-label={solo ? 'Pieces' : 'Teams'}>
               {teams.map((t, i) => (
-                <TeamCard key={t.key} team={t} size={size} outfit={outfit} grid={grid} at={i} host={host} library={library} />
+                <TeamCard key={t.key} team={t} size={size} outfit={outfit} grid={grid} at={i} host={host} />
               ))}
               {make && <MakeCard grid={grid} at={teams.length} first={!teams.length} />}
             </ul>
@@ -162,9 +146,7 @@ export function Picking({
         </div>
 
         <footer className="mt-[1.2rem] flex min-h-[3.6rem] items-center justify-center">
-          {library ? (
-            <MinigameStrip />
-          ) : ready ? (
+          {ready ? (
             <p role="status" className="quest-pop font-heading rounded-full bg-[#ffd36a] px-[2.4rem] py-[0.5rem] text-[2.4rem] font-bold text-[#2a1600] shadow-[0_0.4rem_0_rgb(80_40_0/0.45)]">
               Everyone’s ready!
             </p>
@@ -256,23 +238,7 @@ function MakeCard({ grid, at, first }: { grid: PickGrid; at: number; first: bool
   );
 }
 
-function TeamCard({
-  team,
-  size,
-  outfit,
-  grid,
-  at,
-  host,
-  library,
-}: {
-  team: PickTeam & { leaving?: boolean };
-  size: number;
-  outfit: PieceOutfit;
-  grid: PickGrid;
-  at: number;
-  host: string;
-  library: boolean;
-}) {
+function TeamCard({ team, size, outfit, grid, at, host }: { team: PickTeam & { leaving?: boolean }; size: number; outfit: PieceOutfit; grid: PickGrid; at: number; host: string }) {
   const p = grid.parts;
   const color = team.color ?? NO_COLOR;
   const set = !!(team.token && team.color);
@@ -290,45 +256,35 @@ function TeamCard({
       )}
       style={{ height: rem(p.status), fontSize: rem(p.status * 0.52) }}
     >
-      {library && team.token && <TokenChip token={team.token} color={color} className="-ml-[0.5em] size-[1.7em]" />}
       {set ? (
-        <>{!library && <Check className="size-[1.2em] shrink-0" aria-hidden />} Ready!</>
+        <>
+          <Check className="size-[1.2em] shrink-0" aria-hidden /> Ready!
+        </>
       ) : (
-        <span className="truncate">{maker && !library && size > 1 ? `${maker.name} is picking…` : 'Picking…'}</span>
+        <span className="truncate">{maker && size > 1 ? `${maker.name} is picking…` : 'Picking…'}</span>
       )}
     </p>
   );
 
-  let hero: ReactNode;
-  if (library) {
-    const q = people[0];
-    hero = q ? (
-      <span key={q.key} className="quest-face-in inline-flex">
-        <Portrait name={q.name} picture={q.picture} color={color} className="[--ring:0.3rem]" style={{ width: rem(p.hero), height: rem(p.hero) }} />
-      </span>
-    ) : null;
-  } else
-    hero = team.token ? (
-      <span key={`${team.token}-${team.color ?? ''}`} className="quest-token-in inline-flex" style={{ height: rem(p.hero) }}>
-        <Token token={team.token} color={color} outfit={outfit} name={label} className="h-full w-auto" />
-      </span>
-    ) : (
-      <span
-        className="quest-pick-bob font-heading flex items-center justify-center rounded-full border-[0.3rem] border-dashed border-white/45 font-bold text-white/70"
-        style={{
-          width: rem(p.hero * 0.62),
-          height: rem(p.hero * 0.62),
-          fontSize: rem(p.hero * 0.34),
-        }}
-        aria-label={`${label}`}
-      >
-        ?
-      </span>
-    );
-
-  const faces = library ? (
-    <Name name={people[0]?.name ?? ''} isHost={people[0]?.key === host} className="font-heading font-bold" style={{ fontSize: rem(p.name), maxWidth: rem(p.chipW) }} />
+  const hero = team.token ? (
+    <span key={`${team.token}-${team.color ?? ''}`} className="quest-token-in inline-flex" style={{ height: rem(p.hero) }}>
+      <Token token={team.token} color={color} outfit={outfit} name={label} className="h-full w-auto" />
+    </span>
   ) : (
+    <span
+      className="quest-pick-bob font-heading flex items-center justify-center rounded-full border-[0.3rem] border-dashed border-white/45 font-bold text-white/70"
+      style={{
+        width: rem(p.hero * 0.62),
+        height: rem(p.hero * 0.62),
+        fontSize: rem(p.hero * 0.34),
+      }}
+      aria-label={`${label}`}
+    >
+      ?
+    </span>
+  );
+
+  const faces = (
     <ul
       className="grid shrink-0 justify-center"
       style={{
@@ -383,34 +339,6 @@ function Inside({ shape, parts: p, hero, people, status }: { shape: CardShape; p
         <div className="flex min-h-0 w-full flex-1 flex-col items-center justify-center">{people}</div>
         {status}
       </div>
-    </div>
-  );
-}
-
-/** The Library's minigames going by along the bottom, as its list will show them (`.party-marquee`). */
-function MinigameStrip() {
-  const tiles = (copy: number) =>
-    MINIGAME_IDS.map((id) => {
-      const Icon = minigameIcon(id);
-      return (
-        <li
-          key={`${copy}-${id}`}
-          aria-hidden={copy > 0 || undefined}
-          className="flex shrink-0 items-center gap-[0.7rem] rounded-full bg-[#1b0f36]/75 py-[0.3rem] pr-[1.3rem] pl-[0.3rem] ring-1 ring-white/15"
-        >
-          <span className="flex size-[3rem] shrink-0 items-center justify-center rounded-full bg-[linear-gradient(160deg,#ffe08a,#f2963a_60%,#cf4a2c)] text-[#2b1546] [&_svg]:size-[2rem]">
-            <Icon />
-          </span>
-          <span className="font-heading text-[1.5rem] font-bold whitespace-nowrap text-white">{MINIGAMES[id].name}</span>
-        </li>
-      );
-    });
-  return (
-    <div className="party-marquee-mask w-full overflow-hidden" aria-label={`${MINIGAME_IDS.length} minigames to try`}>
-      <ul className="party-marquee flex w-max gap-4">
-        {tiles(0)}
-        {tiles(1)}
-      </ul>
     </div>
   );
 }

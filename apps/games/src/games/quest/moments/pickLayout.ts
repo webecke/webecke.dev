@@ -18,19 +18,19 @@ export interface CardParts {
   pad: number;
   /** Space between the card's parts. */
   gap: number;
-  /** The hero's box (a piece, or in The Library a person's picture): its width and height. */
+  /** The piece's box: its width and height. */
   heroW: number;
   heroH: number;
-  /** The piece's height (a piece is 1.46 times as tall as wide), or the picture's size. */
+  /** The piece's height (a piece is 1.46 times as tall as wide). */
   hero: number;
-  /** Each face (a person's picture) and its name's font size; 0 faces in The Library. */
+  /** Each face (a person's picture) and its name's font size. */
   face: number;
   name: number;
   /** How many faces stand in a row, the width each face's name gets, and the space between rows. */
   perRow: number;
   chipW: number;
   rowGap: number;
-  /** The width and height the people (faces and names, or The Library's name) and the pill take. */
+  /** The width and height the people (faces and names) and the pill take. */
   peopleW: number;
   peopleH: number;
   /** The Ready pill's height (its font is about half). */
@@ -103,28 +103,15 @@ const pillW = (status: number, solo: boolean) => status * (solo ? 4 : 6.5);
 
 /**
  * The sizes inside a `w` by `h` card. `slots` is how many people it has room for (a team's
- * most, 1 solo); in The Library (`library`) the hero is the person's own picture, with their
- * name under it and their piece in the pill.
+ * most, 1 solo).
  */
-export function cardParts(w: number, h: number, shape: CardShape, slots: number, library = false): CardParts {
+export function cardParts(w: number, h: number, shape: CardShape, slots: number): CardParts {
   const pad = clamp(Math.min(w, h) * 0.065, 0.5, 1.5);
   const iw = w - pad * 2;
   const ih = h - pad * 2;
   const gap = clamp(ih * 0.045, 0.3, 1);
   const status = clamp(ih * (shape === 'tall' ? 0.11 : 0.15), 1.8, 2.8);
   const pill = pillW(status, slots === 1);
-  if (library) {
-    // The picture, the name, the pill.
-    const name = clamp(Math.min(ih * 0.1, iw / 6), 1.2, 2.6);
-    const peopleH = name * 1.15 + gap + status;
-    if (shape === 'tall') {
-      const hero = Math.max(0, Math.min(ih - peopleH - gap, iw * 0.82));
-      return { pad, gap, heroW: iw, heroH: hero, hero, face: 0, name, perRow: 1, chipW: iw, rowGap: 0, peopleW: iw, peopleH, status };
-    }
-    const hero = Math.max(0, Math.min(ih, iw * 0.45));
-    const room = iw - hero - gap * 1.5;
-    return { pad, gap, heroW: hero, heroH: ih, hero, face: 0, name, perRow: 1, chipW: room, rowGap: 0, peopleW: Math.min(room, Math.max(name * 6, pill)), peopleH, status };
-  }
   if (shape === 'tall') {
     const heroH = ih * 0.5;
     const hero = Math.min(heroH, iw * 0.9 * PIECE_TALL);
@@ -164,8 +151,7 @@ function snug(shape: CardShape, w: number, h: number, p: CardParts) {
 }
 
 /** How good a card looks from the couch: its piece and faces, up to the size that stops mattering. */
-function score(p: CardParts, library: boolean) {
-  if (library) return Math.min(p.hero, HERO_CAP) + Math.min(p.name, 2.2) * 2;
+function score(p: CardParts) {
   // Faces too small to tell apart from the couch cost twice over.
   return Math.min(p.hero, HERO_CAP) + 1.3 * Math.min(p.face, FACE_CAP) - 2 * Math.max(0, FACE_SMALL - p.face);
 }
@@ -196,7 +182,7 @@ function place(n: number, cols: number, w: number, h: number, gap: number, areaW
  * The grid for `n` cards in a `areaW` by `areaH` space (rem): the shape, how many across, each
  * card's size and spot. `slots` is the most people on a team (1 solo).
  */
-export function pickGrid(n: number, areaW: number, areaH: number, slots: number, library = false): PickGrid {
+export function pickGrid(n: number, areaW: number, areaH: number, slots: number): PickGrid {
   const count = Math.max(1, n);
   const gap = count > 4 ? 1.2 : 1.6;
   let best: (PickGrid & { score: number }) | null = null;
@@ -207,26 +193,25 @@ export function pickGrid(n: number, areaW: number, areaH: number, slots: number,
     const cellW = (areaW - (cols - 1) * gap) / cols;
     const cellH = (areaH - (rows - 1) * gap) / rows;
     if (cellW <= 0 || cellH <= 0) continue;
-    // In The Library the person's picture leads, over their name: tall cards only.
-    for (const shape of library ? (['tall'] as const) : (['tall', 'wide'] as const)) {
+    for (const shape of ['tall', 'wide'] as const) {
       let { w, h } = fitCard(shape, cellW, cellH);
-      let parts = cardParts(w, h, shape, slots, library);
+      let parts = cardParts(w, h, shape, slots);
       // Past the piece's cap, the card shrinks to fit it: nothing grows only to fill the screen.
       if (parts.hero > HERO_CAP) {
         const k = HERO_CAP / parts.hero;
         w *= k;
         h *= k;
-        parts = cardParts(w, h, shape, slots, library);
+        parts = cardParts(w, h, shape, slots);
       }
       ({ w, h } = snug(shape, w, h, parts));
-      const s = score(parts, library);
+      const s = score(parts);
       if (!best || s > best.score + 0.05) best = { shape, cols, rows, w, h, gap, parts, spots: [], score: s };
     }
   }
   if (!best) {
     const w = Math.max(1, areaW);
     const h = Math.max(1, areaH);
-    return { shape: 'wide', cols: 1, rows: 1, w, h, gap, parts: cardParts(w, h, 'wide', slots, library), spots: [{ x: 0, y: 0 }] };
+    return { shape: 'wide', cols: 1, rows: 1, w, h, gap, parts: cardParts(w, h, 'wide', slots), spots: [{ x: 0, y: 0 }] };
   }
   const { score: _, ...grid } = best;
   return { ...grid, spots: place(count, grid.cols, grid.w, grid.h, gap, areaW, areaH) };
