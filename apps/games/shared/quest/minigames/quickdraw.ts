@@ -51,7 +51,8 @@ export const quickdraw: Minigame<DrawData, DrawMessage> = {
   name: 'Quick Draw',
   how: 'Wait for GO, then tap first. Tap too soon and you’re last.',
   controls: 'Tap the big button on GO',
-  players: { min: 2, max: 24 },
+  // One is enough (The Library): GO, and how quick you were.
+  players: { min: 1, max: 24 },
   round: true,
   duel: true,
   runsOn: 'server',

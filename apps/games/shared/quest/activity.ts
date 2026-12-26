@@ -25,7 +25,7 @@ export const questActivity: Activity<QuestData, QuestSettings, QuestMessage> = {
   parse: parseMessage,
   // Saved data may be from an older version (`upgrade`): each way in reads it as it is now.
   apply: (d, from, msg, ctx) => apply(upgrade(d), from.seat, from.host, msg, ctx, from.tvs),
-  join: (d, seat) => join(upgrade(d), seat),
+  join: (d, seat, ctx) => join(upgrade(d), seat, ctx),
   leave: (d, seat, ctx) => ({ data: leave(upgrade(d), seat, ctx) }),
   deadline,
   timeout: (d, ctx) => {

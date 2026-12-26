@@ -1,0 +1,435 @@
+/**
+ * The Library (shared/quest/rules.ts, "The Library"; docs/quest.md): any Quest minigame on
+ * its own, to try it or practice. One person is enough, there's no board and no marbles,
+ * and nothing counts toward the party's wins. The host picks from the list (a duel's two, or
+ * two at random) or spins the wheel; after a minigame, its places, then Play again or Pick
+ * another. People come and go between minigames.
+ */
+import { describe, expect, it } from 'vitest';
+import type { Person } from '../shared/venue';
+import type { ActivityCtx, ActivitySeat, Looking } from '../shared/party/activity';
+import type { Minigame } from '../shared/quest/minigame';
+import { MINIGAMES, MINIGAME_IDS, type MinigameId } from '../shared/quest/minigames/index';
+import { RACE_COUNT_MS, type RaceData } from '../shared/quest/kits/race';
+import { tiles } from '../shared/quest/minigames/tiles';
+import { waddles, waddlesPuzzle } from '../shared/quest/minigames/waddles';
+import {
+  DEFAULT_SETTINGS,
+  apply,
+  deadline,
+  join,
+  leave,
+  libraryFit,
+  libraryFits,
+  parseMessage,
+  parseSettings,
+  result,
+  start,
+  timeout,
+  view,
+  type QuestData,
+  type QuestMessage,
+  type QuestSettings,
+} from '../shared/quest/rules';
+import { applyMessage, createRoom, type RoomCtx, type RoomData, type Who } from '../shared/party/room';
+import type { ClientMessage } from '../shared/party/online';
+
+const LIBRARY: QuestSettings = { ...DEFAULT_SETTINGS, mode: 'library' };
+
+let t = Date.parse('2026-12-26T19:00:00Z');
+let seed = 3;
+const ctx = (): ActivityCtx => ({
+  now: new Date(t),
+  rand: () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646,
+});
+const seats = (...names: string[]): ActivitySeat[] => names.map((n) => ({ key: n.toLowerCase(), name: n, picture: null }));
+const looking = (seat: string | null): Looking => ({ seat, host: { key: 'ann', name: 'Ann' }, online: new Set(), tv: seat === null, runner: false, now: t });
+
+const ok = <D,>(c: { data: D } | { error: string }): D => {
+  if ('error' in c) throw new Error(c.error);
+  return c.data;
+};
+const send = (d: QuestData, seat: string, msg: QuestMessage, host = seat === 'ann') => ok(apply(d, seat, host, msg, ctx(), 1));
+
+/** The Library open with these people: opened, then the host's Start (a TV is here). */
+function library(...names: string[]): QuestData {
+  const d = ok(start(seats(...names), LIBRARY, ctx()));
+  return send(d, 'ann', { t: 'go' });
+}
+
+/** Lets the clock run until the minigame is over (nobody touches their phone, unless `onStep` does). */
+function runOut(d: QuestData, onStep?: (d: QuestData) => QuestData): QuestData {
+  for (let i = 0; i < 3000 && d.phase === 'minigame'; i++) {
+    const due = deadline(d);
+    expect(due, `${d.mg?.id} stalls with no deadline`).not.toBeNull();
+    t = Math.max(t, due!);
+    d = timeout(d, ctx()) ?? d;
+    if (onStep) d = onStep(d);
+  }
+  return d;
+}
+
+/** Everyone in the intro's lineup says Ready, and it starts. */
+const allReady = (d: QuestData) => d.mg!.players.reduce((x, k) => send(x, k, { t: 'ready' }), d);
+
+describe('opening The Library', () => {
+  it('starts with one person, where the full Quest needs two', () => {
+    const quest = ok(start(seats('Ann'), DEFAULT_SETTINGS, ctx()));
+    expect(apply(quest, 'ann', true, { t: 'go' }, ctx(), 1)).toEqual({ error: 'Quest needs at least 2 players.' });
+    const d = library('Ann');
+    expect(d.phase).toBe('library');
+    expect(d.pieces.map((p) => p.players)).toEqual([['ann']]);
+    expect(d.pieces[0]!.token && d.pieces[0]!.color).toBeTruthy();
+    expect(d.mg).toBeNull();
+  });
+
+  it('still needs a TV, and only the host starts it', () => {
+    const d = ok(start(seats('Ann', 'Ben'), LIBRARY, ctx()));
+    expect(apply(d, 'ann', true, { t: 'go' }, ctx(), 0)).toEqual({ error: 'Quest plays on a TV. Open this party on one first.' });
+    expect(apply(d, 'ben', false, { t: 'go' }, ctx(), 1)).toEqual({ error: 'Only the host can start.' });
+  });
+
+  it('is everyone for themselves: the setting takes no teams, and reads old settings as the full Quest', () => {
+    expect(parseSettings({ ...DEFAULT_SETTINGS, teams: 'pairs', mode: 'library' })).toEqual({ ...DEFAULT_SETTINGS, mode: 'library', teams: 'solo' });
+    expect(parseSettings(DEFAULT_SETTINGS)).toEqual(DEFAULT_SETTINGS);
+    expect(parseSettings({ ...DEFAULT_SETTINGS, mode: 'quest' })).toEqual(DEFAULT_SETTINGS);
+    expect(parseSettings({ ...DEFAULT_SETTINGS, mode: 'chess' })).toBeNull();
+    // Switched in the pick step, teams break up: everyone gets a piece of their own.
+    let d = ok(start(seats('Ann', 'Ben', 'Cat'), { ...DEFAULT_SETTINGS, teams: 'pairs' }, ctx()));
+    d = send(d, 'ann', { t: 'make' });
+    d = send(d, 'ben', { t: 'join', team: 0 });
+    d = send(d, 'ann', { t: 'settings', settings: parseSettings({ ...DEFAULT_SETTINGS, teams: 'pairs', mode: 'library' })! });
+    d = send(d, 'ann', { t: 'go' });
+    expect(d.pieces.map((p) => p.players)).toEqual([['ann'], ['ben'], ['cat']]);
+  });
+
+  it('turns down the host’s Library messages when they make no sense', () => {
+    expect(parseMessage({ t: 'play', id: 'nope' })).toBeNull();
+    expect(parseMessage({ t: 'play', id: 'tiles', two: ['ann'] })).toBeNull();
+    expect(parseMessage({ t: 'play', id: 'tiles', two: ['ann', 'ann'] })).toBeNull();
+    expect(parseMessage({ t: 'play', id: 'tiles', two: ['ann', 'ben'] })).toEqual({ t: 'play', id: 'tiles', two: ['ann', 'ben'] });
+    expect(parseMessage({ t: 'spin' })).toEqual({ t: 'spin' });
+  });
+});
+
+describe('the list', () => {
+  it('greys out what doesn’t fit how many are here, with why', () => {
+    expect(libraryFit('dial', 1)).toBe('Needs 3 or more players');
+    expect(libraryFit('dial', 2)).toBe('Needs 3 or more players');
+    expect(libraryFit('dial', 3)).toBeNull();
+    // Everything else plays with one.
+    expect(libraryFits(1)).toEqual(MINIGAME_IDS.filter((id) => id !== 'dial'));
+    expect(libraryFits(4)).toEqual(MINIGAME_IDS);
+    // A minigame that's only ever a duel needs two, and then any number can pick two of them.
+    const duelOnly = 'quickdraw' as MinigameId;
+    const was = MINIGAMES[duelOnly];
+    (MINIGAMES as Record<string, Minigame>)[duelOnly] = { ...was, round: false };
+    try {
+      expect(libraryFit(duelOnly, 1)).toBe('A duel: it needs 2 players');
+      expect(libraryFit(duelOnly, 2)).toBeNull();
+      expect(libraryFit(duelOnly, 5)).toBeNull();
+    } finally {
+      (MINIGAMES as Record<string, Minigame>)[duelOnly] = was;
+    }
+  });
+
+  it('refuses a minigame that doesn’t fit, and anyone but the host', () => {
+    const d = library('Ann', 'Ben');
+    expect(apply(d, 'ann', true, { t: 'play', id: 'dial' }, ctx())).toEqual({ error: 'Dial: needs 3 or more players.' });
+    expect(apply(d, 'ben', false, { t: 'play', id: 'tiles' }, ctx())).toEqual({ error: 'Only the host picks the minigame.' });
+    expect(apply(d, 'ben', false, { t: 'spin' }, ctx())).toEqual({ error: 'Only the host picks the minigame.' });
+    expect(apply(d, 'ann', true, { t: 'again' }, ctx())).toEqual({ error: 'There’s no minigame to play again.' });
+  });
+
+  it('goes to the minigame’s intro card: Ready, or the host’s Start, and a different one goes back to the list', () => {
+    let d = library('Ann', 'Ben');
+    d = send(d, 'ann', { t: 'play', id: 'stopclock' });
+    expect(d.phase).toBe('intro');
+    expect(d.until).toBeNull();
+    expect(view(d, looking('ben')).minigame).toMatchObject({ id: 'stopclock', players: ['ann', 'ben'], out: [] });
+    expect(send(d, 'ann', { t: 'skip' }).phase).toBe('library');
+    d = send(d, 'ben', { t: 'ready' });
+    expect(d.phase).toBe('intro');
+    d = send(d, 'ann', { t: 'start' });
+    expect(d.phase).toBe('minigame');
+    expect(apply(d, 'ann', true, { t: 'play', id: 'tiles' }, ctx())).toEqual({ error: 'A minigame is on. Wait for it to end.' });
+  });
+});
+
+describe('every minigame that one can play, played alone', () => {
+  it.each(libraryFits(1))('%s plays to its end, then its places, and back to the list', (id) => {
+    let d = library('Ann');
+    d = send(d, 'ann', { t: 'play', id });
+    d = allReady(d);
+    expect(d.phase).toBe('minigame');
+    expect(() => JSON.stringify(view(d, looking('ann')))).not.toThrow();
+    expect(() => JSON.stringify(view(d, looking(null)))).not.toThrow();
+    d = runOut(d);
+    expect(d.phase).toBe('results');
+    expect(d.last).toEqual({ id, places: [['ann']], players: ['ann'] });
+    expect(view(d, looking(null)).last).toMatchObject({ id, name: MINIGAMES[id].name, places: [[{ key: 'ann', name: 'Ann' }]] });
+    // No marbles, no Boxes, and the Library isn't over: nobody wins anything.
+    expect(d.pieces.every((p) => p.marbles === 0 && p.boxes === 0 && p.won === 0)).toBe(true);
+    expect(result(d)).toBeNull();
+    expect(send(d, 'ann', { t: 'menu' }).phase).toBe('library');
+  });
+
+  it('a race alone goes on until you’re out, not the moment it starts', () => {
+    let d = library('Ann');
+    d = allReady(send(d, 'ann', { t: 'play', id: 'tiles' }));
+    t += RACE_COUNT_MS;
+    d = timeout(d, ctx())!;
+    d = send(d, 'ann', { t: 'mg', m: { t: 'score', score: 12 } });
+    expect((d.mg!.data as RaceData).phase).toBe('play');
+    t += 5_000;
+    d = send(d, 'ann', { t: 'mg', m: { t: 'score', score: 30 } });
+    expect((d.mg!.data as RaceData).phase).toBe('play');
+    d = send(d, 'ann', { t: 'mg', m: { t: 'score', score: 31, out: true } });
+    expect((d.mg!.data as RaceData).phase).toBe('shown');
+    d = runOut(d);
+    expect(d.phase).toBe('results');
+  });
+
+  it('a race with two still ends when one is left, as in Quest', () => {
+    let r = tiles.start(seats('Ann', 'Ben'), ctx()) as RaceData;
+    t += RACE_COUNT_MS;
+    r = tiles.timeout(r, ctx())!;
+    r = ok(tiles.apply(r, 'ben', { t: 'score', score: 3, out: true }, ctx()));
+    expect(r.phase).toBe('shown');
+    // Begun with two and one left: the one still in has won, as before.
+    let s = tiles.start(seats('Ann', 'Ben'), ctx()) as RaceData;
+    t += RACE_COUNT_MS;
+    s = tiles.timeout(s, ctx())!;
+    s = tiles.leave(s, 'ben', ctx());
+    expect(s.phase).toBe('shown');
+  });
+
+  it('a puzzle alone goes on until you solve it', () => {
+    let d = library('Ann');
+    d = allReady(send(d, 'ann', { t: 'play', id: 'waddles' }));
+    t += RACE_COUNT_MS;
+    d = timeout(d, ctx())!;
+    d = send(d, 'ann', { t: 'mg', m: { t: 'progress', p: 0.5 } });
+    expect((d.mg!.data as RaceData).phase).toBe('play');
+    const puzzle = waddlesPuzzle((d.mg!.data as RaceData).seed);
+    const answer = puzzle.solution.map((col, row) => row * puzzle.size + col);
+    d = send(d, 'ann', { t: 'mg', m: { t: 'solve', answer } });
+    expect((d.mg!.data as RaceData).phase).toBe('shown');
+    d = runOut(d);
+    expect(d.last!.places).toEqual([['ann']]);
+    expect(waddles.players.min).toBe(1);
+  });
+});
+
+describe('after a minigame', () => {
+  it('Play again plays the same one with whoever’s here; Pick another goes back to the list', () => {
+    let d = library('Ann', 'Ben');
+    d = allReady(send(d, 'ann', { t: 'play', id: 'quickdraw' }));
+    d = runOut(d);
+    expect(d.phase).toBe('results');
+    expect(d.last!.places.flat().sort()).toEqual(['ann', 'ben']);
+    expect(apply(d, 'ben', false, { t: 'again' }, ctx())).toEqual({ error: 'Only the host picks the minigame.' });
+    const again = send(d, 'ann', { t: 'again' });
+    expect(again.phase).toBe('intro');
+    expect(again.mg).toMatchObject({ id: 'quickdraw', players: ['ann', 'ben'], data: null });
+    expect(again.ready).toEqual([]);
+    const menu = send(d, 'ann', { t: 'menu' });
+    expect(menu.phase).toBe('library');
+    expect(menu.last).toBeNull();
+    // Or another straight from the results.
+    expect(send(d, 'ann', { t: 'play', id: 'flock' }).mg!.id).toBe('flock');
+  });
+
+  it('pays no marbles and counts no wins, however many play', () => {
+    let d = library('Ann', 'Ben', 'Cat');
+    for (const id of ['quickdraw', 'stopclock', 'connect4', 'tiles'] as MinigameId[]) {
+      d = runOut(allReady(send(d, 'ann', { t: 'play', id })));
+      expect(d.phase).toBe('results');
+    }
+    expect(d.pieces.every((p) => p.marbles === 0 && p.boxes === 0 && p.won === 0 && p.items.length === 0)).toBe(true);
+    expect(d.payout).toBeNull();
+    expect(result(d)).toBeNull();
+  });
+
+  it('back to setup: the pick step again, where the host can switch to the full Quest', () => {
+    let d = library('Ann', 'Ben');
+    d = send(d, 'ann', { t: 'setup' });
+    expect(d.phase).toBe('pick');
+    d = send(d, 'ann', { t: 'settings', settings: DEFAULT_SETTINGS });
+    d = send(d, 'ann', { t: 'go' });
+    expect(d.phase).toBe('round');
+    expect(d.pieces.map((p) => p.players)).toEqual([['ann'], ['ben']]);
+  });
+});
+
+describe('a duel in The Library', () => {
+  // No minigame on the list is only a duel yet: a round's one made into one, for the test.
+  const id = 'quickdraw' as MinigameId;
+  const was = MINIGAMES[id];
+  const asDuel = <T,>(fn: () => T): T => {
+    (MINIGAMES as Record<string, Minigame>)[id] = { ...was, round: false };
+    try {
+      return fn();
+    } finally {
+      (MINIGAMES as Record<string, Minigame>)[id] = was;
+    }
+  };
+
+  it('plays the two the host picks, or two at random, and the rest sit it out', () =>
+    asDuel(() => {
+      let d = library('Ann', 'Ben', 'Cat', 'Dan');
+      expect(apply(d, 'ann', true, { t: 'play', id, two: ['ben', 'eve'] }, ctx())).toEqual({ error: 'Pick two people who are here.' });
+      const picked = send(d, 'ann', { t: 'play', id, two: ['ben', 'dan'] });
+      expect(picked.mg!.players).toEqual(['ben', 'dan']);
+      expect(view(picked, looking('ann')).minigame!.out.sort()).toEqual(['ann', 'cat']);
+      const random = send(d, 'ann', { t: 'play', id });
+      expect(random.mg!.players).toHaveLength(2);
+      expect(new Set(random.mg!.players).size).toBe(2);
+      // Ready from the two starts it; the rest can't say Ready for it.
+      d = send(picked, 'ann', { t: 'ready' });
+      expect(d.ready).toEqual([]);
+      d = allReady(d);
+      expect(d.phase).toBe('minigame');
+      d = runOut(d);
+      expect(d.last!.players).toEqual(['ben', 'dan']);
+      // Play again: the same two.
+      expect(send(d, 'ann', { t: 'again' }).mg!.players).toEqual(['ben', 'dan']);
+      // One of them has gone: someone else steps in.
+      d = leave(d, 'ben', ctx());
+      const next = send(d, 'ann', { t: 'again' });
+      expect(next.mg!.players).toHaveLength(2);
+      expect(next.mg!.players).not.toContain('ben');
+    }));
+
+  it('one of the two leaving the intro card: someone else steps in; down to one, back to the list', () =>
+    asDuel(() => {
+      let d = library('Ann', 'Ben', 'Cat');
+      d = send(d, 'ann', { t: 'play', id, two: ['ann', 'ben'] });
+      d = leave(d, 'ben', ctx());
+      expect(d.phase).toBe('intro');
+      expect(d.mg!.players.sort()).toEqual(['ann', 'cat']);
+      d = leave(d, 'cat', ctx());
+      expect(d.phase).toBe('library');
+      expect(d.mg).toBeNull();
+    }));
+});
+
+describe('the wheel', () => {
+  it('spins to every minigame that fits before any comes round again, and shows it on the wheel', () => {
+    let d = library('Ann', 'Ben', 'Cat', 'Dan');
+    const fits = libraryFits(4);
+    const seen: MinigameId[] = [];
+    for (let i = 0; i < fits.length * 2; i++) {
+      d = send(d, 'ann', { t: 'spin' });
+      expect(d.phase).toBe('wheel');
+      const v = view(d, looking(null));
+      // Phones don't hear the pick until it lands; the TV's wheel lands on it.
+      expect(view(d, looking('ben')).minigame).toBeNull();
+      expect(v.wheel!.slices[v.wheel!.land]!.id).toBe(d.mg!.id);
+      seen.push(d.mg!.id);
+      t = deadline(d)!;
+      d = timeout(d, ctx())!;
+      expect(d.phase).toBe('intro');
+      d = send(d, 'ann', { t: 'skip' });
+    }
+    // The first time round, every one once; the second time round, every one once again.
+    expect([...seen.slice(0, fits.length)].sort()).toEqual([...fits].sort());
+    expect([...seen.slice(fits.length)].sort()).toEqual([...fits].sort());
+  });
+
+  it('counts one picked from the list as played, so the wheel comes to the others first', () => {
+    let d = library('Ann');
+    const fits = libraryFits(1);
+    for (const id of fits.slice(0, -1)) d = send(send(d, 'ann', { t: 'play', id }), 'ann', { t: 'skip' });
+    d = send(d, 'ann', { t: 'spin' });
+    expect(d.mg!.id).toBe(fits.at(-1));
+  });
+
+  it('with one person, only ones that one can play', () => {
+    let d = library('Ann');
+    for (let i = 0; i < 25; i++) {
+      d = send(d, 'ann', { t: 'spin' });
+      expect(d.mg!.id).not.toBe('dial');
+      d = send(timeout({ ...d }, { ...ctx(), now: new Date(deadline(d)!) })!, 'ann', { t: 'skip' });
+    }
+  });
+});
+
+describe('people coming and going between minigames', () => {
+  it('a newcomer gets a piece at once and plays the next one; the list fits whoever’s here', () => {
+    let d = library('Ann', 'Ben');
+    expect(libraryFit('dial', 2)).not.toBeNull();
+    d = ok(join(d, { key: 'cat', name: 'Cat', picture: null }, ctx()));
+    expect(d.pieces.map((p) => p.players)).toEqual([['ann'], ['ben'], ['cat']]);
+    expect(d.pieces[2]!.color).toBeTruthy();
+    d = send(d, 'ann', { t: 'play', id: 'dial' });
+    expect(d.mg!.players).toEqual(['ann', 'ben', 'cat']);
+    // Someone arriving at the intro card plays it too.
+    d = ok(join(d, { key: 'dan', name: 'Dan', picture: null }, ctx()));
+    expect(d.mg!.players).toEqual(['ann', 'ben', 'cat', 'dan']);
+    // Someone leaving it, as long as it still fits.
+    d = leave(d, 'dan', ctx());
+    expect(d.mg!.players).toEqual(['ann', 'ben', 'cat']);
+    expect(d.pieces).toHaveLength(3);
+    // Down to two, Dial doesn't fit: back to the list.
+    d = leave(d, 'cat', ctx());
+    expect(d.phase).toBe('library');
+  });
+
+  it('someone arriving mid-minigame watches it and plays the next', () => {
+    let d = library('Ann');
+    d = allReady(send(d, 'ann', { t: 'play', id: 'stopclock' }));
+    d = ok(join(d, { key: 'ben', name: 'Ben', picture: null }, ctx()));
+    expect(d.mg!.players).toEqual(['ann']);
+    d = runOut(d);
+    expect(d.last!.players).toEqual(['ann']);
+    expect(send(d, 'ann', { t: 'again' }).mg!.players).toEqual(['ann', 'ben']);
+  });
+
+  it('someone leaving mid-minigame: it plays on with the rest; everyone gone ends it with no winner', () => {
+    let d = library('Ann', 'Ben');
+    d = allReady(send(d, 'ann', { t: 'play', id: 'stopclock' }));
+    d = leave(d, 'ben', ctx());
+    expect(d.pieces.map((p) => p.players)).toEqual([['ann']]);
+    d = runOut(d);
+    expect(d.last!.places).toEqual([['ann']]);
+    d = leave(d, 'ann', ctx());
+    expect(d.phase).toBe('over');
+    expect(result(d)).toEqual({ winners: [] });
+  });
+});
+
+describe('in a party room', () => {
+  const T = new Date('2026-12-26T20:00:00Z');
+  const ann: Person = { id: 'u-ann', name: 'Ann', picture: null };
+  const annPhone: Who = { secret: 'phoneAnnsecret0000', user: ann, tv: false };
+  const act = (m: QuestMessage): ClientMessage => ({ t: 'act', m });
+
+  it('opens for one person with a TV, plays minigames, and gives nobody a win', () => {
+    let now = T.getTime();
+    let d: RoomData = createRoom({ code: 'BRKLIB', opener: ann, secret: annPhone.secret! }, { now: T, rand: ctx().rand });
+    const rc = (): RoomCtx => ({ now: new Date(now), rand: ctx().rand, online: new Set(d.seats.map((s) => s.key)), tvs: 1 });
+    const okRoom = (msg: ClientMessage) => {
+      const c = applyMessage(d, annPhone, msg, rc());
+      if ('error' in c) throw new Error(c.error);
+      d = c.data;
+    };
+    okRoom({ t: 'choose', activity: 'quest', settings: LIBRARY });
+    okRoom(act({ t: 'go' }));
+    const quest = () => d.now!.data as QuestData;
+    expect(quest().phase).toBe('library');
+    for (const id of ['quickdraw', 'stopclock'] as MinigameId[]) {
+      okRoom(act({ t: 'play', id }));
+      okRoom(act({ t: 'ready' }));
+      for (let i = 0; i < 500 && quest().phase === 'minigame'; i++) {
+        now = Math.max(now, deadline(quest())!);
+        const next = timeout(quest(), { now: new Date(now), rand: ctx().rand });
+        if (next) d = { ...d, now: { ...d.now!, data: next } };
+      }
+      expect(quest().phase).toBe('results');
+    }
+    expect(d.now!.winners).toBeNull();
+    expect(d.seats.map((s) => s.wins)).toEqual([0]);
+    expect(d.history).toEqual([]);
+  });
+});

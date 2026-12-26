@@ -6,11 +6,12 @@
  *   as they go (taken on their word, as a family game) and the TV shows it live.
  *   One life each: a run ends when the game says you're out (no tries again), and the race
  *   ends as soon as one player is left. The last one in first, then everyone else by how
- *   long they lasted; those still in at time's up, by score.
+ *   long they lasted; those still in at time's up, by score. Played alone (The Library),
+ *   it runs until you're out or time's up.
  * - **Puzzle race** (`puzzleRace`): a small puzzle. Phones report how far along they are,
  *   then their answer, which the server checks against the puzzle it builds from the same
  *   seed, so a win can't be faked. First to solve it first. It ends once everyone but one
- *   has solved it, so nobody waits on the last.
+ *   has solved it, so nobody waits on the last; played alone, once you've solved it.
  *
  * Both go: a countdown (everyone sees the game, GO together), play, then the places on
  * screen. They know no game. No React.
@@ -37,6 +38,8 @@ export interface RaceData {
   scores: Record<string, number>;
   /** Out of the race: a score race's run over, a puzzle race's answer in (with its time). */
   finished: { seat: string; ms: number }[];
+  /** It started with one player (The Library): nobody to be the last one left, so it runs until they're done. */
+  alone?: true;
 }
 
 export interface RaceView {
@@ -66,8 +69,9 @@ function base(race: Race, rank: (d: RaceData) => string[][], winners: (d: RaceDa
   const settle = (d: RaceData, now: number): RaceData => ({ ...d, phase: 'shown', until: now + RACE_SHOWN_MS });
   const going = (d: RaceData) => d.players.filter((k) => !d.finished.some((f) => f.seat === k)).length;
   // As soon as one is left: they've won, or have nobody left to race. After time's up,
-  // everyone's last word is still arriving, so then only once they all have.
-  const over = (d: RaceData, now: number) => going(d) <= (now < d.endAt ? 1 : 0);
+  // everyone's last word is still arriving, so then only once they all have. A race begun
+  // alone goes on until that one is done.
+  const over = (d: RaceData, now: number) => going(d) <= (now < d.endAt && !d.alone ? 1 : 0);
   const done = (d: RaceData, now: number) => (d.phase === 'play' && over(d, now) ? settle(d, now) : d);
 
   const kit: Omit<Minigame<RaceData, unknown>, 'parse' | 'apply'> = {
@@ -75,7 +79,8 @@ function base(race: Race, rank: (d: RaceData) => string[][], winners: (d: RaceDa
     name: race.name,
     how: race.how,
     controls: race.controls,
-    players: { min: 2, max: 24 },
+    // One is enough (The Library); Quest's rounds take two at least.
+    players: { min: 1, max: 24 },
     round: true,
     duel: true,
     runsOn: 'server',
@@ -83,6 +88,7 @@ function base(race: Race, rank: (d: RaceData) => string[][], winners: (d: RaceDa
       const now = ctx.now.getTime();
       const goAt = now + RACE_COUNT_MS;
       return {
+        ...(players.length === 1 ? { alone: true as const } : {}),
         players: players.map((p) => p.key),
         seed: Math.floor(ctx.rand() * 2 ** 31),
         phase: 'count',
