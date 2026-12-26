@@ -66,6 +66,7 @@ import { useMusic } from '../music/player';
 import type { MusicPick } from '../music/tracks';
 import { TvSoundButton } from '../components/TvSoundButton';
 import { SoundDebug, wantsSoundDebug } from '../components/SoundDebug';
+import { RoomMenu, askEndParty, askLeave } from './RoomMenu';
 import { forgetLastRoom, saveLastRoom, seatId } from './storage';
 import { useBackToParty } from './back';
 
@@ -299,10 +300,15 @@ export function PartyRoom({ code }: { code: string }) {
       }
       action={
         // In the lobby the code card has This screen is the TV; during a game it's here.
+        // The party menu (Leave, and the host's End the party) too: a game that opens early
+        // (Quest) replaces the lobby, where they are otherwise.
         act && (
-          <ButtonLink href={`/party/${room.code}/tv`} variant="ghost" size="icon" aria-label="This screen is the TV" title="This screen is the TV">
-            <Tv />
-          </ButtonLink>
+          <>
+            <ButtonLink href={`/party/${room.code}/tv`} variant="ghost" size="icon" aria-label="This screen is the TV" title="This screen is the TV">
+              <Tv />
+            </ButtonLink>
+            {you && <RoomMenu you={you} gameOn={act.winners === null} send={sock.send} disabled={disabled} />}
+          </>
         )
       }
     >
@@ -393,10 +399,10 @@ function useFinaleWait(room: RoomView, screens: ActivityScreens | null): boolean
   return until > Date.now();
 }
 
-/** After a game: the host plays it again or picks a different one; everyone else hears which. */
+/** After a game: the host plays it again or picks a different one. Nobody else is told the host is choosing. */
 function WhatNext({ room, send, disabled }: { room: RoomView; send: Send; disabled: boolean }) {
   const ui = SHELF[room.activity!.id];
-  if (room.you !== room.host) return <p className="text-muted-foreground">{room.hostName ? `${room.hostName} is picking what’s next.` : 'The host is picking what’s next.'}</p>;
+  if (room.you !== room.host) return null;
   return (
     <Panel title="What next?" icon={<Play className="text-primary size-5" />}>
       <div className="flex flex-col gap-2 sm:flex-row">
@@ -459,13 +465,7 @@ function Lobby({ room, you, send, disabled }: { room: RoomView; you: SeatView | 
         {you && (
           <Button
             variant="ghost"
-            onClick={() => {
-              if (confirm(`Leave the party? ${you.wins ? 'Your wins go with you.' : ''}`)) {
-                send({ t: 'leave' });
-                forgetLastRoom();
-                navigate('/');
-              }
-            }}
+            onClick={() => askLeave(you, send)}
             disabled={disabled}
           >
             <LogOut /> Leave the party
@@ -475,9 +475,7 @@ function Lobby({ room, you, send, disabled }: { room: RoomView; you: SeatView | 
           <Button
             variant="ghost"
             className="text-destructive hover:text-destructive"
-            onClick={() => {
-              if (confirm('End the party for everyone? Every phone and TV leaves the room, and the code stops working.')) send({ t: 'end-party' });
-            }}
+            onClick={() => askEndParty(send)}
             disabled={disabled}
           >
             <OctagonX /> End the party
@@ -614,26 +612,23 @@ function JoinPanel({ room, send, disabled }: { room: RoomView; send: Send; disab
   );
 }
 
-/** Everyone but the host, in the lobby: the game the host picked, or that they're picking one. */
+/** Everyone but the host, in the lobby: the game picked, once there is one. It never says what the host is doing. */
 function UpNext({ room, seated }: { room: RoomView; seated: boolean }) {
-  const host = room.hostName || 'The host';
   if (!room.choice)
-    return (
+    return seated ? (
       <Panel>
-        {seated && (
-          <p className="flex items-center gap-2 text-lg font-semibold">
-            <Check className="text-primary" /> You’re in.
-          </p>
-        )}
-        <p className="text-muted-foreground">{host} is picking a game.</p>
+        <p className="flex items-center gap-2 text-lg font-semibold">
+          <Check className="text-primary" /> You’re in.
+        </p>
+        <p className="text-muted-foreground">The next game shows up here once it’s picked.</p>
       </Panel>
-    );
+    ) : null;
   const ui = SHELF[room.choice];
   return (
     <div className="flex flex-col gap-3">
       <GameBanner id={room.choice} />
       <p className="text-muted-foreground">
-        Up next: <span className="text-foreground font-semibold">{ui.name}</span>. {host} is getting it ready.
+        Up next: <span className="text-foreground font-semibold">{ui.name}</span>.
       </p>
     </div>
   );
@@ -883,8 +878,8 @@ function Tonight({ room }: { room: RoomView }) {
 
 // ---------- /party/<CODE>/tv ----------
 
-/** The lobby's music, with no game on: none yet. A cue here (src/music/tracks.ts) would play on every TV in a lobby. */
-const LOBBY_MUSIC: MusicPick | null = null;
+/** The lobby's music, with no game on: Team Selection, the waiting-room song (src/music/tracks.ts), on every TV in a lobby. */
+const LOBBY_MUSIC: MusicPick | null = { cue: 'lobby' };
 
 export function PartyTv({ code }: { code: string }) {
   useTvScreen();

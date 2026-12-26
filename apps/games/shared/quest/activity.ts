@@ -33,7 +33,7 @@ export const questActivity: Activity<QuestData, QuestSettings, QuestMessage> = {
     return next ? { data: next } : null;
   },
   view: (d, looking) => view(upgrade(d), looking),
-  result,
+  result: (d) => result(upgrade(d)),
   // A minigame's live moves (where each bee is, ten times a second), from a player to the
   // TVs, tagged with the minigame's id: never saved, and the rules don't need them.
   stream: { player: { parse: parseStream, to: 'tvs' } },

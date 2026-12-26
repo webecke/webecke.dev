@@ -5269,8 +5269,15 @@ html.screens-held body *:not(.party-paused, .party-paused *)::after {
 @keyframes quest-qd-pop {
   from { transform: scale(0.6); }
 }
+/* A race's row on the TV that just changed place (src/games/quest/kits/race.tsx): it jumps there and glows
+   for a moment, in its player's color, rather than sliding over the rows it passes. */
+.quest-race-moved { opacity: 0; animation: quest-race-moved 0.7s ease-out; }
+@keyframes quest-race-moved {
+  from { opacity: 0.25; }
+  to { opacity: 0; }
+}
 @media (prefers-reduced-motion: reduce) {
-  .quest-qd-beat, .quest-qd-pop { animation: none; }
+  .quest-qd-beat, .quest-qd-pop, .quest-race-moved { animation: none; }
   .quest-qd-flash { display: none; }
 }
 

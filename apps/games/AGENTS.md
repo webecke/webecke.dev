@@ -706,8 +706,11 @@ players) or Pick a different game (back to none picked). The host can end
 a game, **pause** it (the button at the top of their phone: Paused over every screen, the
 game's clock stopped, then Resume and a 3, 2, 1; `src/party/Pause.tsx`, and in
 `docs/party.md`), remove someone (mid-game they can't rejoin until it's over), hand host to
-anyone, or **end the party** (in the lobby, under Leave: every phone and TV is told it's
-over, a game still going ends with no winner, and its code and the host's room count
+anyone, or **end the party** (after a confirm: in the lobby, under Leave, and during any
+game from the **party menu**, the ⋮ beside This screen is the TV at the top of the phone,
+`src/party/RoomMenu.tsx`, which also has Leave for anyone seated; it's the way out of
+Quest's pick step and The Library, which replace the lobby. Every phone and TV is told
+it's over, a game still going ends with no winner, and its code and the host's room count
 are free at once), and anyone can take host once the host's phone has been away 2 minutes. A game
 that takes newcomers seats people who join mid-game. Each game's winners get a **win**;
 the room shows everyone's wins and the last 20 games. **TV mode** (`/party/<CODE>/tv`)
@@ -796,8 +799,8 @@ with the shelf's games going by while none is picked (`.party-marquee` in
     fetched and decoded the first time it's wanted, looping with no gap between its loop
     points, crossfading over 1.5 seconds to the next cue, fading out and in again from the
     same place for a pause. A game's screens say which cue from their view
-    (`ActivityScreens.music`); only Quest has music so far, and the lobby none
-    (`LOBBY_MUSIC` in `PartyPages.tsx` is where it would go). **To add a song:** put the
+    (`ActivityScreens.music`); only Quest has music so far, and the lobby plays Team Selection, the
+    waiting-room song (`LOBBY_MUSIC` in `PartyPages.tsx`). **To add a song:** put the
     file in `apps/games/music/<cue>.m4a` (AAC-LC, 128 kb/s, 48 kHz stereo, about -16
     LUFS) and its line (title and loop points in seconds) in `src/music/tracks.ts`, with a
     new cue in `MUSIC_CUES` if it's one; `tests/music.test.ts` checks the files and the
@@ -847,8 +850,8 @@ then marbles: they "won all the marbles".
   (`From.tvs`): anyone left goes to the team with room that has fewest, and missing picks
   are filled free at random (`beginGame`). The phone (`Pick.tsx`) is one screen: your team
   (or Make a team) with the maker's pickers right there, folded behind Change once picked;
-  every team with Join; and for the host Start, Settings, Different game, and moving people
-  by tapping them on the list. The TV (`moments/Picking.tsx`) shows the room's code big and
+  every team with Join; and for the host Start, Settings, Different game, Go to the Library
+  (`{ t: 'library' }`, see The Library below), and moving people by tapping them on the list. The TV (`moments/Picking.tsx`) shows the room's code big and
   the teams forming live.
 
 - **The board** (`shared/quest/maps/`; the host picks one in Quest's settings, Goat
@@ -907,9 +910,12 @@ then marbles: they "won all the marbles".
   card (`intro`) has **no clock** (`until` is null): it starts once everyone playing has
   tapped Ready (`ready`), or when the host taps Start, ready or not (`start`; refused from
   anyone else and outside the intro), and the host can swap it for another (`skip`).
-  Phones say "2 of 4 ready · waiting for Ann to start" (the room's host now, so whoever
-  takes host gets Start; the card offers Take over as host once the host's phone has been
-  away a while). 6, 10 or 15
+  Phones say "2 of 4 ready", and the host's adds "start when you like" (the room's host
+  now, so whoever takes host gets Start; the card offers Take over as host once the host's
+  phone has been away a while). No other phone and no TV says it's waiting on the host.
+  Nothing anywhere in a party room tells everyone else what the host will do next (picks
+  what's next, is getting it ready, starts it): the host's own phone has the controls, and
+  the people list's crown is the only sign of who the host is. 6, 10 or 15
   rounds; solo, pairs or threes (a team shares a goat, a purse and its power-ups, and takes
   turns rolling; its place in a minigame is its best player's). At most 8 pieces.
   **Uneven teams:** each team plays a round's minigame with as many people as the
@@ -961,7 +967,7 @@ then marbles: they "won all the marbles".
     then places by score. A game may add a `Field`, its game on the TV beside the places,
     with everyone in it: phones stream where they are (`ScoreRunProps.stream`; Quest passes
     a minigame's stream from players to the TVs, tagged with its id, `shared/quest/activity.ts`)
-    and the TV draws the rest from the seed. A run's `seed` is its dice and changes as the course is dealt, so a page remembers the seed it started from apart from the run. Where the course scrolls by itself (Buzzy Bee, Turkey Trot) the TV keeps pace with the phones, not its own clock (`minigames/pace.ts`: the middle of everyone's streamed time into the run, each runner drawn offset by how far its own run is from that), and a phone that starts late (reloaded, back from sleep) catches its run up to GO's time (`ScoreRunProps.sinceGo`). Phones start their run on the dot at GO. A race where everyone still in is level (`pack`: Buzzy Bee, Turkey Trot, Star Slice) shows In and Out on the TV while it runs, and places only at the end. `clock: false` hides the countdown for a game
+    and the TV draws the rest from the seed. A run's `seed` is its dice and changes as the course is dealt, so a page remembers the seed it started from apart from the run. Where the course scrolls by itself (Buzzy Bee, Turkey Trot) the TV keeps pace with the phones, not its own clock (`minigames/pace.ts`: the middle of everyone's streamed time into the run, each runner drawn offset by how far its own run is from that), and a phone that starts late (reloaded, back from sleep) catches its run up to GO's time (`ScoreRunProps.sinceGo`). Phones start their run on the dot at GO. A race where everyone still in is level (`pack`: Buzzy Bee, Turkey Trot, Star Slice) shows In (no score) and Out on the TV while it runs, and places only at the end. With a `Field` the field fills the stage and the places are a narrow list beside it; a row that changes place jumps there and glows, rather than sliding over the others (`RaceTv` in `kits/race.tsx`). How the fields fit (Buzzy Bee's name tags, Turkey Trot's lanes, Dash's floors) is plain math in `minigames/field-layout.ts` (`tests/quest-race-fields.test.ts`). `clock: false` hides the countdown for a game
     that isn't about time. **Tiles Race**, **Dash Race**, **Parry Race**, **Slinger
     Race**, **Buzzy Bee Race**, **Turkey Trot Race** and **Star Slice Race** so far, each drawn with its game's
     own drawing (`tiles/draw.ts`, `dash/Board.tsx`, `parry/draw.ts`, `slinger/draw.ts`,
@@ -969,14 +975,14 @@ then marbles: they "won all the marbles".
     or clearing a wave gives a heart back, and Dash's floors come from the seed and the
     depth, so everyone gets the same ones. In Buzzy Bee every bee takes off at GO and a bump is
     out; it's trunks, not time (no clock, a 5 minute cap), and the TV shows everyone's bee in
-    one meadow (`glide` in `shared/buzzybee.ts` moves only the meadow). From trunk 25 the race's
+    one meadow (`glide` in `shared/buzzybee.ts` moves only the meadow), drawn as wide as the stage so the trunks passed stay in view behind, each bee's name beside it and moved up or down where bees bunch up, never covering another (`placeTags`). One meadow rather than a lane each: the bees all fly the same course at the same height range, so lanes would only make each bee tiny. From trunk 25 the race's
     meadow speeds up and the trunks come closer, up to 1.35 times as fast and 0.8 as far apart
     by trunk 60 (`ramp`, `BUZZYBEE_OPTIONS`; by trunks passed, so every phone and the TV's
-    `glide` agree); Buzzy Bee's own page never ramps. In Dash Race the TV draws the floors people are on from the seed (`dashFloor`), side by side stepping down, with everyone's picture on their square. Star Slice Race is sudden death (one heart) with a
+    `glide` agree); Buzzy Bee's own page never ramps. In Dash Race the TV draws the floors people are on from the seed (`dashFloor`, at most 4, the deepest), in a row or in rows, whichever makes them biggest, never overlapping, with everyone's picture and name on their square. Star Slice Race is sudden death (one heart) with a
     steady sky that starts like level 4 and speeds up as it goes (`ramp`): stars, not time, so no clock. In Turkey Trot
     Race Fred sets off by himself at GO and one hit is out; everyone runs the same farm at the same speed, so the last
-    one running wins (metres, no clock). The TV draws the farm from the seed (`glide` in `shared/turkeytrot.ts`) with
-    everyone's turkey on it, the pack in two rows; one that's hit stays down where it fell and scrolls away.
+    one running wins (metres, no clock). The TV draws the farm from the seed (`glide` in `shared/turkeytrot.ts`) in a lane for
+    each turkey (stacked, in two or three columns when that makes them bigger), each with its name and color; one that's hit stays down in its lane, the farm stopped where it fell.
   - **Puzzle race** (`puzzleRace`): everyone gets the same small puzzle from one seed; the
     server rebuilds it and checks each answer, so a win can't be faked. It ends once
     everyone but one has solved it (a duel at the first solve). **Waddles Race**
@@ -1082,17 +1088,22 @@ then marbles: they "won all the marbles".
   and a line in each `index`. `tests/quest-minigames.test.ts` plays every listed minigame to
   the end, as a round and a duel, with nobody playing and with someone leaving.
 - **The Library** (`docs/quest.md`, "The Library"): the minigames on their own, to study up
-  for a Quest, with nothing counting. `mode: 'library'` in Quest's settings (`QuestMode`, the
-  Full Quest / The Library choice at the top of its settings and on the host's pick card;
-  `parseSettings` makes it solo and drops the board's settings from the screen). The host's
-  `go` opens it with **one person or more** (Full Quest still needs 2; the activity's
-  `players.min` stays 2 since Quest opens early) and a TV: everyone gets their own piece, up
-  to 8 (`openLibrary`). Its phases are `library` (the list), then `wheel`, `intro` and
+  for a Quest, with nothing counting. It's a place, not a setting: the host's **Go to the
+  Library**, under Settings on the pick card (`Pick.tsx`), sends `{ t: 'library' }` (refused
+  from anyone else and outside the pick step), which opens it with **one person or more**
+  (Full Quest's Start still needs 2; the activity's `players.min` stays 2 since Quest opens
+  early) and a TV: everyone gets their own piece, up to 8, whatever the teams setting
+  (`openLibrary`). Quest's settings stay the full Quest's. `library` in the data (`isLibrary`,
+  and `library` in the view, which sends phones and the TV to its screens) is the pick
+  step's teams and who was waiting, as they were when it opened; Back to Quest setup puts
+  them back (`closeLibrary`; anyone who left is off theirs, anyone who joined picks like a
+  newcomer). The Library was once a setting, `mode: 'library'`: `parseSettings` drops it
+  (the rest kept), and `upgrade` reads a Library saved then, still open, as one now. Its phases are `library` (the list), then `wheel`, `intro` and
   `minigame` as in Quest, then `results` (the places, in `last`). The host's messages:
   `play` (an id, and `two` for a duel-only minigame, or two at random), `spin` (Quest's
   wheel, picking from every minigame that fits, unplayed first, `played` cycling as in
   `pickMinigame`), `again`, `menu`, `skip` (in the intro, back to the list) and `setup`
-  (back to the pick step). `libraryFit` says why a minigame doesn't fit how many are here
+  (back to the pick step, `closeLibrary`). `libraryFit` says why a minigame doesn't fit how many are here
   (it greys out on phones and the TV). No marbles, no `sat`, and `result` never names a
   winner, so the room counts no wins and no history. People who join play the next
   minigame (`join` takes `ctx` for that); `libraryLineup` keeps an intro's lineup right as
@@ -1127,7 +1138,7 @@ then marbles: they "won all the marbles".
   smoothly (`SHUFFLE_MS`) to make room before one lands where it'll stand, and to close up
   after one leaves; lower ones are drawn in front by the ground under them. People who reduce
   motion get steps: no arcs, squash or shuffling. The big moments fill the screen (`moments/`): the round
-  card, whose turn it is, the **minigame wheel** (`Wheel.tsx`; see below), a minigame's intro (who's ready, and the host it's waiting for), the duel's face-off, a Box
+  card, whose turn it is, the **minigame wheel** (`Wheel.tsx`; see below), a minigame's intro (who's ready), the duel's face-off, a Box
   bought (`BoxBought` with the Box opening, `box.tsx`), the payout (people who tie share a step, each with their own column and purse;
   a podium too wide for the screen shrinks to fit), and the final standings with any bonus Boxes. The payout leaves the
   standings showing beside it: each person's marbles fall into their purse one by one, last place first and the winner
@@ -1880,7 +1891,8 @@ Two ways to play:
   after the last) and **Play it again**, both with the same teams: they send `pick` with
   the seats in the settings, and the level starts at once if everyone playing still has
   their seat and every team is whole; otherwise (someone new, or a partner gone) the seat
-  step comes first with those seats kept. Everyone else's card says the host can go on.
+  step comes first with those seats kept. Everyone else's card says only "Level done" (and
+  "That was the last level." after the last), and the TV too.
   The room's own Play again, and a start from the lobby, pick seats again.
 - Sol & Nox's own online rooms (its venue kind, `/api/solnox/`, its lobby) are gone. Old
   links to `/solnox/<CODE>` forward to wherever the code is now (`CodeForward`).

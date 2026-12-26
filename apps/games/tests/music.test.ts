@@ -142,14 +142,14 @@ describe('the mix', () => {
 
 // ---------- Webecke Quest's cues ----------
 
-function view(o: Partial<QuestView> & { mg?: MinigameId; mode?: 'quest' | 'library'; land?: MinigameId }): QuestView {
+function view(o: Partial<QuestView> & { mg?: MinigameId; land?: MinigameId }): QuestView {
   return {
     map: 'mountain',
     round: 2,
     rounds: 10,
     double: false,
     phase: 'roll',
-    settings: { mode: o.mode ?? 'quest' },
+    library: false,
     minigame: o.mg ? { id: o.mg } : null,
     wheel: o.land ? { slices: [{ id: 'flock', name: 'Count the Flock' }, { id: o.land, name: o.land }], land: 1 } : null,
     ...o,
@@ -159,10 +159,10 @@ function view(o: Partial<QuestView> & { mg?: MinigameId; mode?: 'quest' | 'libra
 describe('Webecke Quest’s music', () => {
   it('plays Team Selection while everyone picks, and in The Library’s list and results', () => {
     expect(questMusic(view({ phase: 'pick' }))).toEqual({ cue: 'lobby' });
-    expect(questMusic(view({ phase: 'library', mode: 'library' }))).toEqual({ cue: 'lobby' });
-    expect(questMusic(view({ phase: 'results', mode: 'library' }))).toEqual({ cue: 'lobby' });
+    expect(questMusic(view({ phase: 'library', library: true }))).toEqual({ cue: 'lobby' });
+    expect(questMusic(view({ phase: 'results', library: true }))).toEqual({ cue: 'lobby' });
     // The Library's wheel keeps it going.
-    expect(questMusic(view({ phase: 'wheel', mode: 'library', land: 'dash' }))).toEqual({ cue: 'lobby' });
+    expect(questMusic(view({ phase: 'wheel', library: true, land: 'dash' }))).toEqual({ cue: 'lobby' });
   });
 
   it('opens with the theme, and ends on it', () => {
@@ -227,7 +227,7 @@ describe('Webecke Quest’s music', () => {
     expect(questSoon(view({ phase: 'roll', round: 7, rounds: 10 }))).toEqual(['mountain-final']);
     expect(questSoon(view({ phase: 'roll', round: 10, rounds: 10, double: true }))).toEqual(['mountain-final', 'theme']);
     expect(questSoon(view({ phase: 'roll', round: 3 }))).toEqual([]);
-    expect(questSoon(view({ phase: 'wheel', mode: 'library', land: 'copycat' }))).toEqual([]);
+    expect(questSoon(view({ phase: 'wheel', library: true, land: 'copycat' }))).toEqual([]);
     for (const v of [view({ phase: 'pick' }), view({ phase: 'wheel', land: 'dash', round: 10 })]) expect(questSoon(v).length).toBeLessThanOrEqual(2);
   });
 });

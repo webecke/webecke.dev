@@ -78,7 +78,7 @@ export function boardCue(v: Pick<QuestView, 'map' | 'double'>): MusicCue {
 
 /** What the TV plays now, or null for silence. */
 export function questMusic(v: QuestView): MusicPick | null {
-  const library = v.settings.mode === 'library';
+  const library = v.library;
   const home: MusicCue = library ? 'lobby' : boardCue(v);
   const mg = v.minigame;
   switch (v.phase) {
@@ -111,7 +111,7 @@ export function questMusic(v: QuestView): MusicPick | null {
 export function questSoon(v: QuestView): MusicCue[] {
   const soon: (MusicCue | null)[] = [];
   if (v.wheel) soon.push(minigameCue(v.wheel.slices[v.wheel.land]?.id as MinigameId));
-  if (v.settings.mode !== 'library') {
+  if (!v.library) {
     if (v.phase === 'pick') soon.push('theme', boardCue(v));
     if (v.round >= v.rounds - DOUBLE_ROUNDS) soon.push(boardCue({ map: v.map, double: true }));
     if (v.round >= v.rounds) soon.push('theme');

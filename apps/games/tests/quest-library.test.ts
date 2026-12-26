@@ -1,6 +1,7 @@
 /**
  * The Library (shared/quest/rules.ts, "The Library"; docs/quest.md): any Quest minigame on
- * its own, to try it or practice. One person is enough, there's no board and no marbles,
+ * its own, to try it or practice, opened by the host's Go to the Library in Quest's pick
+ * step and left by Back to Quest setup. One person is enough, there's no board and no marbles,
  * and nothing counts toward the party's wins. The host picks from the list (a duel's two, or
  * two at random) or spins the wheel; after a minigame, its places, then Play again or Pick
  * another. People come and go between minigames.
@@ -26,6 +27,7 @@ import {
   result,
   start,
   timeout,
+  upgrade,
   view,
   type QuestData,
   type QuestMessage,
@@ -33,8 +35,6 @@ import {
 } from '../shared/quest/rules';
 import { applyMessage, createRoom, type RoomCtx, type RoomData, type Who } from '../shared/party/room';
 import type { ClientMessage } from '../shared/party/online';
-
-const LIBRARY: QuestSettings = { ...DEFAULT_SETTINGS, mode: 'library' };
 
 let t = Date.parse('2026-12-26T19:00:00Z');
 let seed = 3;
@@ -51,10 +51,10 @@ const ok = <D,>(c: { data: D } | { error: string }): D => {
 };
 const send = (d: QuestData, seat: string, msg: QuestMessage, host = seat === 'ann') => ok(apply(d, seat, host, msg, ctx(), 1));
 
-/** The Library open with these people: opened, then the host's Start (a TV is here). */
+/** The Library open with these people: Quest's pick step, then the host's Go to the Library (a TV is here). */
 function library(...names: string[]): QuestData {
-  const d = ok(start(seats(...names), LIBRARY, ctx()));
-  return send(d, 'ann', { t: 'go' });
+  const d = ok(start(seats(...names), DEFAULT_SETTINGS, ctx()));
+  return send(d, 'ann', { t: 'library' });
 }
 
 /** Lets the clock run until the minigame is over (nobody touches their phone, unless `onStep` does). */
@@ -73,7 +73,7 @@ function runOut(d: QuestData, onStep?: (d: QuestData) => QuestData): QuestData {
 const allReady = (d: QuestData) => d.mg!.players.reduce((x, k) => send(x, k, { t: 'ready' }), d);
 
 describe('opening The Library', () => {
-  it('starts with one person, where the full Quest needs two', () => {
+  it('opens with one person, where the full Quest’s Start needs two', () => {
     const quest = ok(start(seats('Ann'), DEFAULT_SETTINGS, ctx()));
     expect(apply(quest, 'ann', true, { t: 'go' }, ctx(), 1)).toEqual({ error: 'Quest needs at least 2 players.' });
     const d = library('Ann');
@@ -81,26 +81,59 @@ describe('opening The Library', () => {
     expect(d.pieces.map((p) => p.players)).toEqual([['ann']]);
     expect(d.pieces[0]!.token && d.pieces[0]!.color).toBeTruthy();
     expect(d.mg).toBeNull();
+    expect(view(d, looking('ann')).library).toBe(true);
+    expect(view(quest, looking('ann')).library).toBe(false);
+    // Opening it changes no setting: Quest's are as they were.
+    expect(d.settings).toEqual(DEFAULT_SETTINGS);
   });
 
-  it('still needs a TV, and only the host starts it', () => {
-    const d = ok(start(seats('Ann', 'Ben'), LIBRARY, ctx()));
-    expect(apply(d, 'ann', true, { t: 'go' }, ctx(), 0)).toEqual({ error: 'Quest plays on a TV. Open this party on one first.' });
-    expect(apply(d, 'ben', false, { t: 'go' }, ctx(), 1)).toEqual({ error: 'Only the host can start.' });
+  it('still needs a TV, only the host opens it, and only from the pick step', () => {
+    const d = ok(start(seats('Ann', 'Ben'), DEFAULT_SETTINGS, ctx()));
+    expect(apply(d, 'ann', true, { t: 'library' }, ctx(), 0)).toEqual({ error: 'The Library plays on a TV. Open this party on one first.' });
+    expect(apply(d, 'ben', false, { t: 'library' }, ctx(), 1)).toEqual({ error: 'Only the host can open The Library.' });
+    expect(parseMessage({ t: 'library' })).toEqual({ t: 'library' });
+    // In the full Quest, and in The Library itself, there's no opening it.
+    const quest = send(d, 'ann', { t: 'go' });
+    expect(quest.phase).toBe('round');
+    expect(apply(quest, 'ann', true, { t: 'library' }, ctx(), 1)).toEqual({ error: 'The Library opens from Quest’s setup.' });
+    expect(apply(library('Ann'), 'ann', true, { t: 'library' }, ctx(), 1)).toEqual({ error: 'The Library opens from Quest’s setup.' });
   });
 
-  it('is everyone for themselves: the setting takes no teams, and reads old settings as the full Quest', () => {
-    expect(parseSettings({ ...DEFAULT_SETTINGS, teams: 'pairs', mode: 'library' })).toEqual({ ...DEFAULT_SETTINGS, mode: 'library', teams: 'solo' });
-    expect(parseSettings(DEFAULT_SETTINGS)).toEqual(DEFAULT_SETTINGS);
-    expect(parseSettings({ ...DEFAULT_SETTINGS, mode: 'quest' })).toEqual(DEFAULT_SETTINGS);
-    expect(parseSettings({ ...DEFAULT_SETTINGS, mode: 'chess' })).toBeNull();
-    // Switched in the pick step, teams break up: everyone gets a piece of their own.
+  it('is everyone for themselves, whatever the teams setting', () => {
     let d = ok(start(seats('Ann', 'Ben', 'Cat'), { ...DEFAULT_SETTINGS, teams: 'pairs' }, ctx()));
     d = send(d, 'ann', { t: 'make' });
     d = send(d, 'ben', { t: 'join', team: 0 });
-    d = send(d, 'ann', { t: 'settings', settings: parseSettings({ ...DEFAULT_SETTINGS, teams: 'pairs', mode: 'library' })! });
-    d = send(d, 'ann', { t: 'go' });
+    d = send(d, 'ann', { t: 'library' });
     expect(d.pieces.map((p) => p.players)).toEqual([['ann'], ['ben'], ['cat']]);
+    expect(d.settings.teams).toBe('pairs');
+  });
+
+  it('reads settings saved when The Library was a setting as the full Quest’s, the rest kept', () => {
+    expect(parseSettings({ map: 'mountain', rounds: 15, teams: 'pairs', bonus: true, mode: 'library' })).toEqual({ map: 'mountain', rounds: 15, teams: 'pairs', bonus: true });
+    expect(parseSettings({ ...DEFAULT_SETTINGS, teams: 'solo', mode: 'library' })).toEqual(DEFAULT_SETTINGS);
+    expect(parseSettings({ ...DEFAULT_SETTINGS, mode: 'quest' })).toEqual(DEFAULT_SETTINGS);
+    expect(parseSettings(DEFAULT_SETTINGS)).toEqual(DEFAULT_SETTINGS);
+    expect(parseSettings({ ...DEFAULT_SETTINGS, rounds: 7, mode: 'library' })).toBeNull();
+  });
+
+  it('reads a Library saved then, still open in its room, as The Library now', () => {
+    // As it was saved: the setting, and everyone on their own piece.
+    const open = library('Ann', 'Ben');
+    const saved = { ...open, settings: { ...DEFAULT_SETTINGS, mode: 'library' }, library: undefined } as unknown as QuestData;
+    const d = upgrade(saved);
+    expect(d.settings).toEqual(DEFAULT_SETTINGS);
+    expect(view(d, looking('ann')).library).toBe(true);
+    expect(result({ ...d, phase: 'over' })).toEqual({ winners: [] });
+    // Back to setup: everyone on the piece they had.
+    const back = send(d, 'ann', { t: 'setup' });
+    expect(back.phase).toBe('pick');
+    expect(back.pieces.map((p) => [p.players, p.token])).toEqual(open.pieces.map((p) => [p.players, p.token]));
+    // A pick step saved with the setting is just Quest's.
+    const pick = upgrade({ ...ok(start(seats('Ann'), DEFAULT_SETTINGS, ctx())), settings: { ...DEFAULT_SETTINGS, mode: 'library' } } as unknown as QuestData);
+    expect(pick.settings).toEqual(DEFAULT_SETTINGS);
+    expect(pick.library).toBeUndefined();
+    // Nothing to change: the same object.
+    expect(upgrade(open)).toBe(open);
   });
 
   it('turns down the host’s Library messages when they make no sense', () => {
@@ -260,14 +293,51 @@ describe('after a minigame', () => {
     expect(result(d)).toBeNull();
   });
 
-  it('back to setup: the pick step again, where the host can switch to the full Quest', () => {
-    let d = library('Ann', 'Ben');
+  it('back to setup: the pick step again, settings unchanged, where the host can start the full Quest', () => {
+    const settings: QuestSettings = { map: 'mountain', rounds: 6, teams: 'solo', bonus: true };
+    let d = ok(start(seats('Ann', 'Ben'), settings, ctx()));
+    d = send(d, 'ann', { t: 'library' });
+    d = runOut(allReady(send(d, 'ann', { t: 'play', id: 'stopclock' })));
     d = send(d, 'ann', { t: 'setup' });
     expect(d.phase).toBe('pick');
-    d = send(d, 'ann', { t: 'settings', settings: DEFAULT_SETTINGS });
+    expect(d.settings).toEqual(settings);
+    expect(d.library).toBeNull();
+    expect(d.last).toBeNull();
+    expect(d.round).toBe(0);
     d = send(d, 'ann', { t: 'go' });
     expect(d.phase).toBe('round');
     expect(d.pieces.map((p) => p.players)).toEqual([['ann'], ['ben']]);
+  });
+
+  it('back to setup finds the teams and picks as they were; leavers are off theirs, newcomers pick', () => {
+    let d = ok(start(seats('Ann', 'Ben', 'Cat', 'Dan'), { ...DEFAULT_SETTINGS, teams: 'pairs' }, ctx()));
+    d = send(d, 'ann', { t: 'make' });
+    d = send(d, 'ann', { t: 'token', token: 'duck' });
+    d = send(d, 'ben', { t: 'join', team: 0, first: 'ann' });
+    d = send(d, 'cat', { t: 'make' });
+    d = send(d, 'dan', { t: 'join', team: 1, first: 'cat' });
+    // Cat's team has no piece or color yet.
+    const teams = d.pieces;
+    d = send(d, 'ann', { t: 'library' });
+    expect(d.pieces).toHaveLength(4);
+    d = leave(d, 'dan', ctx());
+    d = ok(join(d, { key: 'eve', name: 'Eve', picture: null }, ctx()));
+    d = send(d, 'ann', { t: 'setup' });
+    expect(d.pieces.map((p) => p.players)).toEqual([['ann', 'ben'], ['cat']]);
+    expect(d.pieces.map((p) => [p.token, p.color])).toEqual([
+      ['duck', teams[0]!.color],
+      [null, null],
+    ]);
+    expect(d.waiting).toEqual(['eve']);
+    // Solo: a newcomer gets a piece of their own, still to pick.
+    let s = library('Ann', 'Ben');
+    s = ok(join(s, { key: 'cat', name: 'Cat', picture: null }, ctx()));
+    s = send(s, 'ann', { t: 'setup' });
+    expect(s.pieces.map((p) => [p.players, p.token])).toEqual([
+      [['ann'], null],
+      [['ben'], null],
+      [['cat'], null],
+    ]);
   });
 });
 
@@ -423,8 +493,8 @@ describe('in a party room', () => {
       if ('error' in c) throw new Error(c.error);
       d = c.data;
     };
-    okRoom({ t: 'choose', activity: 'quest', settings: LIBRARY });
-    okRoom(act({ t: 'go' }));
+    okRoom({ t: 'choose', activity: 'quest', settings: DEFAULT_SETTINGS });
+    okRoom(act({ t: 'library' }));
     const quest = () => d.now!.data as QuestData;
     expect(quest().phase).toBe('library');
     for (const id of ['quickdraw', 'stopclock'] as MinigameId[]) {
@@ -440,5 +510,75 @@ describe('in a party room', () => {
     expect(d.now!.winners).toBeNull();
     expect(d.seats.map((s) => s.wins)).toEqual([0]);
     expect(d.history).toEqual([]);
+  });
+
+  // Quest opens early, so its pick step and The Library replace the lobby: the host ends the
+  // party from the room's menu there, with the room's own end-party, as from the lobby.
+  describe('the host ends the party', () => {
+    const benPhone: Who = { secret: 'phoneBensecret0000', user: null, tv: false };
+    /** A room with Ann (host) and Ben, Quest picked (its pick step), and Go to the Library to open it. */
+    function room(library: boolean) {
+      let d: RoomData = createRoom({ code: 'BRKEND', opener: ann, secret: annPhone.secret! }, { now: T, rand: ctx().rand });
+      const rc = (): RoomCtx => ({ now: T, rand: ctx().rand, online: new Set(d.seats.map((s) => s.key)), tvs: 1 });
+      const say = (who: Who, msg: ClientMessage) => applyMessage(d, who, msg, rc());
+      const ok = (who: Who, msg: ClientMessage) => {
+        const c = say(who, msg);
+        if ('error' in c) throw new Error(c.error);
+        d = c.data;
+      };
+      ok(benPhone, { t: 'join', name: 'Ben' });
+      ok(annPhone, { t: 'choose', activity: 'quest', settings: DEFAULT_SETTINGS });
+      if (library) ok(annPhone, act({ t: 'library' }));
+      return { d: () => d, ok, say, quest: () => d.now!.data as QuestData };
+    }
+    const ended = (d: RoomData) => {
+      expect(d.endedAt).toBe(T.toISOString());
+      expect(d.now).toBeNull();
+      expect(d.seats.map((s) => s.wins)).toEqual([0, 0]);
+      expect(d.history).toEqual([]);
+    };
+
+    it('from Quest’s pick step: Ben can’t, Ann can', () => {
+      const r = room(false);
+      expect(r.quest().phase).toBe('pick');
+      expect(r.say(benPhone, { t: 'end-party' })).toEqual({ error: 'Only the host can end the party.' });
+      r.ok(annPhone, { t: 'end-party' });
+      ended(r.d());
+    });
+
+    it('from The Library’s list, the middle of a minigame, and its results', () => {
+      const list = room(true);
+      expect(list.quest().phase).toBe('library');
+      expect(list.say(benPhone, { t: 'end-party' })).toEqual({ error: 'Only the host can end the party.' });
+      list.ok(annPhone, { t: 'end-party' });
+      ended(list.d());
+
+      const playing = room(true);
+      playing.ok(annPhone, act({ t: 'play', id: 'quickdraw' }));
+      playing.ok(annPhone, act({ t: 'start' }));
+      expect(playing.quest().phase).toBe('minigame');
+      playing.ok(annPhone, { t: 'end-party' });
+      ended(playing.d());
+
+      const results = room(true);
+      results.ok(annPhone, act({ t: 'play', id: 'quickdraw' }));
+      results.ok(annPhone, act({ t: 'start' }));
+      const done = runOut(results.quest());
+      expect(done.phase).toBe('results');
+      const c = applyMessage({ ...results.d(), now: { ...results.d().now!, data: done } }, annPhone, { t: 'end-party' }, { now: T, rand: ctx().rand, online: new Set(['ann']), tvs: 1 });
+      if ('error' in c) throw new Error(c.error);
+      ended(c.data);
+    });
+  });
+});
+
+describe('The Library’s lists', () => {
+  it('lists every minigame once, A to Z by name', async () => {
+    const { LIBRARY_ORDER } = await import('../src/games/quest/library-order');
+    const { MINIGAMES, MINIGAME_IDS } = await import('../shared/quest/minigames/index');
+    expect([...LIBRARY_ORDER].sort()).toEqual([...MINIGAME_IDS].sort());
+    const names = LIBRARY_ORDER.map((id) => MINIGAMES[id].name);
+    expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)));
+    expect(names).toContain('Rock Paper Scissors');
   });
 });

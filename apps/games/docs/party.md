@@ -109,8 +109,11 @@ people can rejoin from the lobby, as a new seat.
 - The host can **hand host** to any seat, a guest included.
 - If the host's seat has been offline for 2 minutes, any seat can **take host**, so a
   dead phone doesn't stall the room.
-- The host can **end the party** (in the lobby, under Leave the party, after a confirm).
-  A game still going ends with nobody winning; wins already counted stay. Every phone and
+- The host can **end the party**, after a confirm: in the lobby, under Leave the party,
+  and during any game from the room's **party menu** (the ⋮ beside This screen is the TV
+  at the top of the phone; `src/party/RoomMenu.tsx`), which also has Leave the party for
+  anyone seated. A game that opens early (Quest's pick step and The Library) replaces the
+  lobby, so that menu is the way out there. A game still going ends with nobody winning; wins already counted stay. Every phone and
   TV is told it's over (`gone`, and their pages say the host ended it), and the room keeps
   nothing open. Its row gets `ended_at`, so its code is free again at once and it stops
   counting toward the opener's 5 rooms.
@@ -165,7 +168,9 @@ Between games, the room is in its **lobby**. A new room has no game picked:
 - **Phones** show who's here, the wins, and a Join box for anyone not seated. The host's
   has **Pick a game**, which opens the list of every game on the shelf: its icon, what it
   is, how many play, and a note when it can't start now ("Needs a TV", "Needs 2 more",
-  "People opt in"). Everyone else's says the host is picking.
+  "People opt in"). Everyone else's says "You're in." once they're seated, and never that
+  the host is picking or getting a game ready; after a game, only the host's phone has What
+  next?. The crown by the host's name in the list is the only sign of who the host is.
 - **The TV** shows the code, who's here and the wins, and the games on the shelf going
   by along the bottom (still, for people who reduce motion). After a game, it says how
   the last one went.
