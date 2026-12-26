@@ -20,6 +20,7 @@ import {
   Check,
   Crown,
   Dices,
+  Dumbbell,
   Gift,
   Maximize,
   Map as MapGlyph,
@@ -76,7 +77,8 @@ import { Die, type DieFace } from './dice';
 import { Marble } from './marbles';
 import { LibraryPhone, LibraryTv } from './Library';
 import { PickPhone } from './Pick';
-import { WithPractice } from './Practice';
+import { howToLines } from './howto';
+import { HowToPlay, PracticeBanner, PracticeRun } from './Practice';
 import { screenPerf, screensHeld } from '../../party/clock';
 import { colorFor } from './props';
 import { TOKEN_NAMES, Token, TokenChip } from './tokens';
@@ -441,14 +443,17 @@ export function QuestBanner({ tv = false, children }: { tv?: boolean; children?:
   );
 }
 
-function Panel({ title, icon, children, className }: { title?: ReactNode; icon?: ReactNode; children: ReactNode; className?: string }) {
+function Panel({ title, icon, action, children, className }: { title?: ReactNode; icon?: ReactNode; action?: ReactNode; children: ReactNode; className?: string }) {
   return (
     <section className={cn('bg-card flex flex-col gap-3 rounded-3xl border p-4 sm:p-5', className)}>
       {title && (
-        <h3 className="flex items-center gap-2 font-bold">
-          {icon}
-          {title}
-        </h3>
+        <div className="flex items-center gap-2">
+          <h3 className="flex min-w-0 flex-1 items-center gap-2 font-bold">
+            {icon}
+            {title}
+          </h3>
+          {action}
+        </div>
       )}
       {children}
     </section>
@@ -774,10 +779,16 @@ export function QuestPhone({ view, room, send, stream, disabled }: { view: unkno
   if (v.phase === 'pick') return <PickPhone v={v} room={room} send={send} disabled={disabled} />;
   if (v.settings.mode === 'library') return <LibraryPhone v={v} room={room} send={send} stream={stream} disabled={disabled} />;
   const playing = v.phase === 'minigame' && v.minigame && room.you !== null && v.minigame.players.includes(room.you);
+  // The room is practicing the intro's minigame: a banner across the top of every phone.
+  const practice = v.phase === 'intro' && v.minigame?.practice ? v.minigame : null;
+  const by = practice ? (practice.practice === room.you ? 'You' : (v.pieces.flatMap((p) => p.players).find((q) => q.key === practice.practice)?.name ?? null)) : null;
 
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <div className="flex min-w-0 flex-col gap-4">
+        {practice && (
+          <PracticeBanner name={practice.name} by={by} onEnd={mine || host ? () => act(send, { t: 'endPractice' }) : null} disabled={disabled} />
+        )}
         <div className="flex items-center justify-between gap-3">
           <p className="font-heading text-lg font-bold">
             {v.phase === 'over' || v.phase === 'bonus' ? 'The end' : `Round ${v.round} of ${v.rounds}`}
@@ -1024,34 +1035,46 @@ export function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; roo
           {mg.ready.length} of {mg.players.length} ready · {host ? 'start when you like' : `waiting for ${room.hostName || 'the host'} to start`}
         </>
       );
-      // Practice: the minigame on this phone only, in place of this card (Practice.tsx).
       const people = Object.fromEntries(v.pieces.flatMap((p) => p.players.map((q) => [q.key, { name: q.name, picture: q.picture }])));
+      const help = <HowToPlay id={mg.id} double={v.double} teams={v.settings.teams !== 'solo'} />;
+      const takeHost = room.canTakeHost && (
+        // The host's phone has been away a while: someone else can take over and start it.
+        <Button variant="outline" onClick={() => send({ t: 'take-host' })} disabled={disabled} className="self-start">
+          <Crown /> {room.hostName ? `${room.hostName} is away. Take over as host` : 'Take over as host'}
+        </Button>
+      );
+      // The room is practicing (Practice.tsx): each phone playing it plays its own run; Start and Ready wait.
+      if (mg.practice) {
+        if (playing && room.you !== null) return <PracticeRun key={mg.id} id={mg.id} you={room.you} people={people} help={help} />;
+        return (
+          <Panel title={`Practice: ${mg.name}`} icon={<Icon className="text-primary size-5" />} action={help}>
+            {out && <p className="bg-muted rounded-lg px-3 py-2 font-medium">{out}</p>}
+            <p className="text-muted-foreground">Everyone playing is practicing on their phone. It doesn’t count.</p>
+            {takeHost}
+          </Panel>
+        );
+      }
       return (
-        <WithPractice key={mg.id} id={mg.id} you={room.you} people={people} ready={readyButton} status={status}>
-          {(practice) => (
-            <Panel title={`Next: ${mg.name}`} icon={<Icon className="text-primary size-5" />}>
-              {out && <p className="bg-muted rounded-lg px-3 py-2 font-medium">{out}</p>}
-              <p>{mg.how}</p>
-              <p className="text-muted-foreground text-sm">{mg.controls}</p>
-              {readyButton}
-              {practice}
-              <p className="text-muted-foreground text-sm" aria-live="polite">
-                {status}
-              </p>
-              {room.canTakeHost && (
-                // The host's phone has been away a while: someone else can take over and start it.
-                <Button variant="outline" onClick={() => send({ t: 'take-host' })} disabled={disabled} className="self-start">
-                  <Crown /> {room.hostName ? `${room.hostName} is away. Take over as host` : 'Take over as host'}
-                </Button>
-              )}
-              {host && (
-                <Button variant="outline" onClick={() => act(send, { t: 'skip' })} disabled={disabled} className="self-start">
-                  <SkipForward /> A different minigame
-                </Button>
-              )}
-            </Panel>
+        <Panel title={`Next: ${mg.name}`} icon={<Icon className="text-primary size-5" />} action={help}>
+          {out && <p className="bg-muted rounded-lg px-3 py-2 font-medium">{out}</p>}
+          <p>{mg.how}</p>
+          <p className="text-muted-foreground text-sm">{mg.controls}</p>
+          {readyButton}
+          {playing && (
+            <Button size="lg" variant="outline" onClick={() => act(send, { t: 'practice' })} disabled={disabled} className="self-start">
+              <Dumbbell /> Practice
+            </Button>
           )}
-        </WithPractice>
+          <p className="text-muted-foreground text-sm" aria-live="polite">
+            {status}
+          </p>
+          {takeHost}
+          {host && (
+            <Button variant="outline" onClick={() => act(send, { t: 'skip' })} disabled={disabled} className="self-start">
+              <SkipForward /> A different minigame
+            </Button>
+          )}
+        </Panel>
       );
     }
     case 'minigame':
@@ -1774,6 +1797,8 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
           return { name: people[k]?.name ?? '', picture: people[k]?.picture ?? null, color: i >= 0 ? colorOf(v.pieces[i]) : undefined, ready: mg.ready.includes(k) };
         })}
         host={hostWho()}
+        lines={howToLines(MINIGAMES[mg.id], { double: v.double, teams: v.settings.teams !== 'solo' })}
+        practice={mg.practice ? { name: people[mg.practice]?.name ?? '' } : null}
         teams={
           mg.out.length
             ? v.pieces

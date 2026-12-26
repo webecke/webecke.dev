@@ -154,6 +154,15 @@ describe('the list', () => {
     expect(d.phase).toBe('minigame');
     expect(apply(d, 'ann', true, { t: 'play', id: 'tiles' }, ctx())).toEqual({ error: 'A minigame is on. Wait for it to end.' });
   });
+
+  it('stays on the intro card while the room practices: no going back to the list until practice ends', () => {
+    let d = library('Ann', 'Ben');
+    d = send(d, 'ann', { t: 'play', id: 'stopclock' });
+    d = send(d, 'ben', { t: 'practice' });
+    for (const t of ['skip', 'menu', 'setup'] as const) expect(apply(d, 'ann', true, { t }, ctx(), 1)).toHaveProperty('error');
+    d = send(d, 'ann', { t: 'endPractice' });
+    expect(send(d, 'ann', { t: 'skip' }).phase).toBe('library');
+  });
 });
 
 describe('every minigame that one can play, played alone', () => {

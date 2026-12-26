@@ -9,7 +9,8 @@
  * shop when passing the Shop, or to buy or skip the Box when passing or landing on it with
  * the marbles), then whatever the space does (a Box space pays first, Start pays when
  * landed on). On a line map the Box waits at the summit and every goat that reaches it goes
- * back to the start, then on with any steps left; on a loop or a grid it's delivered to
+ * back to the start, then on with any steps left (one that ended its move on the summit lands
+ * on Start, and Start pays it); on a loop or a grid it's delivered to
  * another spot once bought, and the buyer walks on.
  *
  * Before round 1 everyone picks (`pick`), while people are still arriving in the room (Quest
@@ -42,7 +43,7 @@ export const DOUBLE_ROUNDS = 3;
 export const SPACE_MARBLES = 3;
 /** Landing on a Box space (a Box spot, or Goat Mountain's summit) pays this many marbles, the Box there or not. */
 export const BOX_SPACE_MARBLES = 10;
-/** Landing on the Start space at the end of a move pays this many marbles. */
+/** Landing on the Start space at the end of a move pays this many marbles (so does ending one on Goat Mountain's summit, at the bottom of the slide back). */
 export const START_MARBLES = 8;
 export const THORNS = 3;
 /** Duel stakes in marbles: up to this many go from the loser to the winner. */
@@ -55,10 +56,8 @@ export const SHOP_PRICES: Record<PowerUpId, number> = { double: 5, steady: 4, ga
 export const ROUND_CARD_MS = 3_500;
 /** A turn's time to roll before the die rolls itself. */
 export const ROLL_MS = 30_000;
-/** Time to pick a way at a fork, shop at the Shop, or answer the Box offer (time's up buys it, if they can pay). */
+/** Time to pick a way at a fork, shop at the Shop, answer the Box offer (time's up buys it, if they can pay), or pick a rival and the stakes on a Duel space. */
 export const DECIDE_MS = 30_000;
-/** Time to pick a rival and the stakes on a Duel space. */
-export const DUEL_PICK_MS = 15_000;
 export const PAYOUT_MS = 9_000;
 /** A piece nobody holds rolls, picks and passes by itself, after this long. */
 export const AUTO_MS = 1_500;
@@ -241,6 +240,12 @@ export interface QuestData {
   wheel?: Wheel | null;
   /** Who said Ready on the intro card: once everyone playing has, it starts (or when the host taps Start). */
   ready: string[];
+  /**
+   * The room is practicing the intro's minigame: who started it, or null (missing in games
+   * from before). Each phone plays its own run (src/games/quest/Practice.tsx); nothing here
+   * changes but this, so practice never touches the real one. Start and Ready wait for it to end.
+   */
+  practice?: string | null;
   /** Minigames played, so none comes back until all have. */
   played: MinigameId[];
   /** The last minigame's places (piece indexes, each list a tie) and marbles. */
@@ -269,6 +274,9 @@ export type QuestMessage =
   | { t: 'duel'; piece: number; stakes: Stakes }
   | { t: 'pass' }
   | { t: 'ready' }
+  /** On the intro card: the room practices its minigame (anyone playing it), or stops (anyone in the game, or the host). */
+  | { t: 'practice' }
+  | { t: 'endPractice' }
   /** The host starts the round's minigame from its intro card, ready or not. */
   | { t: 'start' }
   | { t: 'skip' }
@@ -328,6 +336,8 @@ export function parseMessage(raw: unknown): QuestMessage | null {
     case 'done':
     case 'pass':
     case 'ready':
+    case 'practice':
+    case 'endPractice':
     case 'start':
     case 'skip':
     case 'make':
@@ -827,7 +837,7 @@ function payBoxSpace(d: QuestData): QuestData {
  * At the summit, which a climb always ends on: landing there exactly (no steps left) pays
  * `BOX_SPACE_MARBLES` first. Then the Box is offered if they can pay; either way it's back
  * to the start after, and on up the trail with whatever steps are left (a 6 with 4 to go at
- * the summit walks 4 from the start).
+ * the summit walks 4 from the start). With none left, that's a landing on Start, which pays.
  */
 function summit(d: QuestData, ctx: ActivityCtx): QuestData {
   d = flushMove(d);
@@ -838,8 +848,10 @@ function summit(d: QuestData, ctx: ActivityCtx): QuestData {
 }
 
 /**
- * Back down to the start, in one slide, then on with any steps left. The slide isn't a
- * landing: a goat that ends its move at the summit gets the summit's marbles, not Start's.
+ * Back down to the start, in one slide, then on with any steps left. A goat whose move ended
+ * right on the summit (no steps left) lands on Start at the bottom, so Start pays it too, after
+ * the slide (the TV shows the +8 once it's down). One that passed the summit with steps left
+ * gets nothing for the slide and walks on from the start.
  */
 function slideBack(d: QuestData, ctx: ActivityCtx): QuestData {
   const t = d.turn!;
@@ -848,7 +860,16 @@ function slideBack(d: QuestData, ctx: ActivityCtx): QuestData {
   d = addEvent(d, t.piece, { t: 'move', path: (wayBetween(mapOf(d), start, p.at) ?? [start, p.at]).reverse(), slide: true });
   d = setPiece(d, t.piece, { at: start });
   d = { ...d, turn: { ...d.turn!, path: [start] } };
-  return d.turn!.left > 0 ? advance(d, ctx) : moved(d, ctx);
+  if (d.turn!.left > 0) return advance(d, ctx);
+  return moved(payStart(d), ctx);
+}
+
+/** Landing on Start pays `START_MARBLES`. */
+function payStart(d: QuestData): QuestData {
+  const t = d.turn!;
+  const p = d.pieces[t.piece]!;
+  d = setPiece(d, t.piece, { marbles: p.marbles + START_MARBLES, found: p.found + START_MARBLES });
+  return addEvent(d, t.piece, { t: 'space', kind: 'start', marbles: START_MARBLES });
 }
 
 /** The steps ran out: the space does its thing. */
@@ -888,12 +909,11 @@ function land(d: QuestData, ctx: ActivityCtx): QuestData {
     case 'shop':
       return p.players.length ? decide(d, 'shop', DECIDE_MS, now) : moved(d, ctx);
     case 'duel':
-      return p.players.length && rivals(d, t.piece).length ? decide(d, 'duel', DUEL_PICK_MS, now) : moved(d, ctx);
+      return p.players.length && rivals(d, t.piece).length ? decide(d, 'duel', DECIDE_MS, now) : moved(d, ctx);
     case 'surprise':
       return surprise(d, ctx);
     case 'start':
-      d = setPiece(d, t.piece, { marbles: p.marbles + START_MARBLES, found: p.found + START_MARBLES });
-      return moved(addEvent(d, t.piece, { t: 'space', kind, marbles: START_MARBLES }), ctx);
+      return moved(payStart(d), ctx);
     default:
       return moved(d, ctx);
   }
@@ -1117,7 +1137,7 @@ function pickMinigame(d: QuestData, ctx: ActivityCtx, not?: MinigameId): QuestDa
   if (!pick) return endRound(d, ctx, null);
   const played = fresh.length ? [...d.played, pick] : [pick];
   const wheel = makeWheel({ pick, fits, round: d.round, at: nowOf(ctx), again: !!not });
-  return { ...d, phase: 'wheel', until: nowOf(ctx) + wheel.ms, wheel, ready: [], played, mg: { id: pick, data: null, players, duel: null } };
+  return { ...d, phase: 'wheel', until: nowOf(ctx) + wheel.ms, wheel, ready: [], practice: null, played, mg: { id: pick, data: null, players, duel: null } };
 }
 
 function startMinigame(d: QuestData, ctx: ActivityCtx): QuestData {
@@ -1144,7 +1164,7 @@ function startMinigame(d: QuestData, ctx: ActivityCtx): QuestData {
     players.map((k) => ({ key: k, ...d.people[k]! })),
     ctx,
   );
-  return { ...d, phase: 'minigame', until: null, wheel: null, mg: { ...mg, data, players } };
+  return { ...d, phase: 'minigame', until: null, wheel: null, practice: null, mg: { ...mg, data, players } };
 }
 
 /** After every change to a running minigame: if it's over, pay out (in The Library, just its places). */
@@ -1319,6 +1339,8 @@ function libraryLineup(d: QuestData, ctx: ActivityCtx): QuestData {
 function applyLibrary(d: QuestData, host: boolean, msg: QuestMessage, ctx: ActivityCtx): ActivityChange<QuestData> | null {
   if (msg.t !== 'play' && msg.t !== 'spin' && msg.t !== 'again' && msg.t !== 'menu' && msg.t !== 'setup' && msg.t !== 'skip') return null;
   if (!host) return { error: 'Only the host picks the minigame.' };
+  // While the room practices, nothing leaves the intro card until practice ends.
+  if (d.practice && (msg.t === 'skip' || msg.t === 'menu' || msg.t === 'setup')) return { error: PRACTICING };
   const choosing = d.phase === 'library' || d.phase === 'results';
   switch (msg.t) {
     case 'play': {
@@ -1355,6 +1377,26 @@ function applyLibrary(d: QuestData, host: boolean, msg: QuestMessage, ctx: Activ
 
 // ---------- Messages, the clock, people ----------
 
+const PRACTICING = 'Everyone’s practicing: end practice first.';
+
+/**
+ * Practice on the intro card: anyone playing the minigame starts it for the whole room, and
+ * anyone in the game (or the host) ends it, back to the card with who's ready as it was. It
+ * rolls nothing and changes nothing else, so the real minigame is the same either way. If
+ * everyone left is ready when it ends (the last one who wasn't left meanwhile), it starts.
+ */
+function practice(d: QuestData, seat: string, host: boolean, on: boolean, ctx: ActivityCtx): ActivityChange<QuestData> {
+  if (d.phase !== 'intro' || !d.mg) return { error: 'There’s no minigame to practice.' };
+  if (on) {
+    if (!d.mg.players.includes(seat)) return { error: 'Only those playing it can practice.' };
+    return { data: d.practice ? d : { ...d, practice: seat } };
+  }
+  if (!host && pieceOf(d, seat) < 0) return { error: 'Only those in the game can end practice.' };
+  if (!d.practice) return { data: d };
+  const back = { ...d, practice: null };
+  return { data: allReady(back) ? startMinigame(back, ctx) : back };
+}
+
 /** A message from a seat. `tvs`: how many TVs are here, when the room says (Start needs one). */
 export function apply(d: QuestData, seat: string, host: boolean, msg: QuestMessage, ctx: ActivityCtx, tvs?: number): ActivityChange<QuestData> {
   if (d.phase === 'pick') return applyPick(d, seat, host, msg, ctx, tvs);
@@ -1375,19 +1417,23 @@ export function apply(d: QuestData, seat: string, host: boolean, msg: QuestMessa
   }
   if (msg.t === 'ready') {
     if (d.phase !== 'intro' || mine < 0 || d.ready.includes(seat)) return { data: d };
+    if (d.practice) return { error: PRACTICING };
     // The Library's duel: only its two say Ready.
     if (isLibrary(d) && !d.mg?.players.includes(seat)) return { data: d };
     const next = { ...d, ready: [...d.ready, seat] };
     return { data: allReady(next) ? startMinigame(next, ctx) : next };
   }
+  if (msg.t === 'practice' || msg.t === 'endPractice') return practice(d, seat, host, msg.t === 'practice', ctx);
   if (msg.t === 'start') {
     if (!host) return { error: 'Only the host can start the minigame.' };
     if (d.phase !== 'intro') return { error: 'There’s no minigame to start.' };
+    if (d.practice) return { error: PRACTICING };
     return { data: startMinigame(d, ctx) };
   }
   if (msg.t === 'skip') {
     if (!host) return { error: 'Only the host can skip a minigame.' };
     if (d.phase !== 'intro') return { error: 'There’s no minigame to skip.' };
+    if (d.practice) return { error: PRACTICING };
     return { data: pickMinigame(d, ctx, d.mg!.id) };
   }
   const t = d.turn;
@@ -1529,7 +1575,8 @@ export function leave(d: QuestData, seat: string, ctx: ActivityCtx): QuestData {
   if (d.phase === 'wheel') return relineup(d, ctx);
   if (d.phase === 'intro') {
     d = relineup(d, ctx);
-    if (allReady(d)) return startMinigame(d, ctx);
+    // While practicing, it waits for End practice.
+    if (allReady(d) && !d.practice) return startMinigame(d, ctx);
   }
   return d;
 }
@@ -1596,6 +1643,8 @@ export interface QuestView {
     out: string[];
     duel: Running['duel'];
     ready: string[];
+    /** On the intro card: the room is practicing it, started by this seat; or null. */
+    practice: string | null;
     /** Its own view, while it runs. */
     view: unknown;
   } | null;
@@ -1665,6 +1714,7 @@ export function view(d: QuestData, looking: Looking): QuestView {
             out: mg.duel ? [] : everyone(d).filter((k) => !mg.players.includes(k)),
             duel: mg.duel,
             ready: d.ready,
+            practice: d.phase === 'intro' ? (d.practice ?? null) : null,
             view: d.phase === 'minigame' ? game.view(mg.data, looking) : null,
           }
         : null,

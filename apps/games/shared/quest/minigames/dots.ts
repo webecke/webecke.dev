@@ -14,6 +14,12 @@ export const dots = speedDuel({
   name: 'Speed Dots',
   how: 'Close a box and go again. Most of the 9 boxes wins. 3 seconds a line!',
   controls: 'Tap between two dots to draw a line',
+  tips: [
+    'Run out of time and a careless line is drawn for you.',
+    'Never draw the third side of a box. You hand it to them.',
+    'Close a box and you go again. Chain them!',
+    'In a round, everyone pairs up at once. All the winners share first place.',
+  ],
   rules,
   options: { size: DOTS_SIZE, clock: 0 },
   // 24 lines at 3 seconds each, and a little over.

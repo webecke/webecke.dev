@@ -16,6 +16,12 @@ export const waddles = puzzleRace<Puzzle, number[]>({
   name: 'Waddles Race',
   how: 'One penguin in every row, column and color, none touching. A wrong penguin costs one of 3 lives; lose them all and your board starts over. Super penguin is on. First to solve it wins.',
   controls: 'Tap for ×, double-tap for a penguin, hold for ?',
+  tips: [
+    'Start with the smallest color. It has the fewest places for its penguin.',
+    'Super penguin crosses out every square a new penguin rules out.',
+    'Penguins can’t touch, not even corners.',
+    'Lose all 3 lives and your board starts over, so be sure before you place.',
+  ],
   runMs: 120_000,
   make: waddlesPuzzle,
   parseAnswer(raw) {

@@ -36,6 +36,12 @@ export const wordwood = puzzleRace<Puzzle, Line[]>({
   name: 'Wordwood Race',
   how: 'Find every word in the list in the grid. First to find them all wins.',
   controls: 'Drag across a word, or tap its first letter then its last',
+  tips: [
+    'Words run across, down, or diagonally down.',
+    'Find a word’s first letter, then look all round it for the second.',
+    'Everyone gets the same grid. First to find every word wins.',
+    'The others place in the order they finish.',
+  ],
   runMs: 120_000,
   make: wordwoodPuzzle,
   parseAnswer(raw) {

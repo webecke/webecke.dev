@@ -27,6 +27,12 @@ export const starslice = scoreRace({
   name: 'Star Slice Race',
   how: 'Slice the stars, not the rocks, and don’t let any fall: one slip and you’re out. The sky gets faster and busier. The last one slicing wins.',
   controls: 'Swipe across a star, or tap it',
+  tips: [
+    'One rock sliced, or one star dropped, and you’re out.',
+    'The sky gets faster every few seconds. Stay calm.',
+    'Short swipes are safer. Long ones can catch a rock.',
+    'Everyone gets the same sky. The last one slicing wins.',
+  ],
   runMs: STARSLICE_RUN_MS,
   maxScore: STARSLICE_MAX_SCORE,
 });
