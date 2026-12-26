@@ -202,7 +202,7 @@ with 14 marbles" is a real worry. Buying one tears the Box open on the TV: insid
 | **Duel** | Pick another piece to duel (see "Duels") |
 | **Surprise** | A card from the Surprise deck, shown on the TV |
 | **Fork** | Pick a way |
-| **Box space** | The summit, a beach, a room: +10 marbles for landing on it, the Box there or not; the Box is offered here when it's here |
+| **Box space** | The summit, a beach, a room: +10 marbles for landing on it, the Box there or not; the Box is offered here when it's here. It looks the same on every map: a gold tile with a cardboard box on it |
 
 **Surprise cards** are short and happen to everyone or to you: a marble shower (everyone
 +2), a rockslide (back 3 spaces), a gust (swap places with a random goat), a gift (give 5
@@ -274,7 +274,8 @@ when we first play it.
 
 ## Duels
 
-**Land on a Duel space** and you pick another piece and the stakes:
+**Land on a Duel space** and you pick another piece and the stakes (30 seconds, the same
+as a fork or the Shop):
 
 - **Marbles:** 10 of theirs against 10 of yours.
 - **A Box:** only if you both have one. The loser gives one Box to the winner.
@@ -306,10 +307,22 @@ wheel of minigames on the TV spins and lands on it before its intro card; phones
 only once it lands. The intro card has no clock: the host starts the minigame (or it starts
 once everyone playing is ready), and can skip it for another, when the wheel spins again.
 
-**Practice.** On the intro card, anyone who doesn't know a minigame can tap Practice and
-play it on their own phone while the others get ready: the minigame's own rules, run on
-that phone with dice of its own, so it's never a preview of the real one. It doesn't count,
-nobody else sees it, and the TV doesn't change. It ends when the minigame starts.
+**Practice.** On the intro card, anyone playing the minigame can tap Practice, and the
+whole room goes into practice: a Practice banner across the top of every phone and the TV,
+and an End practice button for everyone in the game. Each phone playing it plays its own
+run, with Play again: the minigame's own rules, run on that phone with dice of its own, so
+it's never a preview of the real one, against the computer where it needs someone else.
+Nothing counts and nothing goes on the board; those sitting it out and the TV just see that
+the room is practicing. While it's on, Start, I'm ready and A different minigame wait (the
+host can still pause). Anyone tapping End practice takes everyone back to the intro card,
+with who's ready as it was (if the last one not ready left meanwhile, it starts then). A
+phone that reloads comes back into practice, and practice rolls nothing, so the real
+minigame is the same either way.
+
+**How to play.** The intro card's **?** opens how to play it: its line on how, the
+controls, how places pay in Quest and a few tips (each minigame's `tips`). The TV's intro
+has a box along the bottom that shows the same lines one at a time, a new one every 5
+seconds, and holds while the party is paused.
 
 | Kind | How it works | First ones |
 | --- | --- | --- |

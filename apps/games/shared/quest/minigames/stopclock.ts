@@ -71,6 +71,12 @@ export const stopclock = watchGame<ClockQuestion, number>({
   name: 'Stop the Clock',
   how: 'The clock counts up, then vanishes. Let go of your button right on the target.',
   controls: 'Hold the button, let go on the target',
+  tips: [
+    'The digits vanish after 3 seconds. Count in your head from there.',
+    'Within a tenth of a second scores 5, then 3, 2 and 1 out to a second.',
+    'The target gets longer each round, so count steady.',
+    'Most points after all the rounds wins.',
+  ],
   rounds: 3,
   question: (seed, round) => ({
     target: clockTarget(seed, round),

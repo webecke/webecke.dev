@@ -81,6 +81,12 @@ export const tack = speedDuel({
   name: 'Speed Tack',
   how: 'Three in a row wins. A tie wipes the board, up to 3 boards. 3 seconds a move!',
   controls: 'Tap a square',
+  tips: [
+    'Run out of time and a careless move is played for you.',
+    'A tied board starts again, the other one going first. Three ties is a draw.',
+    'Take the middle if you can. Corners come next.',
+    'Block any two in a row before you make your own.',
+  ],
   rules: tackRules,
   options: null,
   // 3 boards of 9 moves at 3 seconds each, and a little over.

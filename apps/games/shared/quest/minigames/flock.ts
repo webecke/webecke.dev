@@ -234,6 +234,12 @@ export const flock = watchGame<Flock, number>({
   name: 'Count the Flock',
   how: 'Goats run across the TV. Count them! Closest guess scores most.',
   controls: 'Type how many goats, then Lock in',
+  tips: [
+    'From round 2, sheep run too, and in round 3 a dog. Only count the goats!',
+    'Exact scores 5. Close still scores: 3, 2 or 1.',
+    'Count in groups of two or three as they run past.',
+    'Goats come from both sides. Watch the whole meadow.',
+  ],
   rounds: FLOCK_ROUNDS.length,
   question: makeFlock,
   showMs: (q) => q.showMs,

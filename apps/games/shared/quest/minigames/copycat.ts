@@ -122,6 +122,12 @@ export const copycat = watchGame<CopycatQuestion, number[]>({
   name: 'Copycat',
   how: 'Watch the marbles light up, then tap them back in order: a point a light, +2 for all of it, +1 more for quick.',
   controls: 'Tap the four marbles in order',
+  tips: [
+    'The pattern grows each round: 4 lights, then 6, 8 and 10.',
+    'It’s the same pattern each round, just longer. Remember the start.',
+    'Only taps before your first slip count, so slow and right beats fast and wrong.',
+    'Each marble has its own shape and note. Say them under your breath.',
+  ],
   rounds: COPYCAT_LENGTHS.length,
   question: (seed, round) => ({ order: copycatPattern(seed).slice(0, COPYCAT_LENGTHS[Math.min(round, COPYCAT_LENGTHS.length - 1)]) }),
   showMs: (q) => copycatShowMs(q.order.length),
