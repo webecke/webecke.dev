@@ -6,7 +6,7 @@
  */
 import { cn } from '@webecke/ui';
 import { checkBuild, needsNewerBuild } from '../../../build';
-import { Gamepad2, Radio, Timer, Zap } from 'lucide-react';
+import { Gamepad2, Timer, Zap } from 'lucide-react';
 import { useEffect, useId, useState, type ComponentType } from 'react';
 import type { MinigameId } from '../../../../shared/quest/minigames/index';
 import { BuzzyBeeIcon } from '../../buzzybee/BuzzyBeeIcon';
@@ -37,7 +37,6 @@ export interface MinigameEntry {
 }
 
 export const MINIGAME_SCREENS: Record<MinigameId, MinigameEntry> = {
-  dial: { Icon: ({ className }) => <Radio className={className} aria-hidden />, load: () => import('./dial') },
   quickdraw: { Icon: ({ className }) => <Zap className={className} aria-hidden />, load: () => import('./quickdraw') },
   connect4: { Icon: Connect4Icon, load: () => import('./connect4') },
   dots: { Icon: DotsIcon, load: () => import('./dots') },

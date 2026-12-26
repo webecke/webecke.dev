@@ -86,7 +86,6 @@ export function Picking({
   canMake,
   code,
   joinAt,
-  host,
   tools,
 }: {
   teams: PickTeam[];

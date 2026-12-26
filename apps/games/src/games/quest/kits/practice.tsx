@@ -13,11 +13,10 @@
  */
 import { cn } from '@webecke/ui';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
-import type { ActivityCtx } from '../../../../shared/party/activity';
 import type { Minigame } from '../../../../shared/quest/minigame';
 import type { MinigameProps, PracticeProps } from '../minigames/types';
 import { screenNow, screenTimeout } from '../../../party/clock';
-import { PRACTICE_COMPUTER, practiceLooking, practiceRand, practiceSend, practiceStart, practiceTick } from './practice-run';
+import { practiceLooking, practiceSend, practiceStart, practiceTick } from './practice-run';
 
 export interface PracticeRun {
   /** What you see, and what the TV would. */
@@ -28,16 +27,12 @@ export interface PracticeRun {
 }
 
 /**
- * A minigame's rules on this phone: `players` start it (you first), `setup` can change the
- * start (Dial's computer clue), and the rules' clock runs on this page's timers, on the
- * screens' clock, so a practice run holds while the party's host has the game paused.
+ * A minigame's rules on this phone: `players` start it (you first), and the rules' clock
+ * runs on this page's timers, on the screens' clock, so a practice run holds while the
+ * party's host has the game paused.
  */
-export function usePracticeRun<D>(game: Minigame<D>, players: string[], setup?: (d: D, ctx: ActivityCtx) => D): PracticeRun {
-  const [d, setD] = useState(() => {
-    const now = screenNow();
-    const first = practiceStart(game, players, now);
-    return setup ? setup(first, { now: new Date(now), rand: practiceRand }) : first;
-  });
+export function usePracticeRun<D>(game: Minigame<D>, players: string[]): PracticeRun {
+  const [d, setD] = useState(() => practiceStart(game, players, screenNow()));
   const current = useRef(d);
   current.current = d;
 
@@ -69,34 +64,19 @@ export function usePracticeRun<D>(game: Minigame<D>, players: string[], setup?: 
   return { ...views, send };
 }
 
-/** Everyone a practice run shows: you, and the computer where there is one. */
-export const practicePeople = (p: PracticeProps): MinigameProps['people'] => ({ ...p.people, [PRACTICE_COMPUTER]: { name: 'Computer', picture: null } });
-
 /**
- * The minigame's own phone screen, played by its rules here. `show`: the TV's screen above
- * it, small, for a game whose show is on the TV. `others` start the run with you (Dial's
- * clue giver); a speed duel brings its own computer player.
+ * The minigame's own phone screen, played by its rules here, with you alone. `show`: the
+ * TV's screen above it, small, for a game whose show is on the TV. A speed duel brings its
+ * own computer player.
  */
 /** True inside a practice run, where the "TV" is the small screen above, on this phone. */
 const InPractice = createContext(false);
 export const useInPractice = () => useContext(InPractice);
 
-export function RulesPractice<D>({
-  p,
-  Phone,
-  show,
-  others = [],
-  setup,
-}: {
-  p: PracticeProps;
-  Phone: ComponentType<MinigameProps>;
-  show?: ComponentType<MinigameProps>;
-  others?: string[];
-  setup?: (d: D, ctx: ActivityCtx) => D;
-}) {
-  const [players] = useState(() => [p.you, ...others]);
-  const run = usePracticeRun(p.game as Minigame<D>, players, setup);
-  const people = practicePeople(p);
+export function RulesPractice<D>({ p, Phone, show }: { p: PracticeProps; Phone: ComponentType<MinigameProps>; show?: ComponentType<MinigameProps> }) {
+  const [players] = useState(() => [p.you]);
+  const run = usePracticeRun(p.game as Minigame<D>, players);
+  const people = p.people;
   const [error, setError] = useState<string | null>(null);
   const Show = show;
   return (
