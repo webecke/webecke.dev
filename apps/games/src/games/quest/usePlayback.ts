@@ -41,7 +41,8 @@ export interface Playback {
   box: number;
   /**
    * The spaces the roll still has to walk, counting down a space each hop (slides don't
-   * count): set by the roll, kept through a fork or the Shop, gone when the turn's over.
+   * count): set by the roll, kept through a fork, the Shop or the Box, gone when the turn's
+   * over. A page that opens (or reloads) while someone's choosing takes it from the game.
    */
   steps: { piece: number; left: number } | null;
   /** A slide being shown: where it started and where it ends, for the camera to show both. */
@@ -80,10 +81,10 @@ function cueFor(e: QuestEvent): Cue | null {
 }
 
 export function usePlayback(v: QuestView, cue: (c: Cue) => void = () => {}): Playback {
-  const [state, setState] = useState<Playback>(() => ({ at: still(v), hopping: null, showing: null, die: null, counts: countsOf(v), box: v.box.space, steps: null, trip: null }));
+  const [state, setState] = useState<Playback>(() => ({ at: still(v), hopping: null, showing: null, die: null, counts: countsOf(v), box: v.box.space, steps: stepsOf(v), trip: null }));
   const seen = useRef(v.events.at(-1)?.n ?? 0);
   const queue = useRef<QuestEvent[]>([]);
-  /** When the TV should have shown everything queued (performance.now()), as the rules count it. */
+  /** When the TV should have shown everything queued (screenPerf(), which holds while paused, as the rules' clock does). */
   const due = useRef(0);
   const busy = useRef(false);
   const alive = useRef(true);
@@ -98,11 +99,11 @@ export function usePlayback(v: QuestView, cue: (c: Cue) => void = () => {}): Pla
     if (fresh.length) {
       seen.current = fresh.at(-1)!.n;
       queue.current.push(...fresh);
-      due.current = Math.max(due.current, performance.now()) + fresh.reduce((sum, e) => sum + showMs(e), 0);
+      due.current = Math.max(due.current, screenPerf()) + fresh.reduce((sum, e) => sum + showMs(e), 0);
     }
     if (!busy.current) {
       // Nothing to play: settle on the game as it is (a goat that joined, a payout's marbles).
-      if (!queue.current.length) setState((s) => ({ ...s, at: still(v), counts: countsOf(v), box: v.box.space, die: v.turn ? s.die : null, steps: stepsNow(s.steps, v) }));
+      if (!queue.current.length) setState((s) => ({ ...s, at: still(v), counts: countsOf(v), box: v.box.space, die: v.turn ? s.die : null, steps: stepsOf(v) }));
       else void run();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -121,7 +122,7 @@ export function usePlayback(v: QuestView, cue: (c: Cue) => void = () => {}): Pla
     while (queue.current.length && alive.current) {
       // Behind (it was away a moment): hurry, to finish when the rules expect.
       const owed = queue.current.reduce((sum, q) => sum + showMs(q), 0);
-      const left = due.current - performance.now();
+      const left = due.current - screenPerf();
       const speed = left >= owed - 30 ? 1 : Math.max(0.3, left / owed);
       const e = queue.current.shift()!;
       if (e.t === 'move') await move(e.piece, e.path, !!e.slide, !!e.blown, speed);
@@ -143,7 +144,7 @@ export function usePlayback(v: QuestView, cue: (c: Cue) => void = () => {}): Pla
     busy.current = false;
     if (!alive.current) return;
     // Settle every goat, and every count, where the game has them.
-    setState((s) => ({ ...s, at: still(latest.current), counts: countsOf(latest.current), box: latest.current.box.space, hopping: null, steps: stepsNow(s.steps, latest.current) }));
+    setState((s) => ({ ...s, at: still(latest.current), counts: countsOf(latest.current), box: latest.current.box.space, hopping: null, steps: stepsOf(latest.current) }));
   }
 
   /** A move on its own clock: hops of `HOP_MS`, or one slide of `slideMs`, scaled by `speed`. */
@@ -247,9 +248,9 @@ export function usePlayback(v: QuestView, cue: (c: Cue) => void = () => {}): Pla
   return state;
 }
 
-/** The countdown stays while its goat's turn is on, until the last space is walked. */
-function stepsNow(steps: Playback['steps'], v: QuestView): Playback['steps'] {
-  return steps && steps.left > 0 && v.turn?.piece === steps.piece ? steps : null;
+/** The spaces still to walk as the game has it: once everything has played, the TV shows just that. */
+function stepsOf(v: QuestView): Playback['steps'] {
+  return v.turn && v.turn.left > 0 ? { piece: v.turn.piece, left: v.turn.left } : null;
 }
 
 /** The counts after an event, as far as it says. Anything it doesn't say waits for the settle. */

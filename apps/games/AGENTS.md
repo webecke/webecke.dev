@@ -1161,9 +1161,13 @@ then marbles: they "won all the marbles".
   from when the TV will have shown them all (`showUntil`), so phones never run ahead of the
   board. On the TV (`QuestTv` in `QuestPages.tsx`) `usePlayback` plays them in order: the
   die tumbling, goats hopping space by space (a bubble over the walking one counts down the
-  spaces still to go as it touches down, `steps`; slides don't count), what each space did,
+  spaces still to go as it touches down, `steps`; slides don't count; a TV that reloads
+  mid-turn takes it from the game; `tests/quest-steps.test.ts`), what each space did,
   the counts in the standings moving as it happens. It keeps its own count of when it should
   have shown everything, as the rules do, and hurries only when it's behind that (it was away).
+  Each game gets a TV of its own (`key` in `src/party/screens/quest.tsx`), since events
+  count from 1 again after Play again. Letters and numbers on the board are drawn as
+  paths, never HTML in a `<foreignObject>`: Safari can draw that in the wrong place.
   **How pieces move** (`board/motion.ts`, plain math; `board/usePieces.ts` draws them;
   `tests/quest-moves.test.ts`): a walk is one hop a space, `HOP_MS` each on one steady clock,
   along the way the board draws (the trail's curve, a straight corridor): a crouch, an arc

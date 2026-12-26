@@ -52,18 +52,40 @@ export const HEADER_LINE = (TV_CLEAR.top * MAP_H) / TURN_ZOOM;
 /** The bubble counting the steps a walk has left: its radius, in map units (with its outline, 4 more). */
 export const BUBBLE_R = 34;
 
+/** The step-count bubble's middle, and how far round to which side of its goat it is. */
+export interface Bubble {
+  cx: number;
+  cy: number;
+  s: number;
+  side: 1 | -1;
+}
+
 /**
  * Where the step-count bubble goes for a goat standing (or lifted, mid-hop) at `x`, `y`, a
  * piece `tall` units high and `half` its width across: over its head; near the map's top
  * it eases round to its side, pointing at it (`s` 0 to 1 of the way round, on `side`), so
- * it stays under the header.
+ * it stays under the header. At a fork it goes round as far as it must, on the nearer
+ * side, to be clear of the signs (`avoid`: each badge or arrowhead's middle and radius).
  */
-export function bubbleAt(x: number, y: number, tall: number, half: number): { cx: number; cy: number; s: number; side: 1 | -1 } {
+export function bubbleAt(x: number, y: number, tall: number, half: number, avoid: readonly (XY & { r: number })[] = []): Bubble {
   const over = y - tall - BUBBLE_R - 10;
-  const top = HEADER_LINE + BUBBLE_R + 12;
+  // A fork's view is wider than a turn's, so the header reaches further down it: as far as on the whole map, at most.
+  const top = (avoid.length ? TV_CLEAR.top * MAP_H : HEADER_LINE) + BUBBLE_R + 12;
   const s = Math.min(1, Math.max(0, (top - over) / 80));
   const side = x > MAP_W - 240 ? -1 : 1;
-  return { cx: x + side * s * (half + BUBBLE_R + 8), cy: Math.max(over, top), s, side };
+  const round = (k: number, to: 1 | -1): Bubble => ({ cx: x + to * k * (half + BUBBLE_R + 8), cy: Math.max(over + (k - s) * 80, top), s: k, side: to });
+  let best = round(s, side);
+  if (!avoid.length) return best;
+  /** How far it is from the nearest sign. */
+  const room = (b: Bubble) => Math.min(...avoid.map((a) => Math.hypot(b.cx - a.x, b.cy - a.y) - a.r)) - BUBBLE_R - 6;
+  for (let k = s; k < 1.001; k += 0.1) {
+    for (const to of [side, side === 1 ? -1 : 1] as const) {
+      const b = round(Math.min(1, k), to);
+      if (room(b) >= 0) return b;
+      if (room(b) > room(best)) best = b;
+    }
+  }
+  return best;
 }
 
 export const WHOLE: Rect = { x: 0, y: 0, w: MAP_W, h: MAP_H };
@@ -256,8 +278,8 @@ export function questShot(map: QuestMap, c: TurnCamera): Shot | null {
   const here = goatSpot(map, at);
   if (!here) return null;
   if (c.fork !== null && map.spaces[c.fork]) {
-    // The goat and the start of every way: each arrow and its badge.
-    const show: Rect[] = [goatBox(here, 40)];
+    // The goat, with room over it for its step count, and the start of every way: each arrow and its badge.
+    const show: Rect[] = [goatBox(here, 70)];
     for (const w of forkWays(map, c.fork)) {
       for (const p of w.points) show.push({ x: p.x - 60, y: p.y - 60, w: 120, h: 120 });
       const r = BADGE_R + 30;

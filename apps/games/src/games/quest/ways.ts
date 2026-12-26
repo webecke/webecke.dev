@@ -174,6 +174,14 @@ function headOf(w: { points: XY[]; angle: number }): XY & { head: true } {
   return { x: tip.x - Math.cos(a) * 20, y: tip.y - Math.sin(a) * 20, head: true };
 }
 
+/** What a fork's signs cover, for the step-count bubble to keep clear of: each badge and arrowhead, as circles. */
+export function forkSigns(map: QuestMap, fork: number): (XY & { r: number })[] {
+  return forkWays(map, fork).flatMap((w) => {
+    const { x, y } = headOf(w);
+    return [{ ...w.badge, r: BADGE_R + 8 }, { x, y, r: 48 }];
+  });
+}
+
 /** Where the goats waiting at a fork stand: side by side, drawn upward from the space. */
 const goatsAt = (fork: XY): XY[] => [-60, 0, 60].flatMap((dx) => [40, 90].map((up) => ({ x: fork.x + dx, y: fork.y - up })));
 

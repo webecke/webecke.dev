@@ -69,6 +69,7 @@ import { useFullscreen } from '../../tv';
 import { PowerUpIcon } from './art';
 import { ForkArrowBodies, ForkArrowHeads, QuestBoard, WayBadge } from './board/index';
 import { BUBBLE_R, bubbleAt, questShot } from './board/camera';
+import type { XY } from './board/geometry';
 import { usePieces } from './board/usePieces';
 import { boxFoot } from './board/motion';
 import { MAP_WORDS, wayDirection } from './maps';
@@ -110,7 +111,7 @@ import { TvSoundButton } from '../../components/TvSoundButton';
 import { PHONE_MARKS, useCountdownAlerts, type Mark } from './countdown';
 import { loadHaptics } from '../waddle/storage';
 import { usePlayback, type Playback } from './usePlayback';
-import { wayLabel } from './ways';
+import { forkSigns, wayLabel } from './ways';
 
 type Send = (m: RoomMessage) => void;
 const act = (send: Send, m: QuestMessage) => send({ t: 'act', m });
@@ -357,6 +358,7 @@ function Board({ v, play, className }: { v: QuestView; play: Playback; className
   // The camera: in close on whoever's turn it is (or the goat hopping), the whole map between turns or when they ask for it.
   const turnOn = t && (v.phase === 'roll' || v.phase === 'fork' || v.phase === 'shop' || v.phase === 'box' || v.phase === 'duel' || v.phase === 'moved');
   const focus = questShot(map, { at: play.at, piece: play.hopping ?? (turnOn ? t.piece : null), fork: forkShown, deliver: delivering, trip: play.trip, wide: wideNow(v, play) });
+  const signs = useMemo(() => (forkShown === null ? [] : forkSigns(map, forkShown)), [map, forkShown]);
   const spots = usePieces(map, play.at, reduceMotion, boxAt);
   return (
     <QuestBoard map={map} highlight={highlight} focus={focus} className={className} under={forkShown !== null && <ForkArrowBodies map={map} fork={forkShown} />}>
@@ -386,25 +388,58 @@ function Board({ v, play, className }: { v: QuestView; play: Playback; className
             </g>
           );
         })}
+      {forkShown !== null && <ForkArrowHeads map={map} fork={forkShown} />}
       {play.steps && play.steps.left > 0 && v.pieces[play.steps.piece]?.token && spots[play.steps.piece] && (
         <StepsLeft
           x={spots[play.steps.piece]!.x}
           y={spots[play.steps.piece]!.y - spots[play.steps.piece]!.pose.lift}
           left={play.steps.left}
           color={colorOf(v.pieces[play.steps.piece])}
+          avoid={signs}
         />
       )}
-      {forkShown !== null && <ForkArrowHeads map={map} fork={forkShown} />}
     </QuestBoard>
   );
 }
 
+/** Each digit as strokes, in a box 28 wide and 48 tall centred on 0. */
+const DIGITS = [
+  'M0 -24C18 -24 18 24 0 24C-18 24 -18 -24 0 -24Z',
+  'M-6 -15L6 -24V24',
+  'M-13 -12C-13 -28 13 -28 13 -11C13 2 -8 10 -13 24H14',
+  'M-12 -18C-5 -27 12 -26 12 -12C12 -3 4 -1 -3 -1C6 -1 14 3 14 12C14 27 -7 28 -14 17',
+  'M7 24V-24L-15 11H15',
+  'M11 -24H-9L-11 -3C-3 -9 14 -7 14 9C14 27 -7 28 -14 17',
+  'M9 -24C-3 -18 -14 -5 -14 9C-14 29 14 29 14 9C14 -9 -11 -10 -14 8',
+  'M-14 -24H14L-4 24',
+  'M0 -2C-17 -2 -15 -24 0 -24C15 -24 17 -2 0 -2C-19 -2 -19 24 0 24C19 24 19 -2 0 -2Z',
+  'M-9 24C3 18 14 5 14 -9C14 -29 -14 -29 -14 -9C-14 9 11 10 14 -8',
+];
+
+/**
+ * A number drawn round (0, 0) as strokes, like the fork's letters: the same in every browser,
+ * with no font or baseline to go wrong. Never HTML in a foreignObject here: Safari can draw
+ * that in the wrong place (WebKit bug 23113), which left the bubble blank.
+ */
+function Digits({ n }: { n: number }) {
+  const ds = [...String(n)].map(Number);
+  // Two digits, each a little smaller, side by side.
+  const [k, step] = ds.length > 1 ? [0.66, 25] : [0.8, 0];
+  return (
+    <g className="qb-tick" fill="none" stroke="#1e293b" strokeWidth={8} strokeLinecap="round" strokeLinejoin="round">
+      {ds.map((d, i) => (
+        <path key={i} d={DIGITS[d]} transform={`translate(${(i - (ds.length - 1) / 2) * step} 0) scale(${k})`} />
+      ))}
+    </g>
+  );
+}
+
 /** The spaces a roll still has to walk, in a bubble over the walking goat, counting down a hop at a time. */
-function StepsLeft({ x, y, left, color }: { x: number; y: number; left: number; color: string }) {
+export function StepsLeft({ x, y, left, color, avoid }: { x: number; y: number; left: number; color: string; avoid: (XY & { r: number })[] }) {
   const r = BUBBLE_R;
   // Over the goat's head; near the map's top (where the camera stops) it eases round to
-  // its side instead, pointing at it, so it stays clear of the header.
-  const { cx, cy, s, side } = bubbleAt(x, y, PIECE_FOOT, PIECE / 2);
+  // its side instead, pointing at it, so it stays clear of the header; and at a fork, of its signs.
+  const { cx, cy, s, side } = bubbleAt(x, y, PIECE_FOOT, PIECE / 2, avoid);
   return (
     <g transform={`translate(${r1(cx)} ${r1(cy)})`} aria-label={`${left} to go`} role="img" className="pointer-events-none">
       <path
@@ -417,15 +452,7 @@ function StepsLeft({ x, y, left, color }: { x: number; y: number; left: number; 
       />
       <circle r={r} fill="white" stroke={color} strokeWidth={8} />
       <circle r={r + 4} fill="none" stroke="#1e293b" strokeWidth={3} />
-      <foreignObject x={-r} y={-r} width={r * 2} height={r * 2}>
-        <span
-          key={left}
-          className="quest-tick flex size-full items-center justify-center"
-          style={{ fontFamily: 'var(--font-heading)', fontSize: 48, fontWeight: 800, lineHeight: 1, color: '#1e293b' }}
-        >
-          {left}
-        </span>
-      </foreignObject>
+      <Digits key={left} n={left} />
     </g>
   );
 }
@@ -1569,11 +1596,20 @@ function TvDuelPick({ v, piece, counts }: { v: QuestView; piece: number; counts:
   );
 }
 
+/** On a card that can cover the goat and its count (the Shop, the Box): the steps it walks on with after. */
+function ThenSteps({ left, className }: { left: number; className?: string }) {
+  return left > 0 ? (
+    <p className={cn('text-(--brand-accent) font-bold', className)}>
+      Then {left} {left === 1 ? 'step' : 'steps'} more
+    </p>
+  ) : null;
+}
+
 /**
  * The Shop on the TV while someone's in it: who's shopping and their marbles, what's for sale
  * and what it costs (dimmed when they can't afford it), and their pockets filling as they buy.
  */
-function TvShop({ v, piece, marbles }: { v: QuestView; piece: number; marbles: number }) {
+function TvShop({ v, piece, marbles, left }: { v: QuestView; piece: number; marbles: number; left: number }) {
   const p = v.pieces[piece]!;
   const full = p.items.length >= MAX_POWER_UPS;
   return (
@@ -1583,6 +1619,7 @@ function TvShop({ v, piece, marbles }: { v: QuestView; piece: number; marbles: n
         <div className="min-w-0 flex-1">
           <h2 className="font-heading text-4xl leading-tight font-bold">The Shop</h2>
           <p className="truncate text-xl opacity-85">{pieceName(p, piece)} is shopping</p>
+          <ThenSteps left={left} className="text-xl" />
         </div>
         <TeamChip p={p} className="size-16" />
       </header>
@@ -1631,7 +1668,7 @@ const arrived = (play: Playback, piece: number, space: number) =>
  * across the bottom of the board, or across the top when the Box is low on the map, so the
  * camera's view of the goat beside the Box stays clear.
  */
-function TvBoxOffer({ v, piece, marbles }: { v: QuestView; piece: number; marbles: number }) {
+function TvBoxOffer({ v, piece, marbles, left }: { v: QuestView; piece: number; marbles: number; left: number }) {
   const p = v.pieces[piece]!;
   const price = v.box.price;
   const roller = p.players.length > 1 ? p.players.find((q) => q.key === p.roller) : undefined;
@@ -1651,6 +1688,7 @@ function TvBoxOffer({ v, piece, marbles }: { v: QuestView; piece: number; marble
           <TeamChip p={p} className="size-14" /> {name}: buy the Box?
         </h2>
         <p className="mt-1 text-2xl opacity-85">{roller ? `${roller.name} decides on their phone.` : 'Buy it or skip it on the phone.'} Time’s up buys it.</p>
+        <ThenSteps left={left} className="text-2xl" />
       </div>
       <dl className="flex shrink-0 gap-2 text-2xl">
         {(
@@ -1931,12 +1969,12 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
         )}
         {boardLive && !wide && v.phase === 'shop' && t && play.hopping === null && (
           <div className="absolute top-24 left-6">
-            <TvShop v={v} piece={t.piece} marbles={play.counts[t.piece]?.marbles ?? v.pieces[t.piece]!.marbles} />
+            <TvShop v={v} piece={t.piece} left={play.steps?.left ?? 0} marbles={play.counts[t.piece]?.marbles ?? v.pieces[t.piece]!.marbles} />
           </div>
         )}
         {boardLive && !wide && v.phase === 'duel' && t && play.hopping === null && !play.showing && <TvDuelPick v={v} piece={t.piece} counts={play.counts} />}
         {boardLive && !wide && v.phase === 'box' && t && arrived(play, t.piece, v.pieces[t.piece]!.at) && (
-          <TvBoxOffer v={v} piece={t.piece} marbles={play.counts[t.piece]?.marbles ?? v.pieces[t.piece]!.marbles} />
+          <TvBoxOffer v={v} piece={t.piece} left={play.steps?.left ?? 0} marbles={play.counts[t.piece]?.marbles ?? v.pieces[t.piece]!.marbles} />
         )}
         {boardLive && play.showing && <Toast e={play.showing} v={v} />}
         {over && <div className="absolute inset-4 top-20">{over}</div>}
