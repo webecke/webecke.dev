@@ -42,6 +42,29 @@ export const TV_CLEAR: Clear = { left: 0.01, top: 0.1, right: 0.82, bottom: 0.92
 /** How close the camera comes on a turn. */
 export const TURN_ZOOM = 1.8;
 
+/**
+ * How far down the map the header reaches when the camera is in close on a turn at the
+ * map's top, as it is on Goat Mountain's last stretch: nothing a turn shows may be above it.
+ */
+export const HEADER_LINE = (TV_CLEAR.top * MAP_H) / TURN_ZOOM;
+
+/** The bubble counting the steps a walk has left: its radius, in map units (with its outline, 4 more). */
+export const BUBBLE_R = 34;
+
+/**
+ * Where the step-count bubble goes for a goat standing (or lifted, mid-hop) at `x`, `y`, a
+ * piece `tall` units high and `half` its width across: over its head; near the map's top
+ * it eases round to its side, pointing at it (`s` 0 to 1 of the way round, on `side`), so
+ * it stays under the header.
+ */
+export function bubbleAt(x: number, y: number, tall: number, half: number): { cx: number; cy: number; s: number; side: 1 | -1 } {
+  const over = y - tall - BUBBLE_R - 10;
+  const top = HEADER_LINE + BUBBLE_R + 12;
+  const s = Math.min(1, Math.max(0, (top - over) / 80));
+  const side = x > MAP_W - 240 ? -1 : 1;
+  return { cx: x + side * s * (half + BUBBLE_R + 8), cy: Math.max(over, top), s, side };
+}
+
 export const WHOLE: Rect = { x: 0, y: 0, w: MAP_W, h: MAP_H };
 
 const ASPECT = MAP_H / MAP_W;
