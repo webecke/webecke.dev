@@ -1217,6 +1217,11 @@ then marbles: they "won all the marbles".
   the map's edges; people who reduce motion get cuts, only when the goat would leave the view. The
   framing is plain math (`board/camera.ts`, `tests/quest-camera.test.ts`); `board/useCamera.ts`
   glides between views on the board's `<g>`, so everything drawn in map units moves with it.
+  While a turn waits on a choice (`choosingPhase`), anyone on its piece can zoom the TV out to the
+  whole map and back from their phone (`LookButton` sends `{ t: 'look', wide }`): `turn.wide`, which
+  the rules clear whenever the turn moves on (`decide`, `moved`) and which touches no clock, dice or
+  event. The TV waits for the goat to get there first (`wideNow`), and hides the turn's ribbon and the
+  Shop, Box offer and duel panels while it's out.
   **The minigame wheel:** the rules pick the round's minigame, then phase `wheel` gives the
   TV `WHEEL_MS` to spin a wheel of the minigames that fit onto it (`shared/quest/wheel.ts`:
   slices and spin from the round, the pick and the start, so every TV, even one opened

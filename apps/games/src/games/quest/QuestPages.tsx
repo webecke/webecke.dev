@@ -22,6 +22,7 @@ import {
   Dumbbell,
   Gift,
   Maximize,
+  ZoomIn,
   Map as MapGlyph,
   Mountain,
   OctagonX,
@@ -58,6 +59,7 @@ import {
   type Teams,
   DELIVER_MS,
   canPutBack,
+  choosingPhase,
 } from '../../../shared/quest/rules';
 import type { StreamPort } from '../../party/stream';
 import { trackPlay } from '../../plays';
@@ -332,6 +334,18 @@ const PIECE_FOOT = PIECE * 1.46 * 0.945;
 const r1 = (n: number) => Math.round(n * 10) / 10;
 const reduceMotion = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+/**
+ * The TV shows the whole map because whoever's turn it is asked to on their phone
+ * (`LookButton`): once their goat has got to where they're choosing, so a walk is still
+ * followed in close.
+ */
+function wideNow(v: QuestView, play: Playback): boolean {
+  const t = v.turn;
+  if (!t?.wide || !choosingPhase(v.phase) || play.hopping !== null) return false;
+  const at = play.at[t.piece];
+  return !!at && at.to === v.pieces[t.piece]!.at && at.t >= 1;
+}
+
 function Board({ v, play, className }: { v: QuestView; play: Playback; className?: string }) {
   const map = MAPS[v.map];
   const t = v.turn;
@@ -345,9 +359,9 @@ function Board({ v, play, className }: { v: QuestView; play: Playback; className
   // Goats stand aside on the Box's space; while it moves, on the space it left and the one it's going to.
   const boxAt = delivering ? [delivering.from, delivering.to] : [box.id];
   const outfit = MAP_WORDS[v.map].outfit;
-  // The camera: in close on whoever's turn it is (or the goat hopping), the whole map between turns.
+  // The camera: in close on whoever's turn it is (or the goat hopping), the whole map between turns or when they ask for it.
   const turnOn = t && (v.phase === 'roll' || v.phase === 'fork' || v.phase === 'shop' || v.phase === 'box' || v.phase === 'duel' || v.phase === 'moved');
-  const focus = questShot(map, { at: play.at, piece: play.hopping ?? (turnOn ? t.piece : null), fork: forkShown, deliver: delivering, trip: play.trip });
+  const focus = questShot(map, { at: play.at, piece: play.hopping ?? (turnOn ? t.piece : null), fork: forkShown, deliver: delivering, trip: play.trip, wide: wideNow(v, play) });
   const spots = usePieces(map, play.at, reduceMotion, boxAt);
   return (
     <QuestBoard map={map} highlight={highlight} focus={focus} className={className} under={forkShown !== null && <ForkArrowBodies map={map} fork={forkShown} />}>
@@ -855,12 +869,31 @@ function Countdown({ ms, act = false }: { ms: number | null; act?: boolean }) {
   return <span className={cn('tabular-nums', close ? 'text-destructive font-semibold motion-safe:animate-pulse' : 'text-muted-foreground')}>{left}s</span>;
 }
 
+/**
+ * On your turn, while you choose: zooms the TV out to the whole map, and back in. Its words
+ * say what a tap does next, and `role="status"` says what the TV shows to people who can't see it.
+ */
+function LookButton({ v, send, disabled }: { v: QuestView; send: Send; disabled: boolean }) {
+  const wide = !!v.turn?.wide;
+  return (
+    <>
+      <span role="status" className="sr-only">
+        {wide ? 'The TV shows the whole map.' : ''}
+      </span>
+      <Button variant="outline" className="shrink-0 px-3" onClick={() => act(send, { t: 'look', wide: !wide })} disabled={disabled}>
+        {wide ? <ZoomIn /> : <MapGlyph />} {wide ? 'Zoom back in' : 'See whole map'}
+      </Button>
+    </>
+  );
+}
+
 export function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; room: RoomView; send: Send; disabled: boolean; host: boolean }) {
   const t = v.turn;
   const turnName = t ? pieceName(v.pieces[t.piece], t.piece, v.you) : '';
   const myTurn = t !== null && t.piece === v.you;
   const rolling = myTurn && t.roller === room.you;
   const map = MAPS[v.map];
+  const look = myTurn && choosingPhase(v.phase) ? <LookButton v={v} send={send} disabled={disabled} /> : undefined;
 
   switch (v.phase) {
     case 'round':
@@ -872,7 +905,7 @@ export function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; roo
       );
     case 'roll':
       return (
-        <Panel title={myTurn ? 'Your turn' : `${turnName}’s turn`} icon={<Dices className="text-primary size-5" />}>
+        <Panel title={myTurn ? 'Your turn' : `${turnName}’s turn`} icon={<Dices className="text-primary size-5" />} action={look}>
           {rolling ? (
             <>
               <p className="text-muted-foreground">
@@ -937,7 +970,7 @@ export function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; roo
         );
       };
       return (
-        <Panel title={myTurn ? 'Pick a way' : `${turnName} is picking a way`} icon={<MapIcon className="text-primary size-5" />}>
+        <Panel title={myTurn ? 'Pick a way' : `${turnName} is picking a way`} icon={<MapIcon className="text-primary size-5" />} action={look}>
           {myTurn ? (
             <div className="grid gap-2 sm:grid-cols-2">
               <Button size="lg" className="h-auto min-h-14 py-2" aria-label={said(0)} onClick={() => act(send, { t: 'way', i: 0 })} disabled={disabled}>
@@ -958,11 +991,11 @@ export function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; roo
       );
     }
     case 'shop':
-      return <Shop v={v} myTurn={myTurn} turnName={turnName} send={send} disabled={disabled} />;
+      return <Shop v={v} look={look} myTurn={myTurn} turnName={turnName} send={send} disabled={disabled} />;
     case 'box':
-      return <BoxOffer v={v} myTurn={myTurn} rolling={rolling} turnName={turnName} send={send} disabled={disabled} />;
+      return <BoxOffer v={v} look={look} myTurn={myTurn} rolling={rolling} turnName={turnName} send={send} disabled={disabled} />;
     case 'duel':
-      return <DuelPick v={v} myTurn={myTurn} turnName={turnName} send={send} disabled={disabled} />;
+      return <DuelPick v={v} look={look} myTurn={myTurn} turnName={turnName} send={send} disabled={disabled} />;
     case 'moved':
       return (
         <Panel>
@@ -1133,7 +1166,7 @@ function Items({ v, mine, room, send, disabled }: { v: QuestView; mine: PieceVie
   );
 }
 
-function Shop({ v, myTurn, turnName, send, disabled }: { v: QuestView; myTurn: boolean; turnName: string; send: Send; disabled: boolean }) {
+function Shop({ v, look, myTurn, turnName, send, disabled }: { v: QuestView; look: ReactNode; myTurn: boolean; turnName: string; send: Send; disabled: boolean }) {
   const mine = v.you === null ? null : v.pieces[v.you]!;
   if (!myTurn || !mine)
     return (
@@ -1143,7 +1176,7 @@ function Shop({ v, myTurn, turnName, send, disabled }: { v: QuestView; myTurn: b
     );
   const full = mine.items.length >= 3;
   return (
-    <Panel title="The Shop" icon={<ShoppingBag className="text-primary size-5" />}>
+    <Panel title="The Shop" icon={<ShoppingBag className="text-primary size-5" />} action={look}>
       <ul className="grid gap-2">
         {POWER_UP_IDS.map((id) => (
           <li key={id} className="flex items-center gap-3">
@@ -1168,20 +1201,20 @@ function Shop({ v, myTurn, turnName, send, disabled }: { v: QuestView; myTurn: b
 }
 
 /** At the Box with the marbles for it: whoever's rolling buys it or skips it; everyone else watches. */
-function BoxOffer({ v, myTurn, rolling, turnName, send, disabled }: { v: QuestView; myTurn: boolean; rolling: boolean; turnName: string; send: Send; disabled: boolean }) {
+function BoxOffer({ v, look, myTurn, rolling, turnName, send, disabled }: { v: QuestView; look: ReactNode; myTurn: boolean; rolling: boolean; turnName: string; send: Send; disabled: boolean }) {
   const t = v.turn!;
   const p = v.pieces[t.piece]!;
   const price = v.box.price;
   const roller = p.players.find((q) => q.key === t.roller)?.name ?? 'Your teammate';
   if (!rolling)
     return (
-      <Panel title={myTurn ? 'The Box!' : `${turnName} can buy the Box`} icon={<BoxGlyph className="size-6" />}>
+      <Panel title={myTurn ? 'The Box!' : `${turnName} can buy the Box`} icon={<BoxGlyph className="size-6" />} action={look}>
         <p className="text-muted-foreground">{myTurn ? `${roller} decides whether to buy it.` : 'Watch the TV.'}</p>
         <Countdown ms={v.endsIn} />
       </Panel>
     );
   return (
-    <Panel title="The Box!" icon={<BoxGlyph className="size-6" />}>
+    <Panel title="The Box!" icon={<BoxGlyph className="size-6" />} action={look}>
       <div className="flex items-center gap-4">
         <BoxGlyph className="size-20 shrink-0" />
         <p>
@@ -1205,7 +1238,7 @@ function BoxOffer({ v, myTurn, rolling, turnName, send, disabled }: { v: QuestVi
   );
 }
 
-function DuelPick({ v, myTurn, turnName, send, disabled }: { v: QuestView; myTurn: boolean; turnName: string; send: Send; disabled: boolean }) {
+function DuelPick({ v, look, myTurn, turnName, send, disabled }: { v: QuestView; look: ReactNode; myTurn: boolean; turnName: string; send: Send; disabled: boolean }) {
   const [stakes, setStakes] = useState<'marbles' | 'box'>('marbles');
   if (!myTurn)
     return (
@@ -1215,7 +1248,7 @@ function DuelPick({ v, myTurn, turnName, send, disabled }: { v: QuestView; myTur
     );
   const me = v.pieces[v.you!]!;
   return (
-    <Panel title="Duel!" icon={<Swords className="text-primary size-5" />}>
+    <Panel title="Duel!" icon={<Swords className="text-primary size-5" />} action={look}>
       <Segmented
         label="Stakes"
         value={stakes}
@@ -1857,6 +1890,8 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
     );
   }
   const boardLive = !moment;
+  // They asked for the whole map: the turn's ribbon, the Shop, the Box offer and the duel's pick get out of its way (the header still says what's on).
+  const wide = wideNow(v, play);
   const boxNow = play.showing?.t === 'box' && play.showing.bought ? play.showing : null;
   if (boardLive && boxNow)
     moment = (
@@ -1894,18 +1929,18 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
             <BigDie die={play.die} />
           </div>
         )}
-        {boardLive && v.phase === 'roll' && t && !play.die?.rolling && (
+        {boardLive && !wide && v.phase === 'roll' && t && !play.die?.rolling && (
           <div className="pointer-events-none absolute inset-0">
             <TurnMoment v={v} piece={t.piece} roller={t.roller} who={who(t.piece)} />
           </div>
         )}
-        {boardLive && v.phase === 'shop' && t && play.hopping === null && (
+        {boardLive && !wide && v.phase === 'shop' && t && play.hopping === null && (
           <div className="absolute top-24 left-6">
             <TvShop v={v} piece={t.piece} marbles={play.counts[t.piece]?.marbles ?? v.pieces[t.piece]!.marbles} />
           </div>
         )}
-        {boardLive && v.phase === 'duel' && t && play.hopping === null && !play.showing && <TvDuelPick v={v} piece={t.piece} counts={play.counts} />}
-        {boardLive && v.phase === 'box' && t && arrived(play, t.piece, v.pieces[t.piece]!.at) && (
+        {boardLive && !wide && v.phase === 'duel' && t && play.hopping === null && !play.showing && <TvDuelPick v={v} piece={t.piece} counts={play.counts} />}
+        {boardLive && !wide && v.phase === 'box' && t && arrived(play, t.piece, v.pieces[t.piece]!.at) && (
           <TvBoxOffer v={v} piece={t.piece} marbles={play.counts[t.piece]?.marbles ?? v.pieces[t.piece]!.marbles} />
         )}
         {boardLive && play.showing && <Toast e={play.showing} v={v} />}

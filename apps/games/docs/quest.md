@@ -127,6 +127,11 @@ picked, and opens once the host's Settings fit.
    draws a big arrow down the start of each way with the same badge, so everyone can see
    which is which. A turn has 30 seconds to roll, or the die rolls itself, and 30 seconds
    to pick a way at a fork, or it takes the first way.
+   The TV stays in close on your piece. Whenever it's waiting on you (to roll, pick a way,
+   shop, buy the Box or call a duel), **See whole map** on your phone zooms the TV out to
+   the full map, and **Zoom back in** returns to your piece. Anyone on the piece can tap
+   it. While it's zoomed out, the TV puts away its turn banner and its Shop, Box and duel panels. It goes back
+   in by itself when you make your move, and it never changes the clock.
 3. **The space you land on does its thing** (see "Goat Mountain"). Passing a Shop stops
    you there to decide (30 seconds). **Reaching the Box** (passing or landing on its
    space) with enough marbles stops you there too: your phone shows **Buy the Box (20
@@ -523,7 +528,7 @@ Small changes inside `apps/games/` (`shared/party/`, `worker/party/`), each test
   clock, like Buzzy Bee's), and a watch game's answer time; a speed
   duel's 3 seconds a move doesn't, or it would beep all game.
 - **Phone:** first the pick step. Then your piece's marbles, Boxes, power-ups and place; on your turn, power-ups,
-  the die and the fork; the Shop, the Box (Buy or Skip) and the Duel when you reach them; Ready on the
+  the die and the fork, and See whole map for the TV; the Shop, the Box (Buy or Skip) and the Duel when you reach them; Ready on the
   intro card (or that you're sitting it out), and the host's Start; then the minigame's
   phone screen.
 

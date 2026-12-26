@@ -187,6 +187,12 @@ export interface Turn {
   path: number[];
   /** An Extra roll waits after this move. */
   extra: boolean;
+  /**
+   * The TV shows the whole map, not the goat in close: asked for from a phone on the piece
+   * whose turn it is, while it has a choice to make. Missing (games from before) is off, and
+   * it goes off by itself when the goat moves on (`decide`, `moved`).
+   */
+  wide?: boolean;
 }
 
 export interface Running {
@@ -273,6 +279,8 @@ export type QuestMessage =
   | { t: 'box'; buy: boolean }
   | { t: 'duel'; piece: number; stakes: Stakes }
   | { t: 'pass' }
+  /** On your turn, while you choose: the TV shows the whole map (`wide`), or goes back in close. */
+  | { t: 'look'; wide: boolean }
   | { t: 'ready' }
   /** On the intro card: the room practices its minigame (anyone playing it), or stops (anyone in the game, or the host). */
   | { t: 'practice' }
@@ -317,6 +325,8 @@ export function parseMessage(raw: unknown): QuestMessage | null {
       return m.i === 0 || m.i === 1 ? { t: 'way', i: m.i } : null;
     case 'box':
       return typeof m.buy === 'boolean' ? { t: 'box', buy: m.buy } : null;
+    case 'look':
+      return typeof m.wide === 'boolean' ? { t: 'look', wide: m.wide } : null;
     case 'duel':
       return Number.isInteger(m.piece) && (m.stakes === 'marbles' || m.stakes === 'box') ? { t: 'duel', piece: m.piece as number, stakes: m.stakes } : null;
     case 'join':
@@ -972,15 +982,18 @@ function caughtUp(d: QuestData, now: number): QuestData {
   return { ...d, showUntil: Math.max(d.showUntil, now) + ms, mark: d.nextEvent };
 }
 
+/** Moving on: the TV goes back in close if it was showing the whole map. */
+const closeIn = (d: QuestData): QuestData => (d.turn?.wide ? { ...d, turn: { ...d.turn, wide: false } } : d);
+
 /** Someone has a choice to make: `ms` to make it, counted from when the TV has shown how they got here. */
 function decide(d: QuestData, phase: 'fork' | 'shop' | 'box' | 'duel', ms: number, now: number): QuestData {
-  d = caughtUp(d, now);
+  d = caughtUp(closeIn(d), now);
   return { ...d, phase, until: d.showUntil + ms };
 }
 
 /** The move is done: the TV gets time to show it all, then the next turn. */
 function moved(d: QuestData, ctx: ActivityCtx): QuestData {
-  d = caughtUp(d, nowOf(ctx));
+  d = caughtUp(closeIn(d), nowOf(ctx));
   return { ...d, phase: 'moved', until: d.showUntil + 600 };
 }
 
@@ -1444,6 +1457,9 @@ function applyLibrary(d: QuestData, host: boolean, msg: QuestMessage, ctx: Activ
 
 // ---------- Messages, the clock, people ----------
 
+/** The phases of a turn where someone on its piece has a choice to make, with the board on the TV. */
+export const choosingPhase = (phase: Phase): boolean => phase === 'roll' || phase === 'fork' || phase === 'shop' || phase === 'box' || phase === 'duel';
+
 const PRACTICING = 'Everyone’s practicing: end practice first.';
 
 /**
@@ -1533,6 +1549,10 @@ export function apply(d: QuestData, seat: string, host: boolean, msg: QuestMessa
       return d.phase === 'duel' ? challenge(d, msg.piece, msg.stakes, ctx) : { error: 'Not now.' };
     case 'pass':
       return d.phase === 'duel' ? { data: moved(d, ctx) } : { error: 'Not now.' };
+    case 'look':
+      // Anyone on the piece, as for the way at a fork. Only what the TV shows: no clock, dice or event.
+      if (!choosingPhase(d.phase)) return { error: 'Not now.' };
+      return { data: !!t.wide === msg.wide ? d : { ...d, turn: { ...t, wide: msg.wide } } };
     default:
       return { error: 'Not now.' };
   }

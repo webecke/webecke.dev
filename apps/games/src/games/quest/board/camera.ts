@@ -1,7 +1,8 @@
 /**
  * The TV's camera on a Quest board: what part of the map to show. On a turn it moves in
  * close on that goat, a little ahead of it down the way; at a fork it shows the goat and
- * every way's arrow; while the Box is delivered it shows the trip; otherwise the whole map.
+ * every way's arrow; while the Box is delivered it shows the trip; otherwise the whole map,
+ * as it is on a turn when whoever's choosing asks for it on their phone (`wide`).
  * Plain math in map units (MAP_W × MAP_H), no React: `useCamera` glides between the views.
  */
 import { MAP_H, MAP_W, type QuestMap } from '../../../../shared/quest/map';
@@ -229,6 +230,8 @@ export interface TurnCamera {
   deliver: { from: number; to: number } | null;
   /** A goat sliding from one space to another (back down the mountain, a rockslide, a gust): both ends show. */
   trip?: { from: number; to: number } | null;
+  /** Whoever's turn it is asked to see the whole map, and their goat is standing still. */
+  wide?: boolean;
 }
 
 /** What the TV's camera shows on a Quest board now: null for the whole map. */
@@ -247,7 +250,7 @@ export function questShot(map: QuestMap, c: TurnCamera): Shot | null {
     const show = [c.trip.from, c.trip.to].filter((id) => map.spaces[id]).map((id) => goatBox(map.spaces[id]!, 60));
     return show.length ? { show, zoom: TURN_ZOOM } : null;
   }
-  if (c.piece === null) return null;
+  if (c.piece === null || c.wide) return null;
   const at = c.at[c.piece];
   if (!at) return null;
   const here = goatSpot(map, at);
