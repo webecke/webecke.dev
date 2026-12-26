@@ -807,8 +807,8 @@ then marbles: they "won all the marbles".
   (`From.tvs`): anyone left goes to the team with room that has fewest, and missing picks
   are filled free at random (`beginGame`). The phone (`Pick.tsx`) is one screen: your team
   (or Make a team) with the maker's pickers right there, folded behind Change once picked;
-  every team with Join; and for the host Start, Settings, Different game, and moving people
-  by tapping them on the list. The TV (`moments/Picking.tsx`) shows the room's code big and
+  every team with Join; and for the host Start, Settings, Different game, Go to the Library
+  (`{ t: 'library' }`, see The Library below), and moving people by tapping them on the list. The TV (`moments/Picking.tsx`) shows the room's code big and
   the teams forming live.
 
 - **The board** (`shared/quest/maps/`; the host picks one in Quest's settings, Goat
@@ -1042,17 +1042,22 @@ then marbles: they "won all the marbles".
   and a line in each `index`. `tests/quest-minigames.test.ts` plays every listed minigame to
   the end, as a round and a duel, with nobody playing and with someone leaving.
 - **The Library** (`docs/quest.md`, "The Library"): the minigames on their own, to study up
-  for a Quest, with nothing counting. `mode: 'library'` in Quest's settings (`QuestMode`, the
-  Full Quest / The Library choice at the top of its settings and on the host's pick card;
-  `parseSettings` makes it solo and drops the board's settings from the screen). The host's
-  `go` opens it with **one person or more** (Full Quest still needs 2; the activity's
-  `players.min` stays 2 since Quest opens early) and a TV: everyone gets their own piece, up
-  to 8 (`openLibrary`). Its phases are `library` (the list), then `wheel`, `intro` and
+  for a Quest, with nothing counting. It's a place, not a setting: the host's **Go to the
+  Library**, under Settings on the pick card (`Pick.tsx`), sends `{ t: 'library' }` (refused
+  from anyone else and outside the pick step), which opens it with **one person or more**
+  (Full Quest's Start still needs 2; the activity's `players.min` stays 2 since Quest opens
+  early) and a TV: everyone gets their own piece, up to 8, whatever the teams setting
+  (`openLibrary`). Quest's settings stay the full Quest's. `library` in the data (`isLibrary`,
+  and `library` in the view, which sends phones and the TV to its screens) is the pick
+  step's teams and who was waiting, as they were when it opened; Back to Quest setup puts
+  them back (`closeLibrary`; anyone who left is off theirs, anyone who joined picks like a
+  newcomer). The Library was once a setting, `mode: 'library'`: `parseSettings` drops it
+  (the rest kept), and `upgrade` reads a Library saved then, still open, as one now. Its phases are `library` (the list), then `wheel`, `intro` and
   `minigame` as in Quest, then `results` (the places, in `last`). The host's messages:
   `play` (an id, and `two` for a duel-only minigame, or two at random), `spin` (Quest's
   wheel, picking from every minigame that fits, unplayed first, `played` cycling as in
   `pickMinigame`), `again`, `menu`, `skip` (in the intro, back to the list) and `setup`
-  (back to the pick step). `libraryFit` says why a minigame doesn't fit how many are here
+  (back to the pick step, `closeLibrary`). `libraryFit` says why a minigame doesn't fit how many are here
   (it greys out on phones and the TV). No marbles, no `sat`, and `result` never names a
   winner, so the room counts no wins and no history. People who join play the next
   minigame (`join` takes `ctx` for that); `libraryLineup` keeps an intro's lineup right as
