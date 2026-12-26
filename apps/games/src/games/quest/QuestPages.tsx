@@ -1775,7 +1775,8 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
             canMake={v.pieces.length < MAX_PIECES}
             code={room.code}
             joinAt={location.host}
-            host={room.hostName || 'The host'}
+            host={room.host}
+            library={v.settings.mode === 'library'}
             tools={
               <Button variant="ghost" size="icon" aria-label={full.on ? 'Leave full screen' : 'Full screen'} onClick={full.toggle} className={cn('text-white hover:bg-white/10', !full.can && 'hidden')}>
                 <Maximize />
