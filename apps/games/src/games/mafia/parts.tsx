@@ -1,8 +1,9 @@
 /** Pieces Mafia's pages share: the page frame, players, picking someone, the clock, and switches. */
 import { Avatar, Button, Container, cn } from '@webecke/ui';
 import { ArrowLeft, Check, Crown, Ghost, Mic, MicOff, Timer, Volume2, VolumeX } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import type { PlayerView } from '../../../shared/mafia/online';
+import { screenNow, useScreenNow } from '../../party/clock';
 import { Link } from '../../router';
 import { RoleBadge, TeamBadge } from './art';
 import { useSoundSwitch } from '../../sound';
@@ -143,16 +144,12 @@ export function TargetGrid({
  * Ticks (if sound is on) in the last five seconds.
  */
 export function Countdown({ timeLeft, stamp, urgentAt = 10, className }: { timeLeft: number | null; stamp: number; urgentAt?: number; className?: string }) {
-  const [now, setNow] = useState(() => Date.now());
-  // When the game's answer arrived: the clock counts from there.
-  const got = useRef({ stamp, at: Date.now() });
-  if (got.current.stamp !== stamp) got.current = { stamp, at: Date.now() };
-  useEffect(() => {
-    if (timeLeft === null) return;
-    const t = setInterval(() => setNow(Date.now()), 250);
-    return () => clearInterval(t);
-  }, [timeLeft, stamp]);
-  const secs = timeLeft === null ? null : Math.max(0, Math.ceil((got.current.at + timeLeft - now) / 1000));
+  // When the game's answer arrived: the clock counts from there, on the screens' clock, so
+  // it holds while a party's host has the game paused.
+  const got = useRef({ stamp, at: screenNow() });
+  if (got.current.stamp !== stamp) got.current = { stamp, at: screenNow() };
+  const now = useScreenNow(timeLeft !== null);
+  const secs = timeLeft === null ? null : Math.max(0, Math.ceil((got.current.at + timeLeft - Math.max(now, got.current.at)) / 1000));
   const lastTick = useRef<number | null>(null);
   useEffect(() => {
     if (secs !== null && secs > 0 && secs <= 5 && lastTick.current !== secs) cue('tick');

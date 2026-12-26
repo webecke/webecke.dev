@@ -7,6 +7,7 @@ import { Button, cn } from '@webecke/ui';
 import { X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Minigame } from '../../../shared/undertow/map';
+import { screensHeld } from '../../party/clock';
 
 export function JobDialog({ title, game, onDone, onClose }: { title: string; game: Minigame; onDone: () => void; onClose: () => void }) {
   const [finished, setFinished] = useState(false);
@@ -59,7 +60,8 @@ function useFrame(fn: (dt: number) => void) {
     let raf = 0;
     let last = performance.now();
     const loop = (t: number) => {
-      ref.current(Math.min(0.1, (t - last) / 1000));
+      // A job stands still while a party's host has the game paused.
+      if (!screensHeld()) ref.current(Math.min(0.1, (t - last) / 1000));
       last = t;
       raf = requestAnimationFrame(loop);
     };

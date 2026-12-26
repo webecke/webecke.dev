@@ -3,8 +3,9 @@
  * minigame's own view, everyone's names and pictures, and `send` for its messages (Quest
  * wraps them as `{ t: 'mg', m }`).
  */
-import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
+import { useState, type ComponentType, type ReactNode } from 'react';
 import type { Minigame } from '../../../../shared/quest/minigame';
+import { screenNow, useScreenNow } from '../../../party/clock';
 import type { StreamPort } from '../../../party/stream';
 
 export interface MinigameProps {
@@ -45,18 +46,15 @@ export interface MinigameScreens {
 
 export const nameOf = (p: MinigameProps, k: string) => p.people[k]?.name ?? 'Someone';
 
-/** Seconds left, counting down on the page between updates. */
+/**
+ * Seconds left, counting down on the page between updates, on the screens' clock: it holds
+ * while the party's host has the game paused (src/party/clock.ts).
+ */
 export function useSecondsLeft(ms: number | null): number | null {
-  const [at] = useState(() => Date.now());
-  const [now, setNow] = useState(at);
-  const [base, setBase] = useState({ ms, at });
-  if (base.ms !== ms) setBase({ ms, at: Date.now() });
-  useEffect(() => {
-    if (ms === null) return;
-    const id = setInterval(() => setNow(Date.now()), 250);
-    return () => clearInterval(id);
-  }, [ms]);
-  return base.ms === null ? null : Math.max(0, Math.ceil((base.ms - (now - base.at)) / 1000));
+  const [base, setBase] = useState(() => ({ ms, at: screenNow() }));
+  if (base.ms !== ms) setBase({ ms, at: screenNow() });
+  const now = useScreenNow(ms !== null);
+  return base.ms === null ? null : Math.max(0, Math.ceil((base.ms - (Math.max(now, base.at) - base.at)) / 1000));
 }
 
 export function Panel({ children }: { children: ReactNode }) {

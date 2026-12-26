@@ -6,7 +6,8 @@
  * minigame".
  *
  * Every TV draws the same spin from the wheel's start (`elapsed` in the view, on this
- * page's clock), so a TV that opens mid-spin joins it where it is. The rotor turns in a
+ * page's clock), so a TV that opens mid-spin joins it where it is. That's the screens' clock
+ * (src/party/clock.ts): the spin holds while the host has the game paused. The rotor turns in a
  * frame loop that sets its transform straight on the element; React only hears when the
  * slice under the pointer changes. People who reduce motion see no spin: the wheel waits,
  * then shows where it landed.
@@ -17,6 +18,7 @@ import type { MinigameId } from '../../../../shared/quest/minigames/index';
 import { SPIN_KICK, WHEEL_IN_MS, endAngle, landsAt, sliceDeg, spinMs, underPointer, wheelAngle, type Spin } from '../../../../shared/quest/wheel';
 import { loadMinigame, minigameIcon } from '../minigames/index';
 import { playWheelDing, playWheelTick } from '../sound';
+import { screenNow, screenPerf, screenTimeout } from '../../../party/clock';
 import { Burst, MomentFrame, Rays, type Vars } from './parts';
 
 /** The wheel as the TV's view gives it. */
@@ -63,15 +65,15 @@ export function Wheel({ wheel }: { wheel: WheelSpin }) {
   const deg = sliceDeg(wheel);
   const pick = wheel.slices[wheel.land]!;
   // When it started, on this page's clock: taken once, from the first view.
-  const start = useRef(Date.now() - wheel.elapsed).current;
+  const start = useRef(screenNow() - wheel.elapsed).current;
   const lands = landsAt(wheel);
   const still = useMemo(reduceMotion, []);
 
   const rotor = useRef<HTMLDivElement>(null);
   const flapper = useRef<HTMLDivElement>(null);
   const blur = useRef<HTMLSpanElement>(null);
-  const [under, setUnder] = useState(() => (still ? -1 : underPointer(wheel, wheelAngle(wheel, Date.now() - start))));
-  const [landed, setLanded] = useState(() => Date.now() - start >= lands);
+  const [under, setUnder] = useState(() => (still ? -1 : underPointer(wheel, wheelAngle(wheel, screenNow() - start))));
+  const [landed, setLanded] = useState(() => screenNow() - start >= lands);
   const [spinning, setSpinning] = useState(false);
 
   // The TV knows the pick already: start its screens downloading for the intro card.
@@ -91,24 +93,23 @@ export function Wheel({ wheel }: { wheel: WheelSpin }) {
     if (still) {
       // No spin: the wheel waits, then shows where it stopped.
       place(0);
-      const id = setTimeout(() => {
+      return screenTimeout(() => {
         place(end);
         setUnder(wheel.land);
         setLanded(true);
         playWheelDing();
-      }, Math.max(0, start + lands - Date.now()));
-      return () => clearTimeout(id);
+      }, Math.max(0, start + lands - screenNow()));
     }
     let raf = 0;
     let turning = false;
     let last = -1;
     let lastTick = 0;
-    let lastAngle = wheelAngle(wheel, Date.now() - start);
-    let lastAt = performance.now();
+    let lastAngle = wheelAngle(wheel, screenNow() - start);
+    let lastAt = screenPerf();
     const top = (end / spinMs(wheel)) * SPIN_KICK; // the fastest it goes, degrees a ms
     const frame = () => {
-      const t = Date.now() - start;
-      const now = performance.now();
+      const t = screenNow() - start;
+      const now = screenPerf();
       if (t >= lands) {
         place(end);
         if (flapper.current) flapper.current.style.transform = '';

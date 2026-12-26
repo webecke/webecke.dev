@@ -58,6 +58,7 @@ import { useScreens, type ActivityScreens } from './activities';
 import { SHELF, SHELF_IDS } from './shelf';
 import { listNames } from './words';
 import { useStreamPort, type StreamPort } from './stream';
+import { useHoldScreens } from './clock';
 import { useOpenParty } from './open';
 import { PauseButton, PausedCover } from './Pause';
 import { forgetLastRoom, saveLastRoom, seatId } from './storage';
@@ -226,6 +227,8 @@ export function PartyRoom({ code }: { code: string }) {
   const act = room?.activity ?? null;
   const upNext = act?.id ?? room?.signup?.id ?? room?.choice ?? null;
   useActivityTheme(upNext ? SHELF[upNext].theme : null);
+  // Paused: the game's countdowns and animations hold under the cover (./clock.ts).
+  useHoldScreens(act && act.winners === null ? act.paused : null);
   // The game picked downloads as soon as it's picked, so it's ready when it starts.
   useScreens(upNext);
 
@@ -887,6 +890,7 @@ export function PartyTv({ code }: { code: string }) {
   // reload, and leave full screen, in the middle of one (src/build.ts).
   const gameOn = !!act && act.winners === null;
   useEffect(() => (gameOn ? holdReloads() : undefined), [gameOn]);
+  useHoldScreens(gameOn ? act.paused : null);
 
   if (!loading && !user)
     return (

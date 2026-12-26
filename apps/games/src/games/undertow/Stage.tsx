@@ -12,6 +12,7 @@ import { FACING_LEFT, GHOST, WALKING, type ClientMessage, type GameView, type Po
 import { BELL_RANGE, KILL_RANGE, PIPE_RANGE, REPORT_RANGE, USE_RANGE, VISION, fixNeeded } from '../../../shared/undertow/game';
 import { drawDiver, drawGlow, drawHelmet, drawStation } from './art';
 import { Lighting, Motes } from './light';
+import { screensHeld } from '../../party/clock';
 
 /** Where people are, as the game last said, and when that arrived. */
 export interface Snap {
@@ -109,7 +110,8 @@ export function Stage({
       const ghost = !!you && !you.alive;
 
       // Walk.
-      const canWalk = gm.phase === 'play' && you && !you.pipe && !frozen.current;
+      // Not while a party's host has the game paused: you stand where you are under the cover.
+      const canWalk = gm.phase === 'play' && you && !you.pipe && !frozen.current && !screensHeld();
       const ix = canWalk ? input.current.x : 0;
       const iy = canWalk ? input.current.y : 0;
       const mag = Math.hypot(ix, iy);

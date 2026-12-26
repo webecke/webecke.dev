@@ -17,6 +17,7 @@ import { haptic } from '../../waddle/haptics';
 import { scoreRaceScreens, type ScoreFieldProps, type ScoreRunProps } from '../kits/race';
 import { inkOn } from '../props';
 import { paceOf, timeOf } from './pace';
+import { screenNow, screenPerf } from '../../../party/clock';
 
 /** What a phone streams, about 12 times a second: Fred's height, how he's going (`DUCK`, `AIR`, `OUT`) and his time into the run. */
 type TrotAt = [y: number, how: number, t: number];
@@ -183,7 +184,7 @@ function distAt(seed: number, ms: number): number {
 function Field({ view, stream, players, colors, people }: ScoreFieldProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   // GO on this page's clock: time's up is the run's length after it.
-  const goAt = useMemo(() => Date.now() + view.endsIn - view.runMs, [view]);
+  const goAt = useMemo(() => screenNow() + view.endsIn - view.runMs, [view]);
   const live = useRef({ view, goAt, players, colors, people });
   live.current = { view, goAt, players, colors, people };
   const runners = useRef(new Map<string, Runner>());
@@ -195,7 +196,7 @@ function Field({ view, stream, players, colors, people }: ScoreFieldProps) {
       const [y, how, t] = raw as TrotAt;
       if (typeof y !== 'number' || typeof how !== 'number' || typeof t !== 'number') return;
       const r = runners.current.get(from);
-      const heard = performance.now();
+      const heard = screenPerf();
       if (!r) runners.current.set(from, { y, to: y, how, t, heard, outAt: null, outDist: null });
       else if (r.outAt === null) Object.assign(r, { to: y, how, t, heard, quiet: false });
       const g = runners.current.get(from)!;
@@ -210,7 +211,9 @@ function Field({ view, stream, players, colors, people }: ScoreFieldProps) {
     // The seed the farm was dealt from: the run's own `seed` is its dice, and moves on as the course is dealt.
     let farmSeed: number | null = null;
     let stride = 0;
-    const frame = (now: number) => {
+    const frame = () => {
+      // The screens' clock: the field holds while the party's host has the game paused.
+      const now = screenPerf();
       const { view: v, goAt: go, players: who, colors: tint, people: names } = live.current;
       const dt = prev === null ? 0 : Math.min(0.05, (now - prev) / 1000);
       prev = now;
@@ -223,7 +226,7 @@ function Field({ view, stream, players, colors, people }: ScoreFieldProps) {
       const f = farm;
       // The farm moves while anyone's running, and stops when the race does. It keeps pace
       // with the phones (`paceOf`), the TV's own clock only until they're heard.
-      const sinceGo = Date.now() - go;
+      const sinceGo = screenNow() - go;
       const heard = [...runners.current.values()].filter((r) => !r.quiet).map((r) => ({ t: r.t, heard: r.heard, out: r.outAt !== null }));
       const pace = paceOf(heard, now, sinceGo);
       if (v.phase === 'play' && sinceGo > 0 && pace !== null) glide(f, Math.min(pace, v.runMs));

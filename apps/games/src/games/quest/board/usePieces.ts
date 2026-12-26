@@ -15,6 +15,7 @@ import { useEffect, useReducer, useRef } from 'react';
 import type { QuestMap } from '../../../../shared/quest/map';
 import type { XY } from './geometry';
 import type { PieceAt } from './motion';
+import { screenPerf } from '../../../party/clock';
 import { arrange, besideBox, ceilingAt, hopAlong, hopPose, joined, slidePose, slotOffsets, standsOn, STANDING, wayPoint, type Pose } from './motion';
 
 export interface PieceSpot {
@@ -48,7 +49,8 @@ export function usePieces(map: QuestMap, at: PieceAt[], reduce: boolean, box: re
   const order = useRef(new Map<number, number[]>());
   const tracks = useRef<Track[]>([]);
   const [, tick] = useReducer((n: number) => n + 1, 0);
-  const now = typeof performance !== 'undefined' ? performance.now() : 0;
+  // The screens' clock, so a shuffle holds while the game is paused.
+  const now = screenPerf();
 
   // Who stands where, keeping each space's order.
   order.current = arrange(order.current, at.map(standsOn));
