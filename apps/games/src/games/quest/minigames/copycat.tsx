@@ -5,7 +5,11 @@
  *   played from the show's start on this page's clock, so a TV that joins late picks up
  *   in the right place. Dots under them count the lights. At the reveal it plays the
  *   pattern again, quicker, along a track: everyone's face rides along it and drops off at
- *   the light they missed; whoever got it all ends at the flag.
+ *   the light they missed; whoever got it all ends at the flag, with a bolt if they were
+ *   quick too. A key by the headline says what each part is worth, and the points list
+ *   beside it shows "All 6" (with the bolt) or "4 of 6".
+ * - **Phone at the reveal:** where your points came from ("All 6 right: 6 + 2 for all of
+ *   it + 1 for quick"), or what would have got more.
  * - **Phone:** the same four marbles, big, in a 2×2 grid (keys 1 to 4 on a laptop). Each
  *   tap lights its marble and fills a slot above; Undo takes the last back, and it sends
  *   itself once the pattern is tapped (or what's there when time's nearly up).
@@ -14,17 +18,21 @@
  * swelling.
  */
 import { Avatar, Button, cn } from '@webecke/ui';
-import { Check, Flag, Undo2, X } from 'lucide-react';
+import { Check, Flag, Undo2, X, Zap } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import {
+  COPYCAT_ALL_BONUS,
   COPYCAT_LEAD_MS,
   COPYCAT_LIGHT_MS,
+  COPYCAT_QUICK_BONUS,
   COPYCAT_REPLAY_LEAD_MS,
   COPYCAT_REPLAY_LIGHT_MS,
   COPYCAT_REPLAY_STEP_MS,
   COPYCAT_STEP_MS,
+  copycatQuickMs,
   copycatRevealMs,
   copycatRun,
+  copycatSplit,
   type CopycatPlayerClue,
   type CopycatQuestion,
 } from '../../../../shared/quest/minigames/copycat';
@@ -143,11 +151,31 @@ function Lights({ order, startAt }: { order: number[]; startAt: number }) {
   );
 }
 
+const tapsOf = (a: unknown) => (Array.isArray(a) ? (a as number[]) : []);
+/** Seconds, as people say them: "4.5". */
+const secs = (ms: number) => String(Math.round(ms / 100) / 10);
+
+/** How the points work, under the reveal's headline: where everyone's came from. */
+function ScoreKey({ n, small }: { n: number; small?: boolean }) {
+  return (
+    <ul className={cn('flex flex-wrap items-center gap-x-5 gap-y-1 font-semibold opacity-85', small ? 'text-xl' : 'text-2xl')} aria-label="How the points work">
+      <li>1 a light</li>
+      <li>
+        <span className="text-emerald-400">+{COPYCAT_ALL_BONUS}</span> for all {n}
+      </li>
+      <li className="flex items-center gap-1.5">
+        <Zap className="size-[1.1em] rounded-full bg-amber-400 fill-current p-0.5 text-slate-900" aria-hidden />
+        <span className="text-amber-300">+{COPYCAT_QUICK_BONUS}</span> for all {n} in {secs(copycatQuickMs(n))}s
+      </li>
+    </ul>
+  );
+}
+
 /**
  * The reveal: the pattern again along a track. Everyone rides above it to the light they
  * missed and drops below it there; whoever got it all ends past the flag.
  */
-function Replay({ order, answers, phaseEndAt, p }: { order: number[]; answers: { seat: string; answer: unknown }[]; phaseEndAt: number; p: MinigameProps }) {
+function Replay({ order, answers, phaseEndAt, p }: { order: number[]; answers: { seat: string; answer: unknown; points: number }[]; phaseEndAt: number; p: MinigameProps }) {
   const n = order.length;
   const now = useNow(true, 40);
   const { cursor, lit, into } = replayAt(n, phaseEndAt, now);
@@ -166,11 +194,13 @@ function Replay({ order, answers, phaseEndAt, p }: { order: number[]; answers: {
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const got = new Map(answers.map((a) => [a.seat, copycatRun(order, Array.isArray(a.answer) ? (a.answer as number[]) : [])]));
+  const got = new Map(answers.map((a) => [a.seat, copycatRun(order, tapsOf(a.answer))]));
   // Only those who answered ride the track (the list beside it shows the rest).
   const players = p.players.filter((k) => got.has(k));
   const runOf = (k: string) => got.get(k) ?? 0;
   const all = players.filter((k) => runOf(k) === n);
+  // Who got all of it quickly enough for the extra point, from their points.
+  const quick = new Set(answers.filter((a) => copycatSplit(order, tapsOf(a.answer), a.points).quick > 0).map((a) => a.seat));
 
   // A note for each light, a thud when someone drops off, a chime at the flag.
   const heard = useRef(-1);
@@ -248,9 +278,12 @@ function Replay({ order, answers, phaseEndAt, p }: { order: number[]; answers: {
     <div className="flex h-full flex-col gap-4">
       <div className="flex h-[38%] shrink-0 items-center gap-8">
         <Pads lit={shownLight} dim className="h-full" glowScale={0.8} />
-        <p className={cn('font-heading min-w-0 flex-1 leading-tight font-bold text-balance', wRem < 34 ? 'text-4xl' : 'text-5xl')} role="status">
-          {line}
-        </p>
+        <div className="flex min-w-0 flex-1 flex-col gap-4">
+          <p className={cn('font-heading leading-tight font-bold text-balance', wRem < 34 ? 'text-4xl' : 'text-5xl')} role="status">
+            {line}
+          </p>
+          <ScoreKey n={n} small={wRem < 34} />
+        </div>
       </div>
       <div ref={box} className="relative min-h-0 flex-1">
         {/* The track and its lights. */}
@@ -286,8 +319,9 @@ function Replay({ order, answers, phaseEndAt, p }: { order: number[]; answers: {
                 <Face p={p} k={k} size={`${size}rem`} out={at.out} className={cn(at.flag && 'ring-4 ring-(--brand-accent) shadow-[0_0_1.6rem_0.3rem_rgb(255_200_80/0.55)]')} />
                 {at.out && <X className="absolute -right-1 -bottom-1 size-[45%] rounded-full bg-rose-600 p-0.5 text-white" aria-hidden />}
                 {at.flag && <Check className="absolute -right-1 -bottom-1 size-[45%] rounded-full bg-emerald-500 p-0.5 text-white" aria-hidden />}
+                {at.flag && quick.has(k) && <Zap className="quest-qd-pop absolute -top-1 -right-1 size-[45%] rounded-full bg-amber-400 fill-current p-0.5 text-slate-900" aria-hidden />}
                 <span className="sr-only">
-                  {nameOf(p, k)}: {runOf(k) === n ? `all ${n}` : `${runOf(k)} of ${n}`}
+                  {nameOf(p, k)}: {runOf(k) === n ? `all ${n}${quick.has(k) ? ', quick' : ''}` : `${runOf(k)} of ${n}`}
                 </span>
               </li>
             );
@@ -431,9 +465,28 @@ function Answer({ clue, open, answer, answerEndAt }: AnswerProps<CopycatPlayerCl
 export default watchScreens<CopycatQuestion, number[], CopycatPlayerClue>({
   Show,
   Answer,
-  label: (a, truth) => {
-    const run = copycatRun(truth, Array.isArray(a) ? (a as number[]) : []);
-    return run === truth.length ? `All ${run}` : `${run} of ${truth.length}`;
+  // "All 6" with a bolt for a quick one (the key under the replay says what each is worth), or "4 of 6".
+  label: (a, truth, points) => {
+    const b = copycatSplit(truth, tapsOf(a), points);
+    if (b.run < truth.length) return `${b.run} of ${truth.length}`;
+    return (
+      <span className="inline-flex items-center gap-1.5">
+        All {b.run}
+        {b.quick > 0 ? <Zap className="size-[1.05em] rounded-full bg-amber-400 fill-current p-0.5 text-slate-900" aria-label="quick" /> : <span className="inline-block size-[1.05em]" aria-hidden />}
+      </span>
+    );
   },
   truthLabel: (truth) => `The pattern: ${truth.length} lights`,
+  // Where your points came from, and what would have got more.
+  mine: (a, truth, points) => {
+    const taps = tapsOf(a);
+    const b = copycatSplit(truth, taps, points);
+    const n = truth.length;
+    if (b.run === n)
+      return b.quick > 0
+        ? `All ${n} right: ${n} + ${b.all} for all of it + ${b.quick} for quick`
+        : `All ${n} right: ${n} + ${b.all} for all of it. Tap it all in ${secs(copycatQuickMs(n))}s for ${COPYCAT_QUICK_BONUS} more`;
+    if (taps.length > b.run) return b.run === 0 ? 'A slip on the first light' : `${b.run} right before a slip`;
+    return `${b.run} of ${n} tapped: all ${n} gets ${COPYCAT_ALL_BONUS} more`;
+  },
 });

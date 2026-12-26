@@ -5,7 +5,8 @@
  * pattern a little longer each time.
  *
  * Points are how many you got right from the start before your first slip, a bonus for all
- * of it, and one more for all of it quickly. The watch kit does the rest. The order is the
+ * of it, and one more for all of it quickly (`copycatBreakdown`; the reveal shows where each
+ * player's came from). The watch kit does the rest. The order is the
  * answer, so only TVs get it before the reveal (`playerClue`): phones get its length. No React.
  */
 import { watchGame } from '../kits/watch';
@@ -82,10 +83,32 @@ export function copycatRun(order: readonly number[], taps: readonly number[]): n
   return i;
 }
 
-export function copycatPoints(order: readonly number[], taps: readonly number[], ms: number): number {
+/** Where an answer's points come from: a point a light of the run, the bonus for all of it, and the one for quick. */
+export interface CopycatBreakdown {
+  run: number;
+  all: number;
+  quick: number;
+}
+
+export function copycatBreakdown(order: readonly number[], taps: readonly number[], ms: number): CopycatBreakdown {
   const run = copycatRun(order, taps);
-  if (run < order.length) return run;
-  return run + COPYCAT_ALL_BONUS + (ms <= copycatQuickMs(order.length) ? COPYCAT_QUICK_BONUS : 0);
+  if (run < order.length) return { run, all: 0, quick: 0 };
+  return { run, all: COPYCAT_ALL_BONUS, quick: ms <= copycatQuickMs(order.length) ? COPYCAT_QUICK_BONUS : 0 };
+}
+
+export function copycatPoints(order: readonly number[], taps: readonly number[], ms: number): number {
+  const b = copycatBreakdown(order, taps, ms);
+  return b.run + b.all + b.quick;
+}
+
+/**
+ * The same breakdown from an answer's points, for the reveal (which has the taps and the
+ * points, not the time): all of it right and more than the run and its bonus was quick.
+ */
+export function copycatSplit(order: readonly number[], taps: readonly number[], points: number): CopycatBreakdown {
+  const run = copycatRun(order, taps);
+  if (run < order.length) return { run, all: 0, quick: 0 };
+  return { run, all: COPYCAT_ALL_BONUS, quick: points > run + COPYCAT_ALL_BONUS ? COPYCAT_QUICK_BONUS : 0 };
 }
 
 /** Taps: up to the longest pattern, each a pad. */
@@ -97,7 +120,7 @@ export function parseCopycat(raw: unknown): number[] | null {
 export const copycat = watchGame<CopycatQuestion, number[]>({
   id: 'copycat',
   name: 'Copycat',
-  how: 'Watch the marbles light up, then tap them back in the same order. It gets longer each round.',
+  how: 'Watch the marbles light up, then tap them back in order: a point a light, +2 for all of it, +1 more for quick.',
   controls: 'Tap the four marbles in order',
   rounds: COPYCAT_LENGTHS.length,
   question: (seed, round) => ({ order: copycatPattern(seed).slice(0, COPYCAT_LENGTHS[Math.min(round, COPYCAT_LENGTHS.length - 1)]) }),

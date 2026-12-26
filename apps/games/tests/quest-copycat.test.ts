@@ -12,12 +12,14 @@ import {
   COPYCAT_MAX,
   COPYCAT_QUICK_BONUS,
   copycat,
+  copycatBreakdown,
   copycatPattern,
   copycatPoints,
   copycatQuickMs,
   copycatRevealMs,
   copycatRun,
   copycatShowMs,
+  copycatSplit,
   parseCopycat,
 } from '../shared/quest/minigames/copycat';
 
@@ -75,6 +77,24 @@ describe('Copycat', () => {
     expect(copycatPoints(order, order, copycatQuickMs(4))).toBe(4 + COPYCAT_ALL_BONUS + COPYCAT_QUICK_BONUS);
     // One short of the whole pattern is always worth less than all of it, quick or not.
     expect(copycatPoints(order, [0, 1, 2], 0)).toBeLessThan(copycatPoints(order, order, 60_000));
+  });
+
+  it('breaks the points down into the run, the bonus for all of it and the one for quick, as the reveal shows them', () => {
+    const order = [0, 1, 2, 3, 0, 1];
+    const quickly = copycatQuickMs(order.length);
+    expect(copycatBreakdown(order, order, quickly)).toEqual({ run: 6, all: COPYCAT_ALL_BONUS, quick: COPYCAT_QUICK_BONUS });
+    expect(copycatBreakdown(order, order, quickly + 1)).toEqual({ run: 6, all: COPYCAT_ALL_BONUS, quick: 0 });
+    expect(copycatBreakdown(order, [0, 1, 2, 2, 0, 1], 0)).toEqual({ run: 3, all: 0, quick: 0 });
+    expect(copycatBreakdown(order, [0, 1], 0)).toEqual({ run: 2, all: 0, quick: 0 });
+    // The parts add up to the points, and the reveal gets the same parts back from the taps and the points alone.
+    const answers = [order, [0, 1, 2, 2, 0, 1], [0, 1], [], [3], [...order.slice(0, 5), 2]];
+    for (const taps of answers)
+      for (const ms of [0, 1_000, quickly - 1, quickly, quickly + 1, 9_000, 60_000]) {
+        const b = copycatBreakdown(order, taps, ms);
+        const points = copycatPoints(order, taps, ms);
+        expect(b.run + b.all + b.quick).toBe(points);
+        expect(copycatSplit(order, taps, points)).toEqual(b);
+      }
   });
 
   it('turns down junk and answers longer than the longest pattern', () => {

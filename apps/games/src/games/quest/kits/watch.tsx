@@ -49,12 +49,12 @@ export interface AnswerProps<C> extends ShowClock {
 export interface WatchScreens<C, T, P = C> {
   Show: ComponentType<ShowProps<C, T>>;
   Answer: ComponentType<AnswerProps<P>>;
-  /** Someone's answer in a few characters, for the reveal ("7", "Left box", "9.84s"). */
-  label(answer: unknown, truth: T): string;
+  /** Someone's answer in a few characters, for the reveal ("7", "Left box", "9.84s"); `points`, what it got, for a game that says why. */
+  label(answer: unknown, truth: T, points: number): ReactNode;
   /** The right answer in a few words, over the reveal ("12 goats"). */
   truthLabel(truth: T): string;
   /** Your own answer on your phone at the reveal ("You let go at 9.88"); left out, it isn't shown. */
-  mine?(answer: unknown, truth: T): string;
+  mine?(answer: unknown, truth: T, points: number): string;
 }
 
 /** The view's times, on this page's clock. */
@@ -107,7 +107,7 @@ export function watchScreens<C, T, P = C>(g: WatchScreens<C, T, P>): MinigameScr
       const pts = v.you.points ?? 0;
       const yours = g.mine && v.truth !== null ? v.answers?.find((a) => a.seat === p.you) : undefined;
       return (
-        <Big sub={v.truth !== null ? g.truthLabel(v.truth as T) : undefined} mine={yours && g.mine ? g.mine(yours.answer, v.truth as T) : undefined}>
+        <Big sub={v.truth !== null ? g.truthLabel(v.truth as T) : undefined} mine={yours && g.mine ? g.mine(yours.answer, v.truth as T, yours.points) : undefined}>
           <span className={cn('quest-qd-pop inline-block', pts > 0 ? 'text-emerald-500' : 'text-muted-foreground')}>{pts > 0 ? `+${pts}` : answered ? 'Missed it' : 'No answer'}</span>
         </Big>
       );
@@ -171,7 +171,7 @@ export function watchScreens<C, T, P = C>(g: WatchScreens<C, T, P>): MinigameScr
           <div className="relative min-h-0 min-w-0 flex-1">
             {showing && <g.Show clue={v.clue as C} truth={revealed ? (v.truth as T) : null} round={v.round} answers={v.answers} startAt={clock.startAt} endAt={clock.endAt} phaseEndAt={clock.phaseEndAt} p={p} />}
           </div>
-          {revealed ? <Reveal p={p} v={v} label={(a) => g.label(a, v.truth as T)} /> : v.phase === 'answer' || v.answerDuring ? <Answered p={p} v={v} side /> : null}
+          {revealed ? <Reveal p={p} v={v} label={(a, pts) => g.label(a, v.truth as T, pts)} /> : v.phase === 'answer' || v.answerDuring ? <Answered p={p} v={v} side /> : null}
         </div>
       </div>
     );
@@ -231,7 +231,7 @@ function Answered({ p, v, side }: { p: MinigameProps; v: WatchView; side?: boole
 }
 
 /** The round's answers, best first, and the points they got. Over 12 players, two columns of faces and points. */
-function Reveal({ p, v, label }: { p: MinigameProps; v: WatchView; label: (a: unknown) => string }) {
+function Reveal({ p, v, label }: { p: MinigameProps; v: WatchView; label: (a: unknown, points: number) => ReactNode }) {
   const got = new Map((v.answers ?? []).map((a) => [a.seat, a]));
   const rows = v.totals.map((t) => ({ seat: t.seat, total: t.points, a: got.get(t.seat) ?? null })).sort((x, y) => (y.a?.points ?? -1) - (x.a?.points ?? -1) || y.total - x.total);
   const n = rows.length;
@@ -244,7 +244,7 @@ function Reveal({ p, v, label }: { p: MinigameProps; v: WatchView; label: (a: un
         <li key={r.seat} className={cn('quest-rise flex min-w-0 items-center gap-3', text)} style={{ animationDelay: `${i * (n > 12 ? 45 : 90)}ms` }}>
           <Face p={p} k={r.seat} size={size} />
           <span className="font-heading min-w-0 flex-1 truncate font-bold">{nameOf(p, r.seat)}</span>
-          <span className="w-28 shrink-0 text-right tabular-nums opacity-80">{r.a ? label(r.a.answer) : '—'}</span>
+          <span className="min-w-28 shrink-0 text-right whitespace-nowrap tabular-nums opacity-80">{r.a ? label(r.a.answer, r.a.points) : '—'}</span>
           <span className={cn('shrink-0 text-right font-bold tabular-nums', 'w-14', r.a && r.a.points > 0 ? 'text-emerald-400' : 'opacity-50')}>{r.a && r.a.points > 0 ? `+${r.a.points}` : '0'}</span>
         </li>
       ))}

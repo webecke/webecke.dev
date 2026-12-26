@@ -943,7 +943,8 @@ then marbles: they "won all the marbles".
     one) don't move what the TV draws. In a duel the TV leaves room at the top for the
     duel's names. A game brings its question, scoring, the TV's `Show` and the phone's
     `Answer` (`src/games/quest/kits/watch.tsx`), and can show you your own answer on
-    your phone at the reveal (`mine`), and a game whose show the answer could be worked out from gives
+    your phone at the reveal (`mine`; it and the points list's `label` get the answer's
+    points too, for a game that says where they came from), and a game whose show the answer could be worked out from gives
     phones a `playerClue` instead (only TVs get the `clue`); the answer time and the
     reveal can be longer, or follow the question (`answerMs`, `revealMs`). **Stop the
     Clock** (`stopclock`): the TV's stopwatch counts up to a target (7 to 13 seconds,
@@ -964,9 +965,15 @@ then marbles: they "won all the marbles".
     The TV draws it from `startAt`, so a late TV joins mid-shuffle. Over 12 players, the
     final totals are two columns. **Copycat** (`copycat`): the TV lights four marbles
     one at a time, each with its own shape and note, and phones tap the order back; the
-    same pattern from the seed, 4, 6, 8 and then 10 lights. Points for the run before
-    the first slip, a bonus for all of it and one more for quick; the reveal plays it
-    again with everyone's face dropping off where they slipped. So far.
+    same pattern from the seed, 4, 6, 8 and then 10 lights. A point a light for the run
+    before the first slip, +2 for all of it and +1 more for all of it quickly
+    (`copycatQuickMs`: 1.8 seconds and 0.45 a light); the how-to says so. The reveal plays
+    it again with everyone's face dropping off where they slipped, a bolt on those at the
+    flag who were quick, and a key by the headline with what each part is worth; the
+    points list beside it says "All 6" (with the bolt) or "4 of 6", and your phone says
+    where your points came from ("All 6 right: 6 + 2 for all of it + 1 for quick") or
+    what would have got more. The reveal works the parts out from the taps and the points
+    (`copycatSplit`), so the view carries no times. So far.
 
   **Practice** (`src/games/quest/Practice.tsx`): during a minigame's intro, each phone's
   card has **Practice** beside I'm ready, for anyone who doesn't know how to play it. It
