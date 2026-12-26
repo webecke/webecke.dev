@@ -908,7 +908,7 @@ then marbles: they "won all the marbles".
     then places by score. A game may add a `Field`, its game on the TV beside the places,
     with everyone in it: phones stream where they are (`ScoreRunProps.stream`; Quest passes
     a minigame's stream from players to the TVs, tagged with its id, `shared/quest/activity.ts`)
-    and the TV draws the rest from the seed. A run's `seed` is its dice and changes as the course is dealt, so a page remembers the seed it started from apart from the run. Where the course scrolls by itself (Buzzy Bee, Turkey Trot) the TV keeps pace with the phones, not its own clock (`minigames/pace.ts`: the middle of everyone's streamed time into the run, each runner drawn offset by how far its own run is from that), and a phone that starts late (reloaded, back from sleep) catches its run up to GO's time (`ScoreRunProps.sinceGo`). Phones start their run on the dot at GO. A race where everyone still in is level (`pack`: Buzzy Bee, Turkey Trot, Star Slice) shows In and Out on the TV while it runs, and places only at the end. `clock: false` hides the countdown for a game
+    and the TV draws the rest from the seed. A run's `seed` is its dice and changes as the course is dealt, so a page remembers the seed it started from apart from the run. Where the course scrolls by itself (Buzzy Bee, Turkey Trot) the TV keeps pace with the phones, not its own clock (`minigames/pace.ts`: the middle of everyone's streamed time into the run, each runner drawn offset by how far its own run is from that), and a phone that starts late (reloaded, back from sleep) catches its run up to GO's time (`ScoreRunProps.sinceGo`). Phones start their run on the dot at GO. A race where everyone still in is level (`pack`: Buzzy Bee, Turkey Trot, Star Slice) shows In (no score) and Out on the TV while it runs, and places only at the end. With a `Field` the field fills the stage and the places are a narrow list beside it; a row that changes place jumps there and glows, rather than sliding over the others (`RaceTv` in `kits/race.tsx`). How the fields fit (Buzzy Bee's name tags, Turkey Trot's lanes, Dash's floors) is plain math in `minigames/field-layout.ts` (`tests/quest-race-fields.test.ts`). `clock: false` hides the countdown for a game
     that isn't about time. **Tiles Race**, **Dash Race**, **Parry Race**, **Slinger
     Race**, **Buzzy Bee Race**, **Turkey Trot Race** and **Star Slice Race** so far, each drawn with its game's
     own drawing (`tiles/draw.ts`, `dash/Board.tsx`, `parry/draw.ts`, `slinger/draw.ts`,
@@ -916,14 +916,14 @@ then marbles: they "won all the marbles".
     or clearing a wave gives a heart back, and Dash's floors come from the seed and the
     depth, so everyone gets the same ones. In Buzzy Bee every bee takes off at GO and a bump is
     out; it's trunks, not time (no clock, a 5 minute cap), and the TV shows everyone's bee in
-    one meadow (`glide` in `shared/buzzybee.ts` moves only the meadow). From trunk 25 the race's
+    one meadow (`glide` in `shared/buzzybee.ts` moves only the meadow), drawn as wide as the stage so the trunks passed stay in view behind, each bee's name beside it and moved up or down where bees bunch up, never covering another (`placeTags`). One meadow rather than a lane each: the bees all fly the same course at the same height range, so lanes would only make each bee tiny. From trunk 25 the race's
     meadow speeds up and the trunks come closer, up to 1.35 times as fast and 0.8 as far apart
     by trunk 60 (`ramp`, `BUZZYBEE_OPTIONS`; by trunks passed, so every phone and the TV's
-    `glide` agree); Buzzy Bee's own page never ramps. In Dash Race the TV draws the floors people are on from the seed (`dashFloor`), side by side stepping down, with everyone's picture on their square. Star Slice Race is sudden death (one heart) with a
+    `glide` agree); Buzzy Bee's own page never ramps. In Dash Race the TV draws the floors people are on from the seed (`dashFloor`, at most 4, the deepest), in a row or in rows, whichever makes them biggest, never overlapping, with everyone's picture and name on their square. Star Slice Race is sudden death (one heart) with a
     steady sky that starts like level 4 and speeds up as it goes (`ramp`): stars, not time, so no clock. In Turkey Trot
     Race Fred sets off by himself at GO and one hit is out; everyone runs the same farm at the same speed, so the last
-    one running wins (metres, no clock). The TV draws the farm from the seed (`glide` in `shared/turkeytrot.ts`) with
-    everyone's turkey on it, the pack in two rows; one that's hit stays down where it fell and scrolls away.
+    one running wins (metres, no clock). The TV draws the farm from the seed (`glide` in `shared/turkeytrot.ts`) in a lane for
+    each turkey (stacked, in two or three columns when that makes them bigger), each with its name and color; one that's hit stays down in its lane, the farm stopped where it fell.
   - **Puzzle race** (`puzzleRace`): everyone gets the same small puzzle from one seed; the
     server rebuilds it and checks each answer, so a win can't be faked. It ends once
     everyone but one has solved it (a duel at the first solve). **Waddles Race**

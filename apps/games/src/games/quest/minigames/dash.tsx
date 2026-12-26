@@ -5,9 +5,10 @@
  * or WASD, and Space to wait.
  *
  * Each phone streams where its hero is after every move (`DashAt`). The TV (`Field`) draws
- * the floors people are on from the seed (`dashFloor`), side by side going down like
- * stairs, with everyone's picture on the square they stand on.
+ * the floors people are on from the seed (`dashFloor`), as big as the stage allows and
+ * never overlapping, with everyone's picture and name on the square they stand on.
  */
+import { cn } from '@webecke/ui';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Hourglass } from 'lucide-react';
 import { useEffect, useId, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { H, W, act, score, type DashState, type Dir } from '../../../../shared/dash';
@@ -15,8 +16,9 @@ import { dashDown, dashFloor, dashRaceRun } from '../../../../shared/quest/minig
 import { keyDirection, useKeys } from '../../arcade/Arcade';
 import { Board, DASH_CELL, Terrain } from '../../dash/Board';
 import { haptic } from '../../waddle/haptics';
-import { scoreRaceScreens, type ScoreFieldProps, type ScoreRunProps } from '../kits/race';
+import { scoreRaceScreens, useBoxSize, type ScoreFieldProps, type ScoreRunProps } from '../kits/race';
 import { inkOn } from '../props';
+import { gridFit } from './field-layout';
 import { RunHud } from './hud';
 
 /** What a phone streams after each move: its floor, where it stands, its hearts, and 1 once it's out. */
@@ -121,24 +123,26 @@ interface Delver {
   hurts: number;
 }
 
-/** The most floors side by side; anyone further up is listed under them. */
+/** The most floors on the TV at once; anyone further up is listed under them. */
 const MAX_FLOORS = 4;
-const VIEW_W = 1600;
-const VIEW_H = 1000;
-const TOP = 74;
-const GAP = 64;
-const STEP_DOWN = 44;
 const BOARD_W = W * DASH_CELL;
 const BOARD_H = H * DASH_CELL;
+/** Room round a board in its own units, for its frame. */
+const PAD = 14;
+
+const rem = () => (typeof document === 'undefined' ? 16 : parseFloat(getComputedStyle(document.documentElement).fontSize) || 16);
 
 /**
- * The race on the TV: the floors people are on, from the seed, side by side and stepping
- * down like stairs (the deepest on the right, its name in gold), and everyone's picture on
- * the square they stand on, ringed in their team's color. A hit flashes red; someone out
- * stays where they fell, in grey.
+ * The race on the TV: the floors people are on, from the seed, as big as the stage allows
+ * and never over one another (in a row, or in rows; the deepest last, its name in gold),
+ * and everyone's picture on the square they stand on, ringed in their team's color, with
+ * their name on the square under it. A hit flashes red; someone out stays where they fell,
+ * in grey.
  */
 function Field({ view, stream, players, colors, people }: ScoreFieldProps) {
   const ids = useId().replace(/:/g, '');
+  const [box, size] = useBoxSize<HTMLDivElement>();
+  const px = useMemo(() => rem(), [size]);
   const delvers = useRef(new Map<string, Delver>());
   const seedRef = useRef(view.seed);
   const [, redraw] = useReducer((n: number) => n + 1, 0);
@@ -187,130 +191,121 @@ function Field({ view, stream, players, colors, people }: ScoreFieldProps) {
   const left = everyone.filter((d) => !d.out && !shown.includes(d.depth));
 
   const n = Math.max(1, shown.length);
-  const k = Math.min((VIEW_W - 40 - GAP * (n - 1)) / (n * BOARD_W), (VIEW_H - TOP - 20 - (left.length ? 50 : 0) - STEP_DOWN * (n - 1)) / BOARD_H);
-  const span = n * BOARD_W * k + GAP * (n - 1);
-  const x0 = (VIEW_W - span) / 2;
-  const place = (i: number) => ({ x: x0 + i * (BOARD_W * k + GAP), y: TOP + i * STEP_DOWN });
-
-  // Everyone's spot in the view, a few on one square sharing it.
-  const R = 40;
-  const tokens = shown.flatMap((depth, i) => {
-    const b = place(i);
-    const here = everyone.filter((d) => d.depth === depth).sort((a, z) => Number(!a.out) - Number(!z.out));
-    const bySquare = new Map<number, typeof here>();
-    for (const d of here) bySquare.set(d.y * W + d.x, [...(bySquare.get(d.y * W + d.x) ?? []), d]);
-    return here.map((d) => {
-      const same = bySquare.get(d.y * W + d.x)!;
-      const j = same.indexOf(d);
-      const m = same.length;
-      const spread = m === 1 ? 0 : 22;
-      const a = (j / m) * Math.PI * 2 - Math.PI / 2;
-      const cx = (d.x + 0.5) * DASH_CELL + Math.cos(a) * spread;
-      const cy = (d.y + 0.5) * DASH_CELL + Math.sin(a) * spread;
-      const r = m === 1 ? R : Math.max(22, R - 7 * (m - 1));
-      return { d, board: i, cx, cy, r, sx: b.x + cx * k, sy: b.y + (cy + r) * k };
-    });
-  });
-
-  // Names under the pictures, in the view's own size so they read at any scale, nudged
-  // down past one another.
-  const TAG_H = 34;
-  const tags: { key: string; x: number; y: number; w: number; text: string; color: string; out: boolean; from: { x: number; y: number } }[] = [];
-  // People on one square share a tag, the ones still in first.
-  const squares = new Map<string, typeof tokens>();
-  for (const t of tokens) {
-    const key = `${t.board}:${t.d.x}:${t.d.y}`;
-    squares.set(key, [...(squares.get(key) ?? []), t]);
-  }
-  const groups = [...squares.values()].map((g) => {
-    const ins = g.filter((t) => !t.d.out);
-    const lead = ins[0] ?? g[0]!;
-    const names = (ins.length ? ins : g).map((t) => firstName(people[t.d.key]?.name ?? 'Someone'));
-    const b = place(lead.board);
-    // Just under the square, so it covers nobody standing on it.
-    return { lead, text: names.join(' · '), sx: b.x + (lead.d.x + 0.5) * DASH_CELL * k, sy: b.y + ((lead.d.y + 1) * DASH_CELL - 4) * k };
-  });
-  for (const g of groups.sort((a, b) => a.sy - b.sy || a.sx - b.sx)) {
-    const w = g.text.length * 14.5 + 22;
-    let y = g.sy;
-    const x = Math.min(VIEW_W - w - 4, Math.max(4, g.sx - w / 2));
-    while (tags.some((o) => Math.abs(o.y - y) < TAG_H + 2 && x < o.x + o.w + 4 && o.x < x + w + 4)) y += TAG_H + 4;
-    tags.push({ key: g.lead.d.key, x, y, w, text: g.text, color: colors?.[g.lead.d.key] ?? '#64748b', out: g.lead.d.out, from: { x: g.sx, y: g.sy } });
-  }
+  const gap = Math.round(px * 1);
+  const label = Math.round(px * 2.4);
+  const below = left.length ? Math.round(px * 2.4) : 0;
+  // In a row, or in rows, whichever gives the biggest boards, each with its name above it.
+  const { cols, width: boardW } = gridFit(n, size.w, size.h - below, { aspect: (BOARD_W + PAD * 2) / (BOARD_H + PAD * 2), gap, extra: label });
+  const boardH = Math.floor((boardW * (BOARD_H + PAD * 2)) / (BOARD_W + PAD * 2));
+  // Board units to screen pixels: names on the squares stay readable at any size.
+  const unit = boardW / (BOARD_W + PAD * 2);
+  const tagPx = Math.min(px * 0.95, Math.max(14, DASH_CELL * unit * 0.34));
+  const font = tagPx / unit;
+  const tagH = font * 1.4;
 
   return (
-    <svg
-      viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
-      className="block"
-      // Wide: well under half the TV, so the places beside it have room for their bars.
-      style={{ aspectRatio: `${VIEW_W} / ${VIEW_H}`, width: `min(42vw, calc((100svh - 9rem) * ${VIEW_W} / ${VIEW_H}))` }}
-      role="img"
-      aria-label={`Everyone in the dungeon: ${shown.map((d) => `floor ${d}`).join(', ')}`}
-    >
-      <defs>
+    <div ref={box} className="flex size-full flex-col items-center justify-center" role="img" aria-label={`Everyone in the dungeon: ${shown.map((d) => `floor ${d}`).join(', ')}`}>
+      <svg width="0" height="0" className="absolute" aria-hidden>
         <filter id={`${ids}-grey`}>
           <feColorMatrix type="saturate" values="0" />
         </filter>
-      </defs>
-      {shown.map((depth, i) => {
-        const b = place(i);
-        return (
-          <g key={depth} className="dash-slide" style={{ transform: `translate(${b.x}px, ${b.y}px)` }}>
-            <text x={(BOARD_W * k) / 2} y={-16} textAnchor="middle" fontSize="40" fontWeight="800" fontFamily="'Space Grotesk', Inter, sans-serif" fill={depth === deepest && n > 1 ? '#f5c542' : '#ffffff'}>
-              Floor {depth}
-            </text>
-            <g transform={`scale(${k})`}>
-              <rect x={-10} y={-10} width={BOARD_W + 20} height={BOARD_H + 20} rx="36" fill="#0b0d12" stroke={depth === deepest && n > 1 ? '#f5c542' : '#ffffff'} strokeOpacity={depth === deepest && n > 1 ? 0.8 : 0.25} strokeWidth="6" />
-              <Terrain state={floors(depth)} />
-              {tokens
-                .filter((t) => t.board === i)
-                .map((t) => {
-                  const color = colors?.[t.d.key] ?? '#64748b';
-                  const pic = people[t.d.key]?.picture;
-                  const clip = `${ids}-c-${t.d.key.replace(/[^a-z0-9]/gi, '')}`;
-                  return (
-                    <g key={t.d.key} className="dash-slide" style={{ transform: `translate(${t.cx}px, ${t.cy}px)` }} opacity={t.d.out ? 0.55 : 1}>
-                      <clipPath id={clip}>
-                        <circle r={t.r} />
-                      </clipPath>
-                      <circle r={t.r + 6} fill={color} />
-                      {pic ? (
-                        <image href={pic} x={-t.r} y={-t.r} width={t.r * 2} height={t.r * 2} clipPath={`url(#${clip})`} preserveAspectRatio="xMidYMid slice" filter={t.d.out ? `url(#${ids}-grey)` : undefined} />
-                      ) : (
-                        <>
-                          <circle r={t.r} fill="#1f2937" />
-                          <text y={t.r * 0.36} textAnchor="middle" fontSize={t.r} fontWeight="800" fontFamily="Inter, sans-serif" fill="#ffffff">
-                            {(people[t.d.key]?.name ?? '?').trim().charAt(0).toUpperCase()}
-                          </text>
-                        </>
-                      )}
-                      {t.d.out && <path d={`M${-t.r * 0.7},${-t.r * 0.7} L${t.r * 0.7},${t.r * 0.7} M${t.r * 0.7},${-t.r * 0.7} L${-t.r * 0.7},${t.r * 0.7}`} stroke="#e5484d" strokeWidth="9" strokeLinecap="round" />}
-                      {t.d.hurts > 0 && !t.d.out && <circle key={t.d.hurts} className="dash-hurt" r={t.r + 10} fill="none" stroke="#e5484d" strokeWidth="14" />}
+      </svg>
+      {boardW > 0 && (
+        <div className="grid" style={{ gridTemplateColumns: `repeat(${cols}, ${boardW}px)`, gap: `${gap}px` }}>
+          {shown.map((depth) => {
+            const gold = depth === deepest && n > 1;
+            const here = everyone.filter((d) => d.depth === depth).sort((a, z) => Number(!a.out) - Number(!z.out));
+            // Who's on each square: a few on one share it, their pictures smaller and around
+            // its middle, and one name tag (those still in first).
+            const bySquare = new Map<number, typeof here>();
+            for (const d of here) bySquare.set(d.y * W + d.x, [...(bySquare.get(d.y * W + d.x) ?? []), d]);
+            const tags: { key: string; x: number; y: number; w: number; text: string; color: string; out: boolean }[] = [];
+            for (const group of [...bySquare.values()].sort((a, b) => a[0]!.y - b[0]!.y || a[0]!.x - b[0]!.x)) {
+              const ins = group.filter((d) => !d.out);
+              const lead = ins[0] ?? group[0]!;
+              // Two names at most, so a crowd's tag stays about its square's size (the list has everyone).
+              const names = (ins.length ? ins : group).map((d) => firstName(people[d.key]?.name ?? 'Someone'));
+              const text = names.length > 2 ? `${names[0]} +${names.length - 1}` : names.join(' · ');
+              const w = text.length * font * 0.6 + font;
+              const x = Math.min(BOARD_W - w, Math.max(0, (lead.x + 0.5) * DASH_CELL - w / 2));
+              // On the bottom of its square, under the picture; nudged down (or up, at the
+              // bottom of the board) past any tag it would cover.
+              let y = (lead.y + 1) * DASH_CELL - tagH;
+              const hits = (yy: number) => tags.some((o) => Math.abs(o.y - yy) < tagH + 2 && x < o.x + o.w + 4 && o.x < x + w + 4);
+              for (let i = 1; hits(y) && i < 12; i++) {
+                const down = y + tagH + 4;
+                y = down + tagH <= BOARD_H ? down : (lead.y + 1) * DASH_CELL - tagH - i * (tagH + 4);
+              }
+              tags.push({ key: lead.key, x, y, w, text, color: colors?.[lead.key] ?? '#64748b', out: lead.out });
+            }
+            return (
+              <div key={depth} className="flex flex-col items-center">
+                <p className={cn('font-heading flex items-center font-bold', gold ? 'text-amber-300' : 'text-white')} style={{ height: `${label}px`, fontSize: `${Math.min(px * 1.6, label * 0.7)}px` }}>
+                  Floor {depth}
+                </p>
+                <svg viewBox={`${-PAD} ${-PAD} ${BOARD_W + PAD * 2} ${BOARD_H + PAD * 2}`} width={boardW} height={boardH} className="block">
+                  <rect x={-PAD + 3} y={-PAD + 3} width={BOARD_W + PAD * 2 - 6} height={BOARD_H + PAD * 2 - 6} rx="36" fill="#0b0d12" stroke={gold ? '#f5c542' : '#ffffff'} strokeOpacity={gold ? 0.9 : 0.35} strokeWidth="6" />
+                  {/* The dungeon's own colors are dark for a phone in the hand: lighter on a TV across the room. */}
+                  <g style={{ filter: 'brightness(1.45)' }}>
+                    <Terrain state={floors(depth)} />
+                  </g>
+                  {here.map((d) => {
+                    const same = bySquare.get(d.y * W + d.x)!;
+                    const j = same.indexOf(d);
+                    const m = same.length;
+                    const spread = m === 1 ? 0 : 22;
+                    const a = (j / m) * Math.PI * 2 + Math.PI;
+                    const r = m === 1 ? 36 : Math.max(20, 36 - 6 * (m - 1));
+                    const cx = (d.x + 0.5) * DASH_CELL + Math.cos(a) * spread;
+                    const cy = (d.y + 0.42) * DASH_CELL + Math.sin(a) * spread;
+                    const color = colors?.[d.key] ?? '#64748b';
+                    const pic = people[d.key]?.picture;
+                    const clip = `${ids}-c-${depth}-${d.key.replace(/[^a-z0-9]/gi, '')}`;
+                    return (
+                      <g key={d.key} className="dash-slide" style={{ transform: `translate(${cx}px, ${cy}px)` }} opacity={d.out ? 0.55 : 1}>
+                        <clipPath id={clip}>
+                          <circle r={r} />
+                        </clipPath>
+                        <circle r={r + 6} fill={color} />
+                        {pic ? (
+                          <image href={pic} x={-r} y={-r} width={r * 2} height={r * 2} clipPath={`url(#${clip})`} preserveAspectRatio="xMidYMid slice" filter={d.out ? `url(#${ids}-grey)` : undefined} />
+                        ) : (
+                          <>
+                            <circle r={r} fill="#1f2937" />
+                            <text y={r * 0.36} textAnchor="middle" fontSize={r} fontWeight="800" fontFamily="Inter, sans-serif" fill="#ffffff">
+                              {(people[d.key]?.name ?? '?').trim().charAt(0).toUpperCase()}
+                            </text>
+                          </>
+                        )}
+                        {d.out && <path d={`M${-r * 0.7},${-r * 0.7} L${r * 0.7},${r * 0.7} M${r * 0.7},${-r * 0.7} L${-r * 0.7},${r * 0.7}`} stroke="#e5484d" strokeWidth="9" strokeLinecap="round" />}
+                        {d.hurts > 0 && !d.out && <circle key={d.hurts} className="dash-hurt" r={r + 10} fill="none" stroke="#e5484d" strokeWidth="14" />}
+                      </g>
+                    );
+                  })}
+                  {/* Each name slides with its picture. */}
+                  {tags.map((t) => (
+                    <g key={t.key} className="dash-slide" style={{ transform: `translate(${t.x}px, ${t.y}px)` }} opacity={t.out ? 0.65 : 1}>
+                      <rect width={t.w} height={tagH} rx={tagH / 2} fill={t.color} stroke="#0b0d12" strokeOpacity="0.5" strokeWidth={font * 0.08} />
+                      <text x={t.w / 2} y={tagH / 2} dominantBaseline="central" textAnchor="middle" fontSize={font} fontWeight="700" fontFamily="Inter, sans-serif" fill={inkOn(t.color)}>
+                        {t.text}
+                      </text>
                     </g>
-                  );
-                })}
-            </g>
-          </g>
-        );
-      })}
-      {tags.map((t) => (
-        <g key={t.key} opacity={t.out ? 0.6 : 1}>
-          {t.y > t.from.y + 12 && <line x1={t.from.x} y1={t.from.y} x2={t.x + t.w / 2} y2={t.y} stroke={t.color} strokeWidth="3" />}
-          <rect x={t.x} y={t.y} width={t.w} height={TAG_H} rx={TAG_H / 2} fill={t.color} />
-          <text x={t.x + t.w / 2} y={t.y + TAG_H / 2 + 9} textAnchor="middle" fontSize="25" fontWeight="700" fontFamily="Inter, sans-serif" fill={inkOn(t.color)}>
-            {t.text}
-          </text>
-        </g>
-      ))}
+                  ))}
+                </svg>
+              </div>
+            );
+          })}
+        </div>
+      )}
       {left.length > 0 && (
-        <text x={VIEW_W / 2} y={VIEW_H - 16} textAnchor="middle" fontSize="30" fontWeight="600" fontFamily="Inter, sans-serif" fill="#cbd5e1">
+        <p className="flex items-end text-center font-semibold text-slate-300" style={{ height: `${below}px`, fontSize: `${px * 1.1}px` }}>
           {[...new Set(left.map((d) => d.depth))]
             .sort((a, b) => b - a)
             .map((d) => `Floor ${d}: ${left.filter((p) => p.depth === d).map((p) => firstName(people[p.key]?.name ?? 'Someone')).join(', ')}`)
             .join('   ·   ')}
-        </text>
+        </p>
       )}
-    </svg>
+    </div>
   );
 }
 
