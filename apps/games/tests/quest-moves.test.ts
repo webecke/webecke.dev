@@ -119,7 +119,7 @@ describe('on Goat Mountain', () => {
   // Seeds 4 and 5 each have a goat ending a move right on the summit.
   const games = [1, 2, 3, 4, 5].map((seed) => eventsOf('mountain', seed * 31));
 
-  it('pays the summit and offers the Box before the slide back down, and Start after it only for a move that ended on the summit', () => {
+  it('pays the summit and offers the Box before the slide back down, which never pays Start', () => {
     let slides = 0;
     let exacts = 0;
     for (const es of games)
@@ -129,11 +129,11 @@ describe('on Goat Mountain', () => {
         const mine = es.slice(0, i).filter((x) => x.piece === e.piece);
         // Right before it: the Box bought or not, after the goat got there.
         expect(mine.at(-1)!.t).toBe('box');
-        // Landed right on the summit (it paid, just before the Box): Start pays right after
-        // the slide. Passed it with steps left: nothing for the slide, on with its steps.
+        // Landed right on the summit (it paid, just before the Box) or passed it with steps
+        // left: either way the slide isn't a landing on Start.
         const exact = mine.at(-2)!.t === 'space' && (mine.at(-2) as { kind: string }).kind === 'summit';
         const after = es.slice(i + 1).filter((x) => x.piece === e.piece);
-        expect(!!after[0] && after[0].t === 'space' && after[0].kind === 'start').toBe(exact);
+        expect(!!after[0] && after[0].t === 'space' && after[0].kind === 'start').toBe(false);
         if (exact) exacts++;
       });
     expect(slides).toBeGreaterThan(2);

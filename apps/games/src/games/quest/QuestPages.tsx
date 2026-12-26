@@ -70,6 +70,7 @@ import { PowerUpIcon } from './art';
 import { ForkArrowBodies, ForkArrowHeads, QuestBoard, WayBadge } from './board/index';
 import { BUBBLE_R, bubbleAt, questShot } from './board/camera';
 import { usePieces } from './board/usePieces';
+import { boxFoot } from './board/motion';
 import { MAP_WORDS, wayDirection } from './maps';
 import { BoxReveal, TheBox } from './box';
 import { Die, type DieFace } from './dice';
@@ -186,12 +187,6 @@ const BOARD_BOX = 104;
 /** Where the bottom of the Box (its footprint's middle) is in its picture, as parts of its size (box.tsx's view). */
 const BOX_FOOT = { x: 0.5175, y: 0.78 };
 
-/** Where the Box's footprint is when it sits on a space: the space's middle, a touch low so it stands on the tile. */
-const boxBase = (map: QuestMap, space: number) => {
-  const s = map.spaces[space]!;
-  return { x: s.x, y: s.y + 6 };
-};
-
 /** The Box standing with its footprint at `base` (scaled by `k` round it), on a space or on its way. */
 function BoxAt({ base, k = 1, tilt = 0 }: { base: { x: number; y: number }; k?: number; tilt?: number }) {
   return (
@@ -204,11 +199,11 @@ function BoxAt({ base, k = 1, tilt = 0 }: { base: { x: number; y: number }; k?: 
 }
 
 /**
- * The Box where it waits, standing on its space: at the summit on Goat Mountain, in the
- * surf on a beach, or in a room's beam on the station.
+ * The Box where it waits: just past the summit's tile on Goat Mountain (so a goat can stand
+ * on it), in the surf on a beach, or in a room's beam on the station.
  */
 function BoxOnSpot({ map, space }: { map: QuestMap; space: number }) {
-  const b = boxBase(map, space);
+  const b = boxFoot(map, space);
   return (
     <g aria-hidden>
       {map.id === 'station' ? (
@@ -259,8 +254,8 @@ const ease = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
  */
 function Delivery({ map, from, to, n }: { map: QuestMap; from: number; to: number; n: number }) {
   const t = useProgress(n, DELIVER_MS * 0.85);
-  const a = boxBase(map, from);
-  const b = boxBase(map, to);
+  const a = boxFoot(map, from);
+  const b = boxFoot(map, to);
   const half = BOARD_BOX / 2;
   if (map.id === 'station') {
     // Out (0 to 0.4), across (0.35 to 0.65), in (0.6 to 1).
@@ -356,8 +351,8 @@ function Board({ v, play, className }: { v: QuestView; play: Playback; className
   const forkShown = fork !== null && play.at[t!.piece]?.to === fork && play.at[t!.piece]!.t >= 1 ? fork : null;
   const box = map.spaces[play.box] ?? map.spaces[v.box.space]!;
   const delivering = play.showing?.t === 'deliver' ? play.showing : null;
-  // Goats stand aside on the Box's space; while it moves, on the space it left and the one it's going to.
-  const boxAt = delivering ? [delivering.from, delivering.to] : [box.id];
+  // Goats stand aside where the Box sits on its tile; while it moves, on the space it left and the one it's going to.
+  const boxAt = !map.boxMoves ? [] : delivering ? [delivering.from, delivering.to] : [box.id];
   const outfit = MAP_WORDS[v.map].outfit;
   // The camera: in close on whoever's turn it is (or the goat hopping), the whole map between turns or when they ask for it.
   const turnOn = t && (v.phase === 'roll' || v.phase === 'fork' || v.phase === 'shop' || v.phase === 'box' || v.phase === 'duel' || v.phase === 'moved');

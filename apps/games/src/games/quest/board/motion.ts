@@ -168,6 +168,17 @@ export function slotOffsets(n: number, x = MAP_W / 2): XY[] {
   });
 }
 
+/**
+ * Where the Box's foot is when it waits at a space. One that moves sits right on its space's
+ * tile, a touch low, and goats there stand beside it (`besideBox`). Goat Mountain's never
+ * moves, and the summit is the end of the climb: a goat that gets there stands on the tile,
+ * so the Box waits just past it, on the slope.
+ */
+export function boxFoot(map: QuestMap, space: number): XY {
+  const s = map.spaces[space]!;
+  return map.boxMoves ? { x: s.x, y: s.y + 6 } : { x: s.x + 90, y: s.y + 14 };
+}
+
 /** How far from the Box's space a goat stands beside the Box, and how much further each next one out. */
 export const BESIDE = 66;
 export const BESIDE_STEP = 44;
@@ -176,7 +187,7 @@ export const BESIDE_STEP = 44;
 export const besideSide = (s: { x: number }) => (s.x + BESIDE + BESIDE_STEP > MOUNTAIN_SAFE.x - 40 ? -1 : 1);
 
 /**
- * Where `n` goats stand on the Box's space, as offsets from the space's middle, so the Box
+ * Where `n` goats stand on the space a Box that moves is on, as offsets from the space's middle, so the Box
  * and every goat show: first one side of it, then the other, then further out, staggered
  * down a little. By the standings, all on the left.
  */

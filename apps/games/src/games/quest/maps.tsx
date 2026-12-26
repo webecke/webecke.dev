@@ -39,7 +39,7 @@ export const MAP_WORDS: Record<MapId, MapWords> = {
   mountain: {
     icon: Mountain,
     blurb: 'Climb a trail to the summit.',
-    box: `The Box waits at the summit. Reach it with ${BOX_PRICE} marbles to buy one, or skip it, then slide back to the start. Land right on the summit for ${BOX_SPACE_MARBLES} marbles.`,
+    box: `The Box waits at the summit. Reach it with ${BOX_PRICE} marbles to buy one, or skip it, then slide back to the start and walk on with any steps you have left. Land right on the summit for ${BOX_SPACE_MARBLES} marbles.`,
     spot: 'the summit',
     landed: 'at the summit',
     ways: ['The steep way', 'The easy way'],

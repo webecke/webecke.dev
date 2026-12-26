@@ -5,8 +5,9 @@
  * they got there, and shuffle over smoothly to make room: before a piece lands where it'll
  * stand, so it lands in its own spot, and after one leaves.
  *
- * On the Box's space (`box`: its space, or both ends while it's delivered) they stand
- * either side of the Box, and a piece hopping past goes round it, beside it, not through.
+ * Where the Box sits on its tile (`box`: its space, or both ends while it's delivered) they
+ * stand either side of it, and a piece hopping past goes round it, beside it, not through.
+ * On Goat Mountain the Box waits past the summit's tile, so they stand on the tile as anywhere.
  *
  * People who reduce motion get the same places without the in-between: no arcs or squash,
  * no shuffling.

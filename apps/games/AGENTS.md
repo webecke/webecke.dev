@@ -882,17 +882,14 @@ then marbles: they "won all the marbles".
   steps left. **Landing on a Box space pays `BOX_SPACE_MARBLES` (10), the Box there or
   not** (a `space` event of kind `boxspot`, or `summit`), first, so the offer comes after
   it with the 10 counted. **Landing on Start pays `START_MARBLES` (8)** (kind `start`;
-  every map's first space, where the goats begin); passing it doesn't, and nor does a
-  rockslide or a gust putting a goat there. The one slide that pays is Goat Mountain's,
-  below, for a move that ended right on the summit.
+  every map's first space, where the goats begin); passing it doesn't, and nor does any
+  slide or gust that puts a goat there, Goat Mountain's from the summit included.
   - **Goat Mountain** (a line): a trail with two forks, each a steep short way and a long
     easy way. The Box waits at the summit, its Box space; a climb always ends there. Landing
     right on it pays the 10, then the offer if they can pay; bought or not, every goat
-    slides back to the start after, then walks on with any steps left. A move that ended
-    right on the summit (no steps left) lands on Start at the bottom: `slideBack` pays Start's
-    8 (`payStart`, the same `space` event of kind `start`) after the slide's `move`, so the
-    TV's playback shows the +8 once the goat is down. A goat that passed the summit with steps
-    left gets nothing for the slide and walks on.
+    slides back to the start after (`slideBack`), then walks on with any steps left, and the
+    space they end on acts. The slide is never a landing on Start and pays nothing; with no
+    steps left the move is over.
   - **Treasure Isles** (a loop, 34 spaces): round a lagoon, two forks over a reef or round
     an island. **Star Station** (a grid, 38 spaces): one-way corridors, five airlock forks.
     On both the Box sits on one of the map's few `boxspot` spaces (3 or 4, spread round
@@ -911,9 +908,10 @@ then marbles: they "won all the marbles".
   - Spaces: marbles, thorns, power-ups, the Shop, duels, surprises and Box spots (`land`
     in `shared/quest/rules.ts`). Each map dresses the tiles its own way (`board/SpaceMark.tsx`),
     except the Box's spaces: the summit, a beach and a room are the same gold tile with a
-    cardboard box on it on every map, the Box there or not. The TV draws the Box standing on its space (`BoxOnSpot`,
-    `Delivery` and `boxBase` in `QuestPages.tsx`; the summit's too), and goats on the
-    Box's space stand either side of it (`goatXY`), on the left only by the standings. The pages' words for each map (fork names, its Box rule,
+    cardboard box on it on every map, the Box there or not. Where the Box moves, the TV draws it standing on its space (`BoxOnSpot`
+    and `Delivery` in `QuestPages.tsx`; `boxFoot` in `board/motion.ts`), and goats on that
+    space stand either side of it (`besideBox`), on the left only by the standings. On Goat
+    Mountain it waits just past the summit's tile, so a goat that gets there stands on the tile. The pages' words for each map (fork names, its Box rule,
     the goats' outfit) are `src/games/quest/maps.tsx`; each map's scene and way between
     spaces are in `board/` (`QuestBoard` picks them). `tests/quest-maps.test.ts` checks
     every map.
@@ -1175,7 +1173,7 @@ then marbles: they "won all the marbles".
   space), and `blown` (a gust) floats straight there through the air; both take
   `slideMs(legs)`, and the camera shows where the slide starts and ends. `showMs` gives a
   move exactly that and `MOVE_REST_MS` more (`movePlan`; the test plays whole games to check
-  it). Pieces on one space stand side by side in the order they got there (on the Box's space either side of the Box, `besideBox`, and one hopping past goes beside it), and shuffle over
+  it). Pieces on one space stand side by side in the order they got there (where the Box sits on the tile, either side of it, `besideBox`, and one hopping past goes beside it), and shuffle over
   smoothly (`SHUFFLE_MS`) to make room before one lands where it'll stand, and to close up
   after one leaves; lower ones are drawn in front by the ground under them. People who reduce
   motion get steps: no arcs, squash or shuffling. The big moments fill the screen (`moments/`): the round

@@ -9,9 +9,9 @@
  * shop when passing the Shop, or to buy or skip the Box when passing or landing on it with
  * the marbles), then whatever the space does (a Box space pays first, Start pays when
  * landed on). On a line map the Box waits at the summit and every goat that reaches it goes
- * back to the start, then on with any steps left (one that ended its move on the summit lands
- * on Start, and Start pays it); on a loop or a grid it's delivered to
- * another spot once bought, and the buyer walks on.
+ * back to the start, then on with any steps left (the slide itself is never a landing on
+ * Start, and pays nothing); on a loop or a grid it's delivered to another spot once bought,
+ * and the buyer walks on.
  *
  * Before round 1 everyone picks (`pick`), while people are still arriving in the room (Quest
  * opens as soon as the host chooses it): solo, each person is their own team at once; with
@@ -43,7 +43,7 @@ export const DOUBLE_ROUNDS = 3;
 export const SPACE_MARBLES = 3;
 /** Landing on a Box space (a Box spot, or Goat Mountain's summit) pays this many marbles, the Box there or not. */
 export const BOX_SPACE_MARBLES = 10;
-/** Landing on the Start space at the end of a move pays this many marbles (so does ending one on Goat Mountain's summit, at the bottom of the slide back). */
+/** Landing on the Start space at the end of a move pays this many marbles. The slide back from Goat Mountain's summit isn't one. */
 export const START_MARBLES = 8;
 export const THORNS = 3;
 /** Duel stakes in marbles: up to this many go from the loser to the winner. */
@@ -894,7 +894,7 @@ function payBoxSpace(d: QuestData): QuestData {
  * At the summit, which a climb always ends on: landing there exactly (no steps left) pays
  * `BOX_SPACE_MARBLES` first. Then the Box is offered if they can pay; either way it's back
  * to the start after, and on up the trail with whatever steps are left (a 6 with 4 to go at
- * the summit walks 4 from the start). With none left, that's a landing on Start, which pays.
+ * the summit walks 4 from the start). With none left, the move is over.
  */
 function summit(d: QuestData, ctx: ActivityCtx): QuestData {
   d = flushMove(d);
@@ -905,10 +905,9 @@ function summit(d: QuestData, ctx: ActivityCtx): QuestData {
 }
 
 /**
- * Back down to the start, in one slide, then on with any steps left. A goat whose move ended
- * right on the summit (no steps left) lands on Start at the bottom, so Start pays it too, after
- * the slide (the TV shows the +8 once it's down). One that passed the summit with steps left
- * gets nothing for the slide and walks on from the start.
+ * Back down to the start, in one slide, then on with any steps left, and the space they end
+ * on does its thing. Sliding to the start is never a landing on it, so it pays nothing: a
+ * goat with no steps left is just back at the start, and its move is over.
  */
 function slideBack(d: QuestData, ctx: ActivityCtx): QuestData {
   const t = d.turn!;
@@ -918,10 +917,10 @@ function slideBack(d: QuestData, ctx: ActivityCtx): QuestData {
   d = setPiece(d, t.piece, { at: start });
   d = { ...d, turn: { ...d.turn!, path: [start] } };
   if (d.turn!.left > 0) return advance(d, ctx);
-  return moved(payStart(d), ctx);
+  return moved(d, ctx);
 }
 
-/** Landing on Start pays `START_MARBLES`. */
+/** Landing on Start, walking, pays `START_MARBLES`. */
 function payStart(d: QuestData): QuestData {
   const t = d.turn!;
   const p = d.pieces[t.piece]!;
