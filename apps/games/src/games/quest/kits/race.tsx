@@ -559,7 +559,36 @@ const ordinal = (n: number) =>
 
 type Row = RaceView["scores"][number];
 
-/** The race on the TV: a row for each player, its bar growing, the rows sliding as places change. */
+
+/**
+ * A field's box on the TV, in CSS pixels: a score race's `Field` fills the room beside the
+ * places and fits its game into it.
+ */
+export function useBoxSize<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const read = () => {
+      const w = el.clientWidth;
+      const h = el.clientHeight;
+      setSize((s) => (s.w === w && s.h === h ? s : { w, h }));
+    };
+    read();
+    const ro = new ResizeObserver(read);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return [ref, size] as const;
+}
+
+/**
+ * The race on the TV: a row for each player, its bar growing. When places change, rows
+ * move to their new place at once (sliding, they'd cross and draw over each other), and
+ * each row that moved glows for a moment. With a `field`, the game takes most of the
+ * stage and the places are a compact list beside it.
+ */
 function RaceTv({
   p,
   show,
@@ -580,7 +609,7 @@ function RaceTv({
   pack?: boolean;
   /** Show the time left (or, with none, how many are still in as the title). */
   clock?: boolean;
-  /** The game itself, drawn on the left with the places beside it. */
+  /** The game itself, filling the stage on the left with the places beside it. */
   field?: ReactNode;
 }) {
   const v = p.view as RaceView;
@@ -598,6 +627,13 @@ function RaceTv({
   const unranked = pack && lives && !over;
   const n = v.scores.length;
   const rank = new Map(order.map((r, i) => [r.seat, i]));
+  // Which rows just moved, so each glows once: a count per seat that goes up with each move.
+  const seen = useRef(new Map<string, { at: number; moves: number }>());
+  for (const [k, i] of rank) {
+    const was = seen.current.get(k);
+    if (!was) seen.current.set(k, { at: i, moves: 0 });
+    else if (was.at !== i) seen.current.set(k, { at: i, moves: was.moves + 1 });
+  }
   const top = Math.max(0, ...v.scores.map((r) => r.score));
   const isOut = (row: Row) => lives && outAt(row, v.runMs) !== null;
   const still = v.scores.filter((row) =>
@@ -613,8 +649,14 @@ function RaceTv({
       : order[0].finished !== null)
       ? order[0].seat
       : null;
-  const rowH = n <= 3 ? 6 : n <= 5 ? 4.5 : n <= 8 ? 3.4 : n <= 12 ? 2.4 : 1.7;
-  const gap = n <= 8 ? 0.6 : 0.3;
+  // Beside a field the list is compact: smaller rows, so it fits a 720p TV too.
+  const rowH = field
+    ? n <= 3 ? 4 : n <= 5 ? 3.4 : n <= 8 ? 2.7 : n <= 12 ? 2 : 1.5
+    : n <= 3 ? 6 : n <= 5 ? 4.5 : n <= 8 ? 3.4 : n <= 12 ? 2.4 : 1.7;
+  const gap = n <= 8 ? (field ? 0.5 : 0.6) : 0.3;
+  const text = field
+    ? rowH >= 3.4 ? "text-2xl" : rowH >= 2.4 ? "text-xl" : "text-base"
+    : rowH >= 4 ? "text-3xl" : rowH >= 2.4 ? "text-2xl" : "text-lg";
   const left = Math.max(0, Math.ceil((endAt - now) / 1000));
   const title = over
     ? winner
@@ -633,21 +675,21 @@ function RaceTv({
     <div
       className={cn(
         "flex h-full items-center justify-center",
-        field ? "gap-8 px-8 pt-16 pb-8" : "flex-col gap-6 px-16 pt-16 pb-8",
+        field ? "gap-6 px-6 pt-16 pb-6" : "flex-col gap-6 px-16 pt-16 pb-8",
       )}
     >
-      {field && <div className="flex h-full min-h-0 shrink-0 items-center py-2">{field}</div>}
+      {field && <div className="relative h-full min-h-0 min-w-0 flex-1">{field}</div>}
       <div
         className={cn(
-          "flex flex-col items-center gap-6",
-          field ? "min-w-0 flex-1" : "w-full",
+          "flex flex-col items-center",
+          field ? "w-[23rem] shrink-0 gap-4" : "w-full gap-6",
         )}
       >
-        <div className="flex flex-col items-center gap-2" role="status">
+        <div className="flex max-w-full flex-col items-center gap-2" role="status">
           <p
             className={cn(
-              "font-heading text-center font-bold whitespace-nowrap tabular-nums",
-              field ? "text-6xl" : "text-7xl",
+              "font-heading text-center font-bold tabular-nums",
+              field ? "text-5xl text-balance break-words" : "text-7xl whitespace-nowrap",
               clock &&
                 !over &&
                 v.phase === "play" &&
@@ -659,13 +701,13 @@ function RaceTv({
           </p>
           {/* It ends when one is left, so the count is the race. */}
           {clock && !over && v.phase === "play" && n > 1 && (
-            <p className="text-3xl font-semibold tabular-nums opacity-85">
+            <p className={cn("font-semibold tabular-nums opacity-85", field ? "text-2xl" : "text-3xl")}>
               {lives ? `${still} still in` : `${n - still} of ${n} solved`}
             </p>
           )}
         </div>
         <ol
-          className="relative w-full max-w-5xl"
+          className={cn("relative w-full", !field && "max-w-5xl")}
           style={{ height: `${n * (rowH + gap)}rem` }}
         >
           {v.scores.map((row) => {
@@ -673,11 +715,13 @@ function RaceTv({
             const i = rank.get(k)!;
             const color = p.colors?.[k] ?? "#64748b";
             const won = k === winner;
+            const moves = seen.current.get(k)?.moves ?? 0;
             return (
               <li
                 key={k}
                 className={cn(
-                  "absolute inset-x-0 flex items-center gap-4 transition-[transform,opacity] duration-500",
+                  "absolute inset-x-0 flex items-center transition-opacity duration-500",
+                  field ? "gap-3" : "gap-4",
                   ((over && !won) || isOut(row)) && "opacity-60",
                 )}
                 style={{
@@ -685,15 +729,31 @@ function RaceTv({
                   transform: `translateY(${i * (rowH + gap)}rem)`,
                 }}
               >
+                {moves > 0 && (
+                  <span
+                    key={moves}
+                    className="quest-race-moved pointer-events-none absolute inset-y-[-0.15rem] -inset-x-2 rounded-2xl"
+                    style={{ background: color }}
+                    aria-hidden
+                  />
+                )}
                 {!unranked && (
-                  <span className="w-10 shrink-0 text-right text-2xl font-bold tabular-nums opacity-70">
+                  <span
+                    className={cn(
+                      "shrink-0 text-right font-bold tabular-nums opacity-70",
+                      field ? "w-7 text-xl" : "w-10 text-2xl",
+                    )}
+                  >
                     {i + 1}
                   </span>
                 )}
                 <span className="relative shrink-0">
                   {won && (
                     <Crown
-                      className="text-(--brand-accent) absolute top-1/2 -left-12 size-9 -translate-y-1/2"
+                      className={cn(
+                        "text-(--brand-accent) absolute top-1/2 -translate-y-1/2",
+                        field ? "-left-9 size-7" : "-left-12 size-9",
+                      )}
                       aria-hidden
                     />
                   )}
@@ -715,12 +775,8 @@ function RaceTv({
                 <span
                   className={cn(
                     "font-heading shrink-0 truncate font-bold",
-                    unranked ? "min-w-0 flex-1" : field ? "w-28" : "w-48",
-                    rowH >= 4
-                      ? "text-3xl"
-                      : rowH >= 2.4
-                        ? "text-2xl"
-                        : "text-lg",
+                    unranked ? "min-w-0 flex-1" : field ? "w-20" : "w-48",
+                    text,
                   )}
                 >
                   {nameOf(p, k)}
@@ -738,15 +794,12 @@ function RaceTv({
                 <span
                   className={cn(
                     "flex shrink-0 items-center justify-end gap-2 font-bold tabular-nums",
-                    field ? "w-28" : "w-36",
-                    rowH >= 4
-                      ? "text-3xl"
-                      : rowH >= 2.4
-                        ? "text-2xl"
-                        : "text-lg",
+                    field ? "min-w-14" : "w-36",
+                    text,
                   )}
                 >
                   {unranked && !isOut(row) ? (
+                    // Still in a pack race: level with everyone else, so no number, just In.
                     <span className="rounded-full bg-emerald-500/25 px-2.5 py-0.5 text-[0.7em] font-bold tracking-wide text-emerald-200 uppercase">
                       In
                     </span>
@@ -760,7 +813,7 @@ function RaceTv({
                       <Check className="size-6 text-emerald-400" aria-hidden />
                     )
                   )}
-                  {show(row)}
+                  {unranked && !isOut(row) ? null : show(row)}
                 </span>
               </li>
             );

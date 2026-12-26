@@ -107,17 +107,15 @@ picked, and opens once the host's Settings fit.
   bounces in and the card glows its color when the maker picks, faces drop in when people
   join and slide away when they leave, and cards glide to their new spots. Anyone not on a
   team waits in a panel at the side. The host shows only as a crown by their name. Along the
-  bottom, "Starting soon", and "Everyone's ready!" when all is set. In The Library the same
-  step says "The Library" and "Study up on the minigames", shows everyone's own picture
-  big with their piece in their pill, and the minigames go by along the bottom.
+  bottom, "Starting soon", and "Everyone's ready!" when all is set.
 - **The phone** (`Pick.tsx`) is one screen. At the top, your team: Make a team if you're
   not on one; once you are, your piece as it'll stand on the board, and if you made the
   team, the grid of pieces and the colors right there (ones another team has are greyed
   and crossed), folded behind Change once both are picked; everyone else on the team sees
   "Ann is picking." Then every team, with Join on the ones with room, and who's not on a
   team yet. The host also has Start, Settings (Quest's settings in a dialog) and Different
-  game (back to the room's lobby with no game picked), and moves people by tapping them on
-  the list: a sheet says where they can go (teams with room, a new team, off their team).
+  game (back to the room's lobby with no game picked), Go to the Library under them (see
+  The Library), and moves people by tapping them on the list: a sheet says where they can go (teams with room, a new team, off their team).
 
 ## A round
 
@@ -361,11 +359,12 @@ others during a duel, or people watching) sees it on the TV.
 ## The Library
 
 **The Library** is Quest's minigames on their own, to study up for a Quest or try one out:
-no board, no dice, no Shop or Box, no marbles and no wins. The host picks it at the top of
-Quest's settings (Full Quest, the default, or The Library) and opens it with Open The
-Library. It needs the TV, like Quest, but **one person is enough** (Full Quest needs two).
-The map, rounds, teams and Bonus Boxes don't apply, so they're hidden; everyone is their
-own piece, for a color, up to 8.
+no board, no dice, no Shop or Box, no marbles and no wins. It isn't a way to play Quest but
+a place to go from its setup: the host's phone has **Go to the Library** under Settings in
+Quest's pick step ("Practice the minigames. Nothing counts. One person is enough."), and it
+opens at once. It needs the TV, like Quest, but **one person is enough** (Full Quest's Start
+needs two). Quest's settings (map, rounds, teams, Bonus Boxes) don't change and don't apply
+here; everyone is their own piece, for a color, up to 8, whatever the teams.
 
 - **The host's phone** has **Spin the wheel** and, under it, **every minigame**: its icon,
   name and how to play. One that doesn't fit how many are here is greyed out, with why
@@ -389,7 +388,9 @@ own piece, for a color, up to 8.
   minigame (one who joins mid-minigame watches it); anyone who leaves is gone from it. If
   the minigame in its intro no longer fits, it's back to the list; a duel whose player left
   gets someone else. The host can go **Back to Quest setup** (to play the full Quest with
-  whoever's here) or **Leave The Library**.
+  whoever's here) or **Leave The Library**. Back in setup, the teams, pieces and colors are
+  as they were before the Library: anyone who left is off their team, and anyone who came
+  in the Library picks like anyone arriving.
 - **Nothing counts:** the room records no winner or history for it.
 
 ## People coming and going

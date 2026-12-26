@@ -5,17 +5,20 @@
  * he's out: no second try. No sound.
  *
  * Each phone streams where its Fred is (`TrotAt`). The TV (`Field`) draws the farm from the
- * seed (`glide`) at the time into the run the phones say (`paceOf`), with everyone's turkey on it. A turkey that's hit
- * stays where it fell, and the farm carries it away behind.
+ * seed (`glide`) at the time into the run the phones say (`paceOf`): a lane each, stacked (in two
+ * or three columns when that makes them bigger), each with its turkey and its name, so every
+ * jump and fall shows. A turkey that's hit stays down in its lane, the farm stopped where it fell.
  */
+import { Avatar, cn } from '@webecke/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FRED_X, GROUND_Y, WORLD_H, WORLD_W, ducking, glide, newRun, press, release, setDown, start, step, type TrotEvent, type TrotState } from '../../../../shared/turkeytrot';
 import { useTrotControls } from '../../turkeytrot/controls';
 import { DAY, NIGHT, advanceFx, draw, drawFarm, drawFred, freshFx, puff, shadow } from '../../turkeytrot/draw';
 import { TrotButtons } from '../../turkeytrot/parts';
 import { haptic } from '../../waddle/haptics';
-import { scoreRaceScreens, type ScoreFieldProps, type ScoreRunProps } from '../kits/race';
+import { scoreRaceScreens, useBoxSize, type ScoreFieldProps, type ScoreRunProps } from '../kits/race';
 import { inkOn } from '../props';
+import { gridFit } from './field-layout';
 import { paceOf, timeOf } from './pace';
 import { screenNow, screenPerf } from '../../../party/clock';
 
@@ -164,30 +167,50 @@ interface Runner {
   heard: number;
   /** Never heard from: waiting at the start, not counted in the farm's pace. */
   quiet?: boolean;
-  /** Hit: its time into the run then, and how far the farm had gone. */
+  /** Hit: its time into the run then, and the farm as it was then (its lane stops there). */
   outAt: number | null;
-  outDist: number | null;
+  farm: TrotState | null;
 }
 
-/** How far the farm had gone `ms` into the run. */
-function distAt(seed: number, ms: number): number {
+/** The farm `ms` into the run: where a turkey that was hit then went down. */
+function farmAt(seed: number, ms: number): TrotState {
   const s = newRun(seed);
   glide(s, ms);
-  return s.dist;
+  return s;
 }
 
 /**
- * The race on the TV: the farm the phones run, from the seed, scrolled to the time since
- * GO, and everyone's turkey on it, a little apart, with their name in their team's color.
- * A turkey that's hit stays down where it fell, and the farm carries it away behind.
+ * What a lane shows of the farm: all of it across, and from just over the top of the
+ * highest jump down into the track (the sky above it is empty).
+ */
+const LANE_TOP = 96;
+const LANE_BOTTOM = 286;
+const LANE_ASPECT = WORLD_W / (LANE_BOTTOM - LANE_TOP);
+
+const rem = () => (typeof document === 'undefined' ? 16 : parseFloat(getComputedStyle(document.documentElement).fontSize) || 16);
+
+/**
+ * The race on the TV: everyone runs the same farm at the same speed, so each turkey has a
+ * lane of its own, one strip each, labelled with its player's face and name in their
+ * team's color: every jump and every fall is plain to see. The farm comes from the seed,
+ * scrolled to the time into the run the phones say (`paceOf`), each turkey a little ahead
+ * or behind by how far its own run is from that. A turkey that's hit stays down in its
+ * lane, which stops where it fell.
  */
 function Field({ view, stream, players, colors, people }: ScoreFieldProps) {
-  const canvas = useRef<HTMLCanvasElement>(null);
+  const [box, size] = useBoxSize<HTMLDivElement>();
+  const lanes = useRef(new Map<string, HTMLCanvasElement>());
   // GO on this page's clock: time's up is the run's length after it.
   const goAt = useMemo(() => screenNow() + view.endsIn - view.runMs, [view]);
-  const live = useRef({ view, goAt, players, colors, people });
-  live.current = { view, goAt, players, colors, people };
+  const live = useRef({ view, goAt, players, colors });
+  live.current = { view, goAt, players, colors };
   const runners = useRef(new Map<string, Runner>());
+  const px = useMemo(() => rem(), [size]);
+  const gap = Math.round(px * 0.6);
+  // In one column, or two or three side by side when that makes each lane bigger.
+  const { cols, width: laneW } = gridFit(players.length, size.w, size.h, { aspect: LANE_ASPECT, gap, most: 3 });
+  const laneH = Math.floor(laneW / LANE_ASPECT);
+  const out = new Set(view.scores.filter((r) => r.finished !== null && r.finished < view.runMs).map((r) => r.seat));
 
   useEffect(() => {
     if (!stream) return;
@@ -197,7 +220,7 @@ function Field({ view, stream, players, colors, people }: ScoreFieldProps) {
       if (typeof y !== 'number' || typeof how !== 'number' || typeof t !== 'number') return;
       const r = runners.current.get(from);
       const heard = screenPerf();
-      if (!r) runners.current.set(from, { y, to: y, how, t, heard, outAt: null, outDist: null });
+      if (!r) runners.current.set(from, { y, to: y, how, t, heard, outAt: null, farm: null });
       else if (r.outAt === null) Object.assign(r, { to: y, how, t, heard, quiet: false });
       const g = runners.current.get(from)!;
       if (how & OUT && g.outAt === null) g.outAt = t;
@@ -211,10 +234,13 @@ function Field({ view, stream, players, colors, people }: ScoreFieldProps) {
     // The seed the farm was dealt from: the run's own `seed` is its dice, and moves on as the course is dealt.
     let farmSeed: number | null = null;
     let stride = 0;
+    const bg = document.createElement('canvas');
+    // Lanes of turkeys that are down, drawn at the size they are: nothing changes there.
+    const still = new WeakMap<HTMLCanvasElement, string>();
     const frame = () => {
       // The screens' clock: the field holds while the party's host has the game paused.
       const now = screenPerf();
-      const { view: v, goAt: go, players: who, colors: tint, people: names } = live.current;
+      const { view: v, goAt: go, players: who, colors: tint } = live.current;
       const dt = prev === null ? 0 : Math.min(0.05, (now - prev) / 1000);
       prev = now;
       if (!farm || farmSeed !== v.seed) {
@@ -231,105 +257,67 @@ function Field({ view, stream, players, colors, people }: ScoreFieldProps) {
       const pace = paceOf(heard, now, sinceGo);
       if (v.phase === 'play' && sinceGo > 0 && pace !== null) glide(f, Math.min(pace, v.runMs));
       stride += dt * (8 + f.speed / 30);
-      const el = canvas.current;
-      const c = el?.getContext('2d');
-      if (el && c) {
+      const out = new Set(v.scores.filter((r) => r.finished !== null && r.finished < v.runMs).map((r) => r.seat));
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      // Everyone still running is on the same farm at the same moment: it's drawn once a
+      // frame, and each of their lanes copies it and adds its turkey.
+      let shared: string | null = null;
+      who.forEach((k, i) => {
+        const el = lanes.current.get(k);
+        const c = el?.getContext('2d');
+        if (!el || !c || !el.clientWidth) return;
         const w = el.clientWidth;
         const h = el.clientHeight;
-        const dpr = Math.min(2, window.devicePixelRatio || 1);
         if (el.width !== Math.round(w * dpr) || el.height !== Math.round(h * dpr)) {
           el.width = Math.round(w * dpr);
           el.height = Math.round(h * dpr);
         }
-        c.setTransform((dpr * w) / WORLD_W, 0, 0, (dpr * w) / WORLD_W, 0, 0);
-        drawFarm(c, f, DAY);
-        const out = new Set(v.scores.filter((r) => r.finished !== null && r.finished < v.runMs).map((r) => r.seat));
-        const running = who.filter((k) => !out.has(k) && runners.current.get(k)?.outAt == null);
-        const shown: { x: number; head: number; name: string; color: string; gone: boolean }[] = [];
-        // The pack spread out in two rows, the back row a little smaller and higher: the fallen
-        // first, then the back row, then the front, so those still running are on top.
-        const back = (k: string) => running.indexOf(k) % 2 === 1;
-        const order = [...who.filter((k) => !running.includes(k)), ...running.filter(back), ...running.filter((k) => !back(k))];
-        for (const k of order) {
-          const i = who.indexOf(k);
-          let r = runners.current.get(k);
-          if (!r) {
-            r = { y: 0, to: 0, how: 0, t: 0, heard: now, quiet: true, outAt: null, outDist: null };
-            if (v.phase === 'play' && sinceGo > 400) runners.current.set(k, r);
-          }
-          // The view says they're out before the stream did: down where the farm is now.
-          if (out.has(k) && r.outAt === null) r.outAt = Math.max(0, Math.min(f.t, r.t || f.t));
-          const gone = r.outAt !== null;
-          let x: number;
-          let ground = GROUND_Y + 1;
-          let scale = 1;
-          if (gone) {
-            r.outDist ??= distAt(v.seed, r.outAt!);
-            x = FRED_X - (f.dist - r.outDist);
-            r.y = Math.max(0, r.y - dt * 220);
-            if (x < -40) continue;
-          } else {
-            const j = running.indexOf(k);
-            // Where its run is against the farm's: a phone a little behind runs a little
-            // further back, so it's where it really is among the bales.
-            const behind = r.quiet ? 0 : Math.max(-40, Math.min(40, ((timeOf({ t: r.t, heard: r.heard, out: false }, now) - f.t) * f.speed) / 1000));
-            // Spread only a little (40 units at most, so nobody's cut off at the left edge), so
-            // each still jumps where the bales are.
-            const apart = running.length > 1 ? Math.min(10, 40 / (running.length - 1)) : 0;
-            x = FRED_X + (j - (running.length - 1) / 2) * apart + behind;
-            if (back(k)) [ground, scale] = [GROUND_Y - 9, 0.82];
-            r.y += (r.to - r.y) * Math.min(1, dt * 16);
-          }
-          const color = tint?.[k] ?? '#64748b';
-          c.save();
-          c.globalAlpha = gone ? 0.7 : 1;
-          if (scale === 1) shadow(c, x, 30, r.y);
-          // A ring of the team's color on the ground under him.
-          c.beginPath();
-          c.ellipse(x, ground + 2, 17 * scale, 5 * scale, 0, 0, Math.PI * 2);
-          c.lineWidth = 3;
-          c.strokeStyle = color;
-          c.stroke();
-          const low = !gone && (r.how & DUCK) !== 0;
-          drawFred(c, x, ground, { y: r.y * scale, ducking: low, airborne: !gone && (r.how & AIR) !== 0, hurt: gone, stride: stride + i * 0.7, squash: 0, idle: v.phase === 'play' ? 0 : now, blink: false }, scale);
-          c.restore();
-          shown.push({ x, head: ground - (r.y + (low ? 28 : 44)) * scale, name: firstName(names[k]?.name ?? 'Someone'), color, gone });
+        const size = `${el.width}x${el.height}`;
+        const scale = (dpr * w) / WORLD_W;
+        let r = runners.current.get(k);
+        if (!r) {
+          r = { y: 0, to: 0, how: 0, t: 0, heard: now, quiet: true, outAt: null, farm: null };
+          if (v.phase === 'play' && sinceGo > 400) runners.current.set(k, r);
         }
-        // Names in the sky above the pack, in rows, each tied to its turkey by a thin line.
-        c.font = 'bold 13px system-ui, sans-serif';
-        c.textBaseline = 'middle';
-        const H = 20;
-        const GAP = 5;
-        let tx = 10;
-        let ty = 70;
-        const tags = shown.sort((a, b) => a.x - b.x).map((t) => {
-          const tw = c.measureText(t.name).width + 12;
-          if (tx + tw > WORLD_W * 0.62 && tx > 10) {
-            tx = 10;
-            ty -= H + GAP;
+        // The view says they're out before the stream did: down where the farm is now.
+        if (out.has(k) && r.outAt === null) r.outAt = Math.max(0, Math.min(f.t, r.t || f.t));
+        const gone = r.outAt !== null;
+        let x = FRED_X;
+        if (gone) {
+          // Down where he fell: his lane's farm stops there, and once he's down it stays as it is.
+          if (r.y === 0 && still.get(el) === size) return;
+          r.farm ??= farmAt(v.seed, r.outAt!);
+          r.y = Math.max(0, r.y - dt * 220);
+          if (r.y === 0) still.set(el, size);
+          c.setTransform(scale, 0, 0, scale, 0, -LANE_TOP * scale);
+          drawFarm(c, r.farm, DAY);
+        } else {
+          // Where its run is against the farm's: a phone a little behind runs a little
+          // further back, so it's where it really is among the bales.
+          x += r.quiet ? 0 : Math.max(-40, Math.min(40, ((timeOf({ t: r.t, heard: r.heard, out: false }, now) - f.t) * f.speed) / 1000));
+          r.y += (r.to - r.y) * Math.min(1, dt * 16);
+          if (shared !== size) {
+            if (bg.width !== el.width || bg.height !== el.height) [bg.width, bg.height] = [el.width, el.height];
+            const b = bg.getContext('2d')!;
+            b.setTransform(scale, 0, 0, scale, 0, -LANE_TOP * scale);
+            drawFarm(b, f, DAY);
+            shared = size;
           }
-          const tag = { ...t, w: tw, left: tx, at: ty };
-          tx += tw + GAP;
-          return tag;
-        });
-        for (const t of tags) {
-          c.save();
-          c.globalAlpha = t.gone ? 0.55 : 1;
-          c.strokeStyle = t.color;
-          c.lineWidth = 2;
-          c.beginPath();
-          c.moveTo(t.left + t.w / 2, t.at + H / 2);
-          c.lineTo(t.x, t.head);
-          c.stroke();
-          c.fillStyle = t.color;
-          c.beginPath();
-          c.roundRect(t.left, t.at - H / 2, t.w, H, H / 2);
-          c.fill();
-          c.fillStyle = inkOn(t.color);
-          c.fillText(t.name, t.left + 6, t.at + 0.5);
-          c.restore();
+          c.setTransform(1, 0, 0, 1, 0, 0);
+          c.drawImage(bg, 0, 0);
+          c.setTransform(scale, 0, 0, scale, 0, -LANE_TOP * scale);
         }
-      }
+        const color = tint?.[k] ?? '#64748b';
+        shadow(c, x, 30, r.y);
+        // A ring of the team's color on the ground under him.
+        c.beginPath();
+        c.ellipse(x, GROUND_Y + 3, 17, 5, 0, 0, Math.PI * 2);
+        c.lineWidth = 3;
+        c.strokeStyle = color;
+        c.stroke();
+        const low = !gone && (r.how & DUCK) !== 0;
+        drawFred(c, x, GROUND_Y + 1, { y: r.y, ducking: low, airborne: !gone && (r.how & AIR) !== 0, hurt: gone, stride: stride + i * 0.7, squash: 0, idle: v.phase === 'play' ? 0 : now, blink: false });
+      });
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
@@ -337,14 +325,41 @@ function Field({ view, stream, players, colors, people }: ScoreFieldProps) {
   }, []);
 
   return (
-    <canvas
-      ref={canvas}
-      className="block rounded-3xl shadow-[0_20px_60px_-20px_rgb(0_0_0/0.8)]"
-      // The farm is wide: well under half the TV, so the places beside it have room, bars and all, at the end.
-      style={{ aspectRatio: `${WORLD_W} / ${WORLD_H}`, width: `min(42vw, calc((100svh - 9rem) * ${WORLD_W} / ${WORLD_H}))` }}
-      role="img"
-      aria-label="Everyone's turkey running across the same farm"
-    />
+    <div ref={box} className="flex size-full items-center justify-center" role="img" aria-label="Everyone's turkey running the same farm, each in a lane of their own">
+      {laneH > 0 && (
+        <div className="grid" style={{ gridTemplateColumns: `repeat(${cols}, ${laneW}px)`, gap: `${gap}px` }}>
+          {players.map((k) => {
+            const color = colors?.[k] ?? '#64748b';
+            const gone = out.has(k) || runners.current.get(k)?.outAt != null;
+            const name = firstName(people[k]?.name ?? 'Someone');
+            // The label sits in the lane's sky, top right, where nothing on the course reaches.
+            const tag = Math.max(px * 1.6, Math.min(laneH * 0.24, px * 2.6));
+            return (
+              <div key={k} className={cn('relative transition-opacity duration-500', gone && 'opacity-60')} style={{ width: `${laneW}px`, height: `${laneH}px` }}>
+                <canvas
+                  ref={(el) => {
+                    if (el) lanes.current.set(k, el);
+                    else lanes.current.delete(k);
+                  }}
+                  className="block size-full rounded-2xl shadow-[0_10px_30px_-12px_rgb(0_0_0/0.8)]"
+                />
+                <div className="pointer-events-none absolute inset-0 rounded-2xl border-4" style={{ borderColor: color }} />
+                <div
+                  className="absolute top-2 right-2 flex max-w-[70%] items-center gap-2 rounded-full py-0.5 pr-3 pl-0.5 shadow-md"
+                  style={{ background: color, color: inkOn(color), height: `${tag}px` }}
+                >
+                  <span className="block shrink-0 rounded-full ring-2 ring-white/70" style={{ width: `${tag - 4}px`, height: `${tag - 4}px` }}>
+                    <Avatar name={name} src={people[k]?.picture ?? null} className="size-full" />
+                  </span>
+                  <span className="font-heading truncate font-bold" style={{ fontSize: `${tag * 0.55}px` }}>{name}</span>
+                  {gone && <span className="shrink-0 rounded-full bg-black/35 px-2 font-bold tracking-wide text-white uppercase" style={{ fontSize: `${tag * 0.38}px` }}>Out</span>}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
   );
 }
 

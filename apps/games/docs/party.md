@@ -108,8 +108,11 @@ people can rejoin from the lobby, as a new seat.
 - The host can **hand host** to any seat, a guest included.
 - If the host's seat has been offline for 2 minutes, any seat can **take host**, so a
   dead phone doesn't stall the room.
-- The host can **end the party** (in the lobby, under Leave the party, after a confirm).
-  A game still going ends with nobody winning; wins already counted stay. Every phone and
+- The host can **end the party**, after a confirm: in the lobby, under Leave the party,
+  and during any game from the room's **party menu** (the ⋮ beside This screen is the TV
+  at the top of the phone; `src/party/RoomMenu.tsx`), which also has Leave the party for
+  anyone seated. A game that opens early (Quest's pick step and The Library) replaces the
+  lobby, so that menu is the way out there. A game still going ends with nobody winning; wins already counted stay. Every phone and
   TV is told it's over (`gone`, and their pages say the host ended it), and the room keeps
   nothing open. Its row gets `ended_at`, so its code is free again at once and it stops
   counting toward the opener's 5 rooms.
