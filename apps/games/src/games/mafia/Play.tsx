@@ -360,7 +360,7 @@ export function DayPanel(props: PlayProps) {
       {g.closing && (
         <div className="bg-highlight text-highlight-foreground flex items-center justify-between gap-3 rounded-2xl p-3" role="status">
           <span className="font-semibold">
-            {g.waiting === 0 ? 'All the votes are in. Last chance to change yours…' : `${g.hostName} is closing the vote. Last chance to vote or switch…`}
+            {g.waiting === 0 ? 'All the votes are in. Last chance to change yours…' : 'The vote is closing. Last chance to vote or switch…'}
           </span>
           <Countdown timeLeft={g.timeLeft} stamp={stamp} urgentAt={10} />
         </div>

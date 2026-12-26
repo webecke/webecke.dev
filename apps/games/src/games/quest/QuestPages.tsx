@@ -1051,7 +1051,7 @@ export function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; roo
       );
       const status = (
         <>
-          {mg.ready.length} of {mg.players.length} ready · {host ? 'start when you like' : `waiting for ${room.hostName || 'the host'} to start`}
+          {mg.ready.length} of {mg.players.length} ready{host && ' · start when you like'}
         </>
       );
       const people = Object.fromEntries(v.pieces.flatMap((p) => p.players.map((q) => [q.key, { name: q.name, picture: q.picture }])));
@@ -1335,7 +1335,6 @@ function Over({ v }: { v: QuestView }) {
   return (
     <Panel>
       <p className="font-heading text-3xl font-bold text-balance">{winnerLine(v)}</p>
-      <p className="text-muted-foreground">The host picks what’s next.</p>
     </Panel>
   );
 }
@@ -1732,12 +1731,6 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
   // A team as the big moments show it: its piece in its color, and its name.
   const who = (i: number): Who => ({ name: pieceName(v.pieces[i], i), token: v.pieces[i]?.token ?? null, color: colorOf(v.pieces[i]) });
   const pieceOfKey = (k: string) => v.pieces.findIndex((p) => p.players.some((q) => q.key === k));
-  // Who starts the minigame: the room's host now, in their team's color if they're on one.
-  const hostWho = (): Who => {
-    const seat = room.seats.find((s) => s.key === room.host);
-    const i = pieceOfKey(room.host);
-    return { name: room.hostName || 'The host', picture: seat?.picture ?? null, color: i >= 0 ? colorOf(v.pieces[i]) : undefined };
-  };
   // The payout: who gets what, when each marble lands, and when it started, shared by the
   // moment's purses and the standings beside it so they tick up together.
   const pay = v.phase === 'payout' ? v.payout : null;
@@ -1775,7 +1768,6 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
             canMake={v.pieces.length < MAX_PIECES}
             code={room.code}
             joinAt={location.host}
-            host={room.hostName || 'The host'}
             tools={
               <Button variant="ghost" size="icon" aria-label={full.on ? 'Leave full screen' : 'Full screen'} onClick={full.toggle} className={cn('text-white hover:bg-white/10', !full.can && 'hidden')}>
                 <Maximize />
@@ -1815,7 +1807,6 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
           const i = pieceOfKey(k);
           return { name: people[k]?.name ?? '', picture: people[k]?.picture ?? null, color: i >= 0 ? colorOf(v.pieces[i]) : undefined, ready: mg.ready.includes(k) };
         })}
-        host={hostWho()}
         lines={howToLines(MINIGAMES[mg.id], { double: v.double, teams: v.settings.teams !== 'solo' })}
         practice={mg.practice ? { name: people[mg.practice]?.name ?? '' } : null}
         teams={

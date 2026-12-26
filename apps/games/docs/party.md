@@ -155,7 +155,9 @@ Between games, the room is in its **lobby**. A new room has no game picked:
 - **Phones** show who's here, the wins, and a Join box for anyone not seated. The host's
   has **Pick a game**, which opens the list of every game on the shelf: its icon, what it
   is, how many play, and a note when it can't start now ("Needs a TV", "Needs 2 more",
-  "People opt in"). Everyone else's says the host is picking.
+  "People opt in"). Everyone else's says "You're in." once they're seated, and never that
+  the host is picking or getting a game ready; after a game, only the host's phone has What
+  next?. The crown by the host's name in the list is the only sign of who the host is.
 - **The TV** shows the code, who's here and the wins, and the games on the shelf going
   by along the bottom (still, for people who reduce motion). After a game, it says how
   the last one went.

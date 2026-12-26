@@ -102,8 +102,8 @@ picked, and opens once the host's Settings fit.
 - **The TV** (`Picking`, `moments/Picking.tsx`) shows the room's code big, top right, for
   anyone still to join, and every team as a card: its piece pops in and the card turns its
   color when the maker picks, people's faces drop in under it when they join and slide
-  away when they leave, and anyone not on a team waits at the side. Along the bottom, "Ann
-  starts it when everyone's in", and "Everyone's ready! Ann starts it." when all is set.
+  away when they leave, and anyone not on a team waits at the side. Along the bottom,
+  "Everyone's ready!" when all is set (it never says who starts it).
 - **The phone** (`Pick.tsx`) is one screen. At the top, your team: Make a team if you're
   not on one; once you are, your piece as it'll stand on the board, and if you made the
   team, the grid of pieces and the colors right there (ones another team has are greyed
@@ -135,11 +135,11 @@ picked, and opens once the host's Settings fit.
    higher) and a short buzz at 0 if nobody chose; the phone that must choose buzzes at 10
    and at 5 (where phones can, and not with buzzing turned off), and its seconds go red and
    pulse for the last 5. Phones make no sound. A goat nobody holds gets none of it.
-4. **The minigame.** The TV shows its name, a one-line how-to, the controls, who's ready
-   and that it's waiting for the host; phones say Ready ("2 of 4 ready · waiting for Ann
-   to start"). There's no clock: it starts once everyone playing is ready, or when the host
-   taps Start, ready or not (`{ t: 'start' }`, only the host's, only on the intro card).
-   If the host's phone has been away 2 minutes, the card lets anyone take over as host and
+4. **The minigame.** The TV shows its name, a one-line how-to, the controls and who's
+   ready; phones say Ready ("2 of 4 ready"; the host's adds "start when you like").
+   Neither says it's waiting on the host. There's no clock: it starts once everyone
+   playing is ready, or when the host taps Start, ready or not (`{ t: 'start' }`, only the
+   host's, only on the intro card). If the host's phone has been away 2 minutes, the card lets anyone take over as host and
    start it. Then phones and TV switch to the minigame, with a thin Quest strip (round,
    marbles) on the TV.
 5. **Pay out.** The TV shows the places and the marbles go up: 10 for first, then 7, 5, 3,
@@ -364,15 +364,15 @@ own piece, for a color, up to 8.
 - **The host's phone** has **Spin the wheel** and, under it, **every minigame**: its icon,
   name and how to play. One that doesn't fit how many are here is greyed out, with why
   (Dial needs 3). A duel-only minigame (none yet) with more than two here asks the host who
-  plays, or picks two at random. Everyone else's phone shows the same list to read while
-  the host picks.
+  plays, or picks two at random. Everyone else's phone shows the same list ("Every
+  minigame") to read up on, without saying the host is picking.
 - **Spin the wheel** spins Quest's wheel on the TV, picking from every minigame that fits,
   the ones not played yet first, so they all come up before any comes again. A minigame
   picked from the list counts as played too.
 - **A minigame plays as in Quest:** its intro card (how to play, I'm ready, the host's
   Start, Practice, and the host's A different minigame, which goes back to the list), the
   minigame, then its places on the TV and every phone. The host gets **Play again** (the
-  same minigame, a fresh seed) or **Pick another**.
+  same minigame, a fresh seed) or **Pick another**; nobody else is told what's next.
 - **The TV** shows "The Library", the room's code, every minigame (greyed where it doesn't
   fit) and who's here, then the wheel, the intro, the minigame and its places.
 - **One player:** a score race runs until you're out (or time's up), and a puzzle race
