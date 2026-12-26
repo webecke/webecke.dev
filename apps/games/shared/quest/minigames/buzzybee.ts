@@ -29,6 +29,11 @@ export const buzzybee = scoreRace({
   name: 'Buzzy Bee Race',
   how: 'Flap through the gaps in the trunks. One bump and you’re out. After 25 trunks the meadow speeds up. Most trunks wins: the last bee flying.',
   controls: 'Tap anywhere to flap, or Space',
+  tips: [
+    'Everyone flies the same meadow, so whoever passes the most trunks lasts longest.',
+    'Little taps beat big flaps: aim for the middle of each gap.',
+    'Watch for trunk 25. Everything speeds up there, so get ready.',
+  ],
   runMs: BUZZYBEE_RUN_MS,
   maxScore: BUZZYBEE_MAX_SCORE,
 });

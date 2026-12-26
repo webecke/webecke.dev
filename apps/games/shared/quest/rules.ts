@@ -222,6 +222,12 @@ export interface QuestData {
   wheel?: Wheel | null;
   /** Who said Ready on the intro card: once everyone playing has, it starts (or when the host taps Start). */
   ready: string[];
+  /**
+   * The room is practicing the intro's minigame: who started it, or null (missing in games
+   * from before). Each phone plays its own run (src/games/quest/Practice.tsx); nothing here
+   * changes but this, so practice never touches the real one. Start and Ready wait for it to end.
+   */
+  practice?: string | null;
   /** Minigames played, so none comes back until all have. */
   played: MinigameId[];
   /** The last minigame's places (piece indexes, each list a tie) and marbles. */
@@ -248,6 +254,9 @@ export type QuestMessage =
   | { t: 'duel'; piece: number; stakes: Stakes }
   | { t: 'pass' }
   | { t: 'ready' }
+  /** On the intro card: the room practices its minigame (anyone playing it), or stops (anyone in the game, or the host). */
+  | { t: 'practice' }
+  | { t: 'endPractice' }
   /** The host starts the round's minigame from its intro card, ready or not. */
   | { t: 'start' }
   | { t: 'skip' }
@@ -300,6 +309,8 @@ export function parseMessage(raw: unknown): QuestMessage | null {
     case 'done':
     case 'pass':
     case 'ready':
+    case 'practice':
+    case 'endPractice':
     case 'start':
     case 'skip':
     case 'make':
@@ -1074,7 +1085,7 @@ function pickMinigame(d: QuestData, ctx: ActivityCtx, not?: MinigameId): QuestDa
   if (!pick) return endRound(d, ctx, null);
   const played = fresh.length ? [...d.played, pick] : [pick];
   const wheel = makeWheel({ pick, fits, round: d.round, at: nowOf(ctx), again: !!not });
-  return { ...d, phase: 'wheel', until: nowOf(ctx) + wheel.ms, wheel, ready: [], played, mg: { id: pick, data: null, players, duel: null } };
+  return { ...d, phase: 'wheel', until: nowOf(ctx) + wheel.ms, wheel, ready: [], practice: null, played, mg: { id: pick, data: null, players, duel: null } };
 }
 
 function startMinigame(d: QuestData, ctx: ActivityCtx): QuestData {
@@ -1090,7 +1101,7 @@ function startMinigame(d: QuestData, ctx: ActivityCtx): QuestData {
     players.map((k) => ({ key: k, ...d.people[k]! })),
     ctx,
   );
-  return { ...d, phase: 'minigame', until: null, wheel: null, mg: { ...mg, data, players } };
+  return { ...d, phase: 'minigame', until: null, wheel: null, practice: null, mg: { ...mg, data, players } };
 }
 
 /** After every change to a running minigame: if it's over, pay out. */
@@ -1158,6 +1169,26 @@ function afterPayout(d: QuestData, ctx: ActivityCtx): QuestData {
 
 // ---------- Messages, the clock, people ----------
 
+const PRACTICING = 'Everyone’s practicing: end practice first.';
+
+/**
+ * Practice on the intro card: anyone playing the minigame starts it for the whole room, and
+ * anyone in the game (or the host) ends it, back to the card with who's ready as it was. It
+ * rolls nothing and changes nothing else, so the real minigame is the same either way. If
+ * everyone left is ready when it ends (the last one who wasn't left meanwhile), it starts.
+ */
+function practice(d: QuestData, seat: string, host: boolean, on: boolean, ctx: ActivityCtx): ActivityChange<QuestData> {
+  if (d.phase !== 'intro' || !d.mg) return { error: 'There’s no minigame to practice.' };
+  if (on) {
+    if (!d.mg.players.includes(seat)) return { error: 'Only those playing it can practice.' };
+    return { data: d.practice ? d : { ...d, practice: seat } };
+  }
+  if (!host && pieceOf(d, seat) < 0) return { error: 'Only those in the game can end practice.' };
+  if (!d.practice) return { data: d };
+  const back = { ...d, practice: null };
+  return { data: allReady(back) ? startMinigame(back, ctx) : back };
+}
+
 /** A message from a seat. `tvs`: how many TVs are here, when the room says (Start needs one). */
 export function apply(d: QuestData, seat: string, host: boolean, msg: QuestMessage, ctx: ActivityCtx, tvs?: number): ActivityChange<QuestData> {
   if (d.phase === 'pick') return applyPick(d, seat, host, msg, ctx, tvs);
@@ -1174,17 +1205,21 @@ export function apply(d: QuestData, seat: string, host: boolean, msg: QuestMessa
   }
   if (msg.t === 'ready') {
     if (d.phase !== 'intro' || mine < 0 || d.ready.includes(seat)) return { data: d };
+    if (d.practice) return { error: PRACTICING };
     const next = { ...d, ready: [...d.ready, seat] };
     return { data: allReady(next) ? startMinigame(next, ctx) : next };
   }
+  if (msg.t === 'practice' || msg.t === 'endPractice') return practice(d, seat, host, msg.t === 'practice', ctx);
   if (msg.t === 'start') {
     if (!host) return { error: 'Only the host can start the minigame.' };
     if (d.phase !== 'intro') return { error: 'There’s no minigame to start.' };
+    if (d.practice) return { error: PRACTICING };
     return { data: startMinigame(d, ctx) };
   }
   if (msg.t === 'skip') {
     if (!host) return { error: 'Only the host can skip a minigame.' };
     if (d.phase !== 'intro') return { error: 'There’s no minigame to skip.' };
+    if (d.practice) return { error: PRACTICING };
     return { data: pickMinigame(d, ctx, d.mg!.id) };
   }
   const t = d.turn;
@@ -1310,7 +1345,8 @@ export function leave(d: QuestData, seat: string, ctx: ActivityCtx): QuestData {
   if (d.phase === 'wheel') return relineup(d, ctx);
   if (d.phase === 'intro') {
     d = relineup(d, ctx);
-    if (allReady(d)) return startMinigame(d, ctx);
+    // While practicing, it waits for End practice.
+    if (allReady(d) && !d.practice) return startMinigame(d, ctx);
   }
   return d;
 }
@@ -1375,6 +1411,8 @@ export interface QuestView {
     out: string[];
     duel: Running['duel'];
     ready: string[];
+    /** On the intro card: the room is practicing it, started by this seat; or null. */
+    practice: string | null;
     /** Its own view, while it runs. */
     view: unknown;
   } | null;
@@ -1442,6 +1480,7 @@ export function view(d: QuestData, looking: Looking): QuestView {
             out: mg.duel ? [] : everyone(d).filter((k) => !mg.players.includes(k)),
             duel: mg.duel,
             ready: d.ready,
+            practice: d.phase === 'intro' ? (d.practice ?? null) : null,
             view: d.phase === 'minigame' ? game.view(mg.data, looking) : null,
           }
         : null,

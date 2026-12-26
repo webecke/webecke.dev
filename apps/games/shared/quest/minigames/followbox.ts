@@ -110,6 +110,12 @@ export const followbox = watchGame<FollowQuestion, number>({
   name: 'Follow the Box',
   how: 'A marble goes under a Box, then the Boxes shuffle. Which one is it under?',
   controls: 'Tap the Box it’s under',
+  tips: [
+    'Each round has more swaps, and they get faster. The last round has 4 Boxes.',
+    'The right Box scores 5, plus 2 for a quick answer or 1 for a fairly quick one.',
+    'Keep your eyes on one Box, not the marble.',
+    'Most points after all the rounds wins.',
+  ],
   rounds: FOLLOW_ROUNDS.length,
   question: followQuestion,
   showMs: followShowMs,

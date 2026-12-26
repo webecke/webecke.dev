@@ -969,6 +969,128 @@ describe('a round’s minigame', () => {
   });
 });
 
+describe('practice on the intro card', () => {
+  /** On the intro card with a minigame that has a seed (its run comes from the room's dice). */
+  const atIntro = (): QuestData => {
+    const d = toIntro(firstTurn(begin(['Ann', 'Ben', 'Cat'])));
+    return { ...d, mg: { ...d.mg!, id: 'tiles' } };
+  };
+  /** Dice that fail the test if anything rolls them. */
+  const noDice = (): ActivityCtx => ({ now: new Date(t), rand: () => { throw new Error('practice rolled the room’s dice'); } });
+  const tryAs = (d: QuestData, seat: string, msg: QuestMessage, host = false) => apply(d, seat, host, msg, noDice());
+
+  it('reads the messages', () => {
+    expect(parseMessage({ t: 'practice' })).toEqual({ t: 'practice' });
+    expect(parseMessage({ t: 'endPractice' })).toEqual({ t: 'endPractice' });
+  });
+
+  it('puts the whole room into practice when anyone playing taps it, and every page sees it', () => {
+    let d = atIntro();
+    d = send(d, 'ben', { t: 'practice' });
+    expect(d.practice).toBe('ben');
+    expect(d.phase).toBe('intro');
+    for (const seat of ['ann', 'ben', 'cat', null]) expect(view(d, looking(seat)).minigame!.practice).toBe('ben');
+    // A second tap, from anyone, changes nothing: it's on already, still Ben's.
+    expect(send(d, 'cat', { t: 'practice' })).toBe(d);
+    // It's in the saved game, so a phone that reloads (later, with the room's next view) comes back into it.
+    t += 30_000;
+    expect(view(d, looking('cat')).minigame!.practice).toBe('ben');
+    expect(view(atIntro(), looking('cat')).minigame!.practice).toBeNull();
+  });
+
+  it('lets only those playing it start practice, and anyone in the game (or the host) end it', () => {
+    let d = atIntro();
+    // Cat sits this one out (as with uneven teams): they can't start it, but can end it.
+    d = { ...d, mg: { ...d.mg!, players: ['ann', 'ben'] } };
+    expect(tryAs(d, 'cat', { t: 'practice' })).toEqual({ error: 'Only those playing it can practice.' });
+    expect(tryAs(d, 'zed', { t: 'practice' })).toEqual({ error: 'Only those playing it can practice.' });
+    d = send(d, 'ann', { t: 'practice' });
+    expect(tryAs(d, 'zed', { t: 'endPractice' })).toEqual({ error: 'Only those in the game can end practice.' });
+    expect(send(d, 'cat', { t: 'endPractice' }).practice).toBeNull();
+    // A host who isn't on a team can end it too.
+    expect(send(d, 'zed', { t: 'endPractice' }, true).practice).toBeNull();
+    // Ending it when it's already over (two phones at once) changes nothing.
+    const back = send(d, 'ben', { t: 'endPractice' });
+    expect(send(back, 'ann', { t: 'endPractice' })).toBe(back);
+  });
+
+  it('is only on the intro card', () => {
+    const d = firstTurn(begin(['Ann', 'Ben', 'Cat']));
+    expect(d.phase).toBe('roll');
+    expect(tryAs(d, 'ann', { t: 'practice' })).toEqual({ error: 'There’s no minigame to practice.' });
+    expect(tryAs(toWheel(d), 'ann', { t: 'practice' })).toEqual({ error: 'There’s no minigame to practice.' });
+  });
+
+  it('holds Start, Ready and a different minigame until it ends, and keeps who was ready', () => {
+    let d = atIntro();
+    d = send(d, 'cat', { t: 'ready' });
+    d = send(d, 'ann', { t: 'practice' });
+    expect(tryAs(d, 'ann', { t: 'start' }, true)).toEqual({ error: expect.stringContaining('practicing') });
+    expect(tryAs(d, 'ben', { t: 'ready' })).toEqual({ error: expect.stringContaining('practicing') });
+    expect(tryAs(d, 'ann', { t: 'skip' }, true)).toEqual({ error: expect.stringContaining('practicing') });
+    // Someone already ready is still ready: nothing to refuse.
+    expect(send(d, 'cat', { t: 'ready' })).toBe(d);
+    // No clock while practicing either.
+    expect(deadline(d)).toBeNull();
+    t += 60 * 60_000;
+    expect(timeout(d, ctx())).toBeNull();
+    d = send(d, 'ben', { t: 'endPractice' });
+    expect(d).toMatchObject({ phase: 'intro', practice: null, ready: ['cat'] });
+    // Back to the card as it was: Ready and Start work again.
+    d = send(d, 'ben', { t: 'ready' });
+    expect(d.phase).toBe('intro');
+    d = send(d, 'ann', { t: 'start' }, true);
+    expect(d.phase).toBe('minigame');
+    expect(d.practice).toBeNull();
+  });
+
+  it('never changes the real minigame: no dice rolled, the same run, places and marbles', () => {
+    const plain = atIntro();
+    let practiced = plain;
+    // Practice in and out a few times, with dice that throw if rolled.
+    for (const who of ['ann', 'ben', 'cat']) {
+      const on = tryAs(practiced, who, { t: 'practice' });
+      if ('error' in on) throw new Error(on.error);
+      const off = tryAs(on.data, 'ann', { t: 'endPractice' });
+      if ('error' in off) throw new Error(off.error);
+      practiced = off.data;
+    }
+    const { practice: _p, ...rest } = practiced;
+    const { practice: _q, ...before } = plain;
+    expect(rest).toEqual(before);
+    // The real one starts the same either way, from the same dice: the same seed and lineup.
+    const go = (d: QuestData) => {
+      rolls = [0.37, 0.61, 0.12, 0.88];
+      return send(d, 'ann', { t: 'start' }, true);
+    };
+    const a = go(plain);
+    const b = go(practiced);
+    expect(b.mg).toEqual(a.mg);
+    expect(b.pieces).toEqual(a.pieces);
+  });
+
+  it('carries on when someone leaves, and starts when it ends if everyone left is ready', () => {
+    let d = atIntro();
+    d = send(send(d, 'ann', { t: 'ready' }), 'ben', { t: 'ready' });
+    d = send(d, 'cat', { t: 'practice' });
+    // Cat, the last one not ready (and who started it), leaves: practice stays on.
+    d = leave(d, 'cat', ctx());
+    expect(d).toMatchObject({ phase: 'intro', practice: 'cat' });
+    expect(view(d, looking('ann')).minigame!.practice).toBe('cat');
+    // Ending it: everyone left is ready, so it starts.
+    d = send(d, 'ben', { t: 'endPractice' });
+    expect(d.phase).toBe('minigame');
+    expect(d.mg!.players.sort()).toEqual(['ann', 'ben']);
+  });
+
+  it('reads a game saved before practice as not practicing', () => {
+    const { practice: _gone, ...old } = { ...atIntro(), practice: undefined };
+    const d = old as QuestData;
+    expect(view(d, looking('ann')).minigame!.practice).toBeNull();
+    expect(send(d, 'ann', { t: 'ready' }).ready).toEqual(['ann']);
+  });
+});
+
 describe('uneven teams', () => {
   /** A steady stream of random numbers, so who sits out is picked as it would be. */
   const seeded = (n: number) => {

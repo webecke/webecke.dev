@@ -18,6 +18,12 @@ export const turkeytrot = scoreRace({
   name: 'Turkey Trot Race',
   how: 'Fred runs by himself, faster and faster: jump the hay bales and pumpkins, and jump, duck or run under the hawks. One hit and you’re out. The last one running wins.',
   controls: 'Tap to jump (hold for higher), swipe down to duck',
+  tips: [
+    'Hold to jump higher, tap for a little hop.',
+    'Hawks fly at three heights: jump the low ones, duck or jump the middle ones, run under the high ones.',
+    'Fred gets faster and faster. Look ahead.',
+    'Everyone runs the same farm, so the last one running wins.',
+  ],
   runMs: TURKEYTROT_RUN_MS,
   maxScore: TURKEYTROT_MAX_SCORE,
 });
