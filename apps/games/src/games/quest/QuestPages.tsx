@@ -730,16 +730,11 @@ export function QuestPhone({ view, room, send, stream, disabled }: { view: unkno
   if (v.phase === 'pick') return <PickPhone v={v} room={room} send={send} disabled={disabled} />;
   if (v.library) return <LibraryPhone v={v} room={room} send={send} stream={stream} disabled={disabled} />;
   const playing = v.phase === 'minigame' && v.minigame && room.you !== null && v.minigame.players.includes(room.you);
-  // The room is practicing the intro's minigame: a banner across the top of every phone.
-  const practice = v.phase === 'intro' && v.minigame?.practice ? v.minigame : null;
-  const by = practice ? (practice.practice === room.you ? 'You' : (v.pieces.flatMap((p) => p.players).find((q) => q.key === practice.practice)?.name ?? null)) : null;
 
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <div className="flex min-w-0 flex-col gap-4">
-        {practice && (
-          <PracticeBanner name={practice.name} by={by} onEnd={mine || host ? () => act(send, { t: 'endPractice' }) : null} disabled={disabled} />
-        )}
+        <RoomPractice v={v} room={room} send={send} disabled={disabled} />
         <div className="flex items-center justify-between gap-3">
           <p className="font-heading text-lg font-bold">
             {v.phase === 'over' || v.phase === 'bonus' ? 'The end' : `Round ${v.round} of ${v.rounds}`}
@@ -766,6 +761,26 @@ export function QuestPhone({ view, room, send, stream, disabled }: { view: unkno
       </aside>
     </div>
   );
+}
+
+/**
+ * The room is practicing the intro's minigame (Practice.tsx): the banner across the top of
+ * every phone, full Quest's and The Library's, with End practice for anyone in the game or
+ * the host. Nothing otherwise.
+ */
+export function RoomPractice({ v, room, send, disabled }: { v: QuestView; room: RoomView; send: Send; disabled: boolean }) {
+  const mg = v.phase === 'intro' && v.minigame?.practice ? v.minigame : null;
+  if (!mg) return null;
+  const by = mg.practice === room.you ? 'You' : (v.pieces.flatMap((p) => p.players).find((q) => q.key === mg.practice)?.name ?? null);
+  const canEnd = v.you !== null || (room.you !== null && room.you === room.host);
+  return <PracticeBanner name={mg.name} by={by} onEnd={canEnd ? () => act(send, { t: 'endPractice' }) : null} disabled={disabled} />;
+}
+
+/** The TV's intro card while the room practices: who started it (an empty name if they've left), or null. */
+export function practiceOnTv(v: QuestView): { name: string } | null {
+  const by = v.phase === 'intro' ? v.minigame?.practice : null;
+  if (!by) return null;
+  return { name: v.pieces.flatMap((p) => p.players).find((q) => q.key === by)?.name ?? '' };
 }
 
 /**
@@ -1766,7 +1781,7 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
           return { name: people[k]?.name ?? '', picture: people[k]?.picture ?? null, color: i >= 0 ? colorOf(v.pieces[i]) : undefined, ready: mg.ready.includes(k) };
         })}
         lines={howToLines(MINIGAMES[mg.id], { double: v.double, teams: v.settings.teams !== 'solo' })}
-        practice={mg.practice ? { name: people[mg.practice]?.name ?? '' } : null}
+        practice={practiceOnTv(v)}
         teams={
           mg.out.length
             ? v.pieces

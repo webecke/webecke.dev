@@ -4,7 +4,9 @@
  * minigame that doesn't fit how many are here is greyed out, with why) and Spin the wheel;
  * the TV shows the lineup and who's here. A minigame plays as in Quest: its intro card
  * (Ready, Start, Practice; `PhaseCard`), the minigame, then its places, and the host's Play
- * again or Pick another. The rules are the `library` phases in shared/quest/rules.ts.
+ * again or Pick another. Practice is the whole room's, as in Quest: every phone gets its
+ * banner (`RoomPractice`) and the TV's intro card says so. The rules are the `library`
+ * phases in shared/quest/rules.ts.
  */
 import { Button, Dialog, cn } from '@webecke/ui';
 import { ArrowLeft, BookOpen, Check, Crown, Disc3, LayoutList, LogOut, Maximize, RotateCcw, Shuffle, Trophy, WifiOff } from 'lucide-react';
@@ -20,7 +22,7 @@ import { MinigameIntro, MomentScene, Portrait, Wheel as MomentWheel } from './mo
 import { MomentFrame, ordinal } from './moments/parts';
 import { JoinCode } from './moments/Picking';
 import { colorFor } from './props';
-import { Face, MinigamePhone, MinigameTv, PhaseCard, sitOutLine } from './QuestPages';
+import { Face, MinigamePhone, MinigameTv, PhaseCard, RoomPractice, practiceOnTv, sitOutLine } from './QuestPages';
 import type { Sound } from './sound';
 import { TvSoundButton } from '../../components/TvSoundButton';
 
@@ -74,6 +76,7 @@ export function LibraryPhone({ v, room, send, stream, disabled }: { v: QuestView
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <div className="flex min-w-0 flex-col gap-4">
+        <RoomPractice v={v} room={room} send={send} disabled={disabled} />
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
           <p className="font-heading flex items-center gap-2 text-lg font-bold">
             <BookOpen className="text-primary size-5" aria-hidden /> The Library
@@ -111,9 +114,12 @@ function Card({ children, className }: { children: ReactNode; className?: string
   return <section className={cn('bg-card flex flex-col gap-3 rounded-3xl border p-4 sm:p-5', className)}>{children}</section>;
 }
 
-/** The host's way out: back to Quest's first step (to play the full Quest), or out of Quest altogether. */
+/**
+ * The host's way out: back to Quest's first step (to play the full Quest), or out of Quest
+ * altogether. Not back to setup while a minigame is on, or while the room practices one.
+ */
 function HostTools({ v, send, disabled }: { v: QuestView; send: Send; disabled: boolean }) {
-  const busy = v.phase === 'minigame';
+  const busy = v.phase === 'minigame' || !!v.minigame?.practice;
   return (
     <div className="flex flex-wrap gap-2">
       <Button variant="outline" onClick={() => act(send, { t: 'setup' })} disabled={disabled || busy}>
@@ -364,6 +370,7 @@ export function LibraryTv({
         controls={mg.controls}
         icon={<Icon className="size-full" />}
         ready={mg.players.map((k) => ({ name: byKey[k]?.name ?? '', picture: byKey[k]?.picture ?? null, color: byKey[k]?.color, ready: mg.ready.includes(k) }))}
+        practice={practiceOnTv(v)}
       />
     );
   } else
