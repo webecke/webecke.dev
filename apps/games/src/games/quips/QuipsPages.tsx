@@ -8,6 +8,7 @@
  * own), see each result, the scores, and the champions. The TV shows the same big, and
  * never anyone's prompts or answers before they're shown.
  */
+import { PartyTvSound } from '../../components/TvSoundButton';
 import { Avatar, Button, ButtonLink, Container, Input, cn } from '@webecke/ui';
 import { ArrowLeft, ArrowRight, Ban, Check, Crown, Feather, Maximize, PartyPopper, OctagonX, ScrollText, Swords, Timer, Trophy, Undo2, Users, WifiOff } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
@@ -639,10 +640,15 @@ export function QuipsTv({ view, room, connected, corner }: { view: unknown; room
   const list = ranked(g.players);
   const crowded = g.players.length > 10;
   const b = g.bout;
-  const controls = full.can && (
-    <Button variant="ghost" size="icon" aria-label={full.on ? 'Leave full screen' : 'Full screen'} onClick={full.toggle} className="text-white hover:bg-white/10">
-      <Maximize />
-    </Button>
+  const controls = (
+    <span className="flex items-center">
+      <PartyTvSound className="text-white hover:bg-white/10 hover:text-white" />
+      {full.can && (
+        <Button variant="ghost" size="icon" aria-label={full.on ? 'Leave full screen' : 'Full screen'} onClick={full.toggle} className="text-white hover:bg-white/10">
+          <Maximize />
+        </Button>
+      )}
+    </span>
   );
   if (g.phase === 'over')
     return (

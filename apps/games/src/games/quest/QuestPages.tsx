@@ -32,8 +32,6 @@ import {
   Swords,
   Trophy,
   Users,
-  Volume2,
-  VolumeX,
   WifiOff,
   Loader2,
 } from 'lucide-react';
@@ -105,6 +103,7 @@ import { Wheel as MomentWheel } from './moments/Wheel';
 import { loadMinigame, minigameIcon, useMinigameScreens } from './minigames/index';
 import { useSecondsLeft, type MinigameProps } from './minigames/types';
 import { playCountdown, useSound, type Cue } from './sound';
+import { TvSoundButton } from '../../components/TvSoundButton';
 import { PHONE_MARKS, useCountdownAlerts, type Mark } from './countdown';
 import { loadHaptics } from '../waddle/storage';
 import { usePlayback, type Playback } from './usePlayback';
@@ -1006,7 +1005,7 @@ export function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; roo
       );
       const status = (
         <>
-          {mg.ready.length} of {mg.players.length} ready · {host ? 'start when you like' : `waiting for ${room.hostName || 'the host'} to start`}
+          {mg.ready.length} of {mg.players.length} ready{host && ' · start when you like'}
         </>
       );
       const people = Object.fromEntries(v.pieces.flatMap((p) => p.players.map((q) => [q.key, { name: q.name, picture: q.picture }])));
@@ -1290,7 +1289,6 @@ function Over({ v }: { v: QuestView }) {
   return (
     <Panel>
       <p className="font-heading text-3xl font-bold text-balance">{winnerLine(v)}</p>
-      <p className="text-muted-foreground">The host picks what’s next.</p>
     </Panel>
   );
 }
@@ -1687,12 +1685,6 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
   // A team as the big moments show it: its piece in its color, and its name.
   const who = (i: number): Who => ({ name: pieceName(v.pieces[i], i), token: v.pieces[i]?.token ?? null, color: colorOf(v.pieces[i]) });
   const pieceOfKey = (k: string) => v.pieces.findIndex((p) => p.players.some((q) => q.key === k));
-  // Who starts the minigame: the room's host now, in their team's color if they're on one.
-  const hostWho = (): Who => {
-    const seat = room.seats.find((s) => s.key === room.host);
-    const i = pieceOfKey(room.host);
-    return { name: room.hostName || 'The host', picture: seat?.picture ?? null, color: i >= 0 ? colorOf(v.pieces[i]) : undefined };
-  };
   // The payout: who gets what, when each marble lands, and when it started, shared by the
   // moment's purses and the standings beside it so they tick up together.
   const pay = v.phase === 'payout' ? v.payout : null;
@@ -1730,11 +1722,13 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
             canMake={v.pieces.length < MAX_PIECES}
             code={room.code}
             joinAt={location.host}
-            host={room.hostName || 'The host'}
             tools={
-              <Button variant="ghost" size="icon" aria-label={full.on ? 'Leave full screen' : 'Full screen'} onClick={full.toggle} className={cn('text-white hover:bg-white/10', !full.can && 'hidden')}>
-                <Maximize />
-              </Button>
+              <span className="flex items-center">
+                <TvSoundButton sound={sound} className="text-white hover:bg-white/10 hover:text-white" />
+                <Button variant="ghost" size="icon" aria-label={full.on ? 'Leave full screen' : 'Full screen'} onClick={full.toggle} className={cn('text-white hover:bg-white/10', !full.can && 'hidden')}>
+                  <Maximize />
+                </Button>
+              </span>
             }
           />
         </MomentScene.Provider>
@@ -1770,7 +1764,6 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
           const i = pieceOfKey(k);
           return { name: people[k]?.name ?? '', picture: people[k]?.picture ?? null, color: i >= 0 ? colorOf(v.pieces[i]) : undefined, ready: mg.ready.includes(k) };
         })}
-        host={hostWho()}
         lines={howToLines(MINIGAMES[mg.id], { double: v.double, teams: v.settings.teams !== 'solo' })}
         practice={mg.practice ? { name: people[mg.practice]?.name ?? '' } : null}
         teams={
@@ -1898,22 +1891,27 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
           <MomentScene.Provider value={v.map}>{moment}</MomentScene.Provider>
         </div>
       )}
+      {/* A moment covers the standings: the TV's sound and full screen stay where they were, over it. */}
+      {moment && !payout && (
+        <span className="absolute top-8 right-8 z-30 flex items-center">
+          <TvSoundButton sound={sound} className="text-white hover:bg-white/10 hover:text-white" />
+          {full.can && (
+            <Button variant="ghost" size="icon" aria-label={full.on ? 'Leave full screen' : 'Full screen'} onClick={full.toggle} className="text-white hover:bg-white/10">
+              <Maximize />
+            </Button>
+          )}
+        </span>
+      )}
 
       {/* Over the payout too, so its marbles can be seen landing in the totals. */}
       <aside className={cn('quest-glass absolute top-4 right-4 bottom-4 flex w-[calc(17%-1rem)] flex-col gap-3 rounded-[2rem] p-4', moment && payout && 'z-30')}>
-        <div className="flex items-center justify-between gap-1">
-          {corner}
-          <span className="flex items-center">
-            <Button
-              variant="ghost"
-              size={sound.blocked ? 'sm' : 'icon'}
-              aria-label={sound.on && !sound.blocked ? 'Turn off sound' : 'Turn on sound'}
-              onClick={sound.toggle}
-              className={cn('hover:bg-white/10', sound.blocked ? 'text-(--brand-accent)' : 'text-white')}
-            >
-              {sound.on && !sound.blocked ? <Volume2 /> : <VolumeX />}
-              {sound.blocked && 'Sound'}
-            </Button>
+        <div className="flex items-center justify-between gap-1">{corner}</div>
+        {/* The column is narrow: the sound's words get their own line, wrapping if they must. */}
+        <div className="-my-1 flex items-center justify-between gap-1">
+          <span className="flex min-w-0 flex-1 items-center">
+            <TvSoundButton sound={sound} className="h-auto min-h-11 min-w-0 shrink justify-start px-2 text-left whitespace-normal text-white hover:bg-white/10 hover:text-white" />
+          </span>
+          <span className="flex shrink-0 items-center">
             {full.can && (
               <Button variant="ghost" size="icon" aria-label={full.on ? 'Leave full screen' : 'Full screen'} onClick={full.toggle} className="text-white hover:bg-white/10">
                 <Maximize />

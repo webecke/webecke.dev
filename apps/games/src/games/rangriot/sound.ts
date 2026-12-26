@@ -2,28 +2,16 @@
  * Rang Riot's sounds, made on the fly with Web Audio (no sound files): a whoosh for a
  * throw, a click for a catch, a pop for a knock-out, a shimmer through a portal, a chime
  * for a power-up, a thud for a crate, and a little fanfare for a round. Sound starts on
- * the first tap or key, as browsers ask (src/sound.ts), and can be turned off (kept on this device).
+ * the first tap or key, as browsers ask (src/sound.ts), and can be turned off (kept on this device;
+ * on a party room's TV, the TV's own mute). They play through the page's effects bus.
  */
-import { playing } from '../../sound';
+import { effectsOut, playing, soundOn as on, setSoundOn as set } from '../../sound';
 import type { RiotEvent } from '../../../shared/rangriot/rules';
 
-const KEY = 'games:rangriot:v1:sound';
+export const SOUND_KEY = 'games:rangriot:v1:sound';
 
-export function soundOn(): boolean {
-  try {
-    return localStorage.getItem(KEY) !== 'off';
-  } catch {
-    return true;
-  }
-}
-
-export function setSoundOn(on: boolean) {
-  try {
-    localStorage.setItem(KEY, on ? 'on' : 'off');
-  } catch {
-    // No storage: it just won't be remembered.
-  }
-}
+export const soundOn = (): boolean => on(SOUND_KEY);
+export const setSoundOn = (v: boolean): void => set(SOUND_KEY, v);
 
 export function riotSounds() {
   const last = new Map<string, number>();
@@ -40,7 +28,7 @@ export function riotSounds() {
     g.gain.setValueAtTime(0.0001, now);
     g.gain.exponentialRampToValueAtTime(loud, now + 0.01);
     g.gain.exponentialRampToValueAtTime(0.0001, now + length);
-    osc.connect(g).connect(a.destination);
+    osc.connect(g).connect(effectsOut(a));
     osc.start(now);
     osc.stop(now + length + 0.05);
   }
@@ -59,7 +47,7 @@ export function riotSounds() {
     f.frequency.exponentialRampToValueAtTime(to, a.currentTime + length);
     const g = a.createGain();
     g.gain.value = loud;
-    src.connect(f).connect(g).connect(a.destination);
+    src.connect(f).connect(g).connect(effectsOut(a));
     src.start();
   }
 

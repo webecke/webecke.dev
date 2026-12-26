@@ -1,12 +1,11 @@
 /**
  * Webecke Quest's rules (shared/quest/rules.ts) on a small map of its own, and its first
- * minigames (Dial, Quick Draw). The real maps have their own test (quest-map.test.ts).
+ * minigame (Quick Draw). The real maps have their own test (quest-map.test.ts).
  */
 import { describe, expect, it } from 'vitest';
 import type { ActivityCtx, ActivitySeat, Looking } from '../shared/party/activity';
 import type { QuestMap, Space } from '../shared/quest/map';
 import { MAPS } from '../shared/quest/maps/index';
-import { dial, type DialData, type DialView } from '../shared/quest/minigames/dial';
 import { quickdraw, type DrawData } from '../shared/quest/minigames/quickdraw';
 import {
   BOX_PRICE,
@@ -37,7 +36,7 @@ import {
 import { questActivity } from '../shared/quest/activity';
 import { COLOR_IDS, TOKEN_IDS, isToken, tokenNow, type TokenId } from '../shared/quest/tokens';
 import { WHEEL_AGAIN_MS, WHEEL_MS } from '../shared/quest/wheel';
-import { MINIGAMES } from '../shared/quest/minigames/index';
+import { MINIGAMES, type MinigameId } from '../shared/quest/minigames/index';
 
 // 0 start · 1 marbles · 2 powerup · 3 fork (steep 4 / easy 5→6) · 7 shop · 8 duel · 9 thorns · 10 surprise · 11 marbles · 12 summit
 const sp = (id: number, kind: Space['kind'], next: number[]): Space => ({ id, kind, x: id * 100, y: 500, next });
@@ -1369,58 +1368,79 @@ describe('what pages see', () => {
   });
 });
 
-describe('Dial', () => {
-  const players = seats('Ann', 'Ben', 'Cat', 'Dan');
-  function dialed(): DialData {
-    t = T0;
-    rolls = [0, 0, 0.5]; // Ann gives the clue
-    return dial.start(players, ctx());
+describe('a game saved with Dial, since taken out of Quest', () => {
+  // Dial was Quest's cut of Tuned In's dial. A Quest saved with it (picked, on, played, or
+  // on the wheel) still loads: every way in (`upgrade`) moves on from it.
+  const gone = 'dial' as MinigameId;
+  const tv = (): Looking => ({ ...looking(null), now: t });
+  /** A Quest at its first minigame's intro, with Dial as the round's minigame and played. */
+  function atDial(): QuestData {
+    const d = toIntro(firstTurn(begin(['Ann', 'Ben', 'Cat'])));
+    return { ...d, played: [gone, ...d.played.filter((id) => id !== d.mg!.id)], mg: { ...d.mg!, id: gone } };
   }
-  const go = (d: DialData, seat: string, m: unknown) => {
-    const c = dial.apply(d, seat, dial.parse(m)!, ctx());
+
+  it('is no longer one of Quest’s minigames', () => {
+    expect(Object.hasOwn(MINIGAMES, 'dial')).toBe(false);
+  });
+
+  it('swaps Dial on the intro card for another minigame, same lineup, nothing else changed', () => {
+    const d = atDial();
+    const u = upgrade(d);
+    expect(u.phase).toBe('intro');
+    expect(u.until).toBeNull();
+    expect(Object.hasOwn(MINIGAMES, u.mg!.id)).toBe(true);
+    expect(u.mg!.players).toEqual(d.mg!.players);
+    expect(u.played).not.toContain(gone);
+    expect(u.played).toContain(u.mg!.id);
+    expect(u.pieces).toEqual(d.pieces);
+    // The same pick every way in, and nothing more to change after.
+    expect(upgrade(d)).toEqual(u);
+    expect(upgrade(u)).toBe(u);
+    expect(() => questActivity.view(d, tv())).not.toThrow();
+    expect(() => questActivity.view(d, looking('ann'))).not.toThrow();
+    expect(questActivity.deadline(d)).toBeNull();
+    // And it plays: the host starts the new one.
+    const c = questActivity.apply(d, { seat: 'ann', host: true }, { t: 'start' }, ctx());
     if ('error' in c) throw new Error(c.error);
-    return c.data;
-  };
-
-  it('shows the signal only to the one giving the clue, until the reveal', () => {
-    let d = dialed();
-    expect(d.giver).toBe('ann');
-    expect((dial.view(d, looking('ann')) as DialView).signal).toBe(d.signal);
-    expect((dial.view(d, looking('ben')) as DialView).signal).toBeNull();
-    expect((dial.view(d, looking(null)) as DialView).signal).toBeNull();
-    expect(() => go(d, 'ben', { t: 'clue', text: 'soup' })).toThrow();
-    expect(() => go(d, 'ann', { t: 'clue', text: 'top 10' })).toThrow('No numbers');
-    d = go(d, 'ann', { t: 'clue', text: '  warm   soup ' });
-    expect(d.clue).toBe('warm soup');
-    d = go(d, 'ben', { t: 'lock', at: d.signal });
-    expect((dial.view(d, looking('cat')) as DialView).needles).toBeNull();
-    expect((dial.view(d, looking('ben')) as DialView).needle).toBe(d.signal);
+    expect(c.data.phase).toBe('minigame');
+    expect(c.data.mg!.id).toBe(u.mg!.id);
   });
 
-  it('puts the closest first, and the clue-giver at the middle needle’s distance', () => {
-    let d = go(dialed(), 'ann', { t: 'clue', text: 'warm soup' });
-    const s = d.signal;
-    d = go(d, 'ben', { t: 'lock', at: s }); // 0 off
-    d = go(d, 'cat', { t: 'lock', at: s + 4 }); // 4 off
-    d = go(d, 'dan', { t: 'lock', at: s - 20 }); // 20 off
-    expect(d.phase).toBe('reveal');
+  it('moves a Dial that was on to the intro card of another, with no payout', () => {
+    const base = atDial();
+    const d: QuestData = { ...base, phase: 'minigame', until: null, mg: { ...base.mg!, data: { phase: 'tune', until: t + 5_000 } } };
+    const marbles = d.pieces.map((p) => p.marbles);
+    expect(questActivity.runsNow!(d)).toBe('server');
+    expect(questActivity.deadline(d)).toBeNull();
+    const u = upgrade(d);
+    expect(u).toMatchObject({ phase: 'intro', until: null, ready: [], practice: null });
+    expect(u.mg!.data).toBeNull();
+    expect(u.pieces.map((p) => p.marbles)).toEqual(marbles);
+    // Its old alarm going off changes nothing: the intro waits for Ready or the host.
     t += 10_000;
-    d = dial.timeout(d, ctx())!;
-    // Middle of 0, 4, 20 is 4: Ann ties Cat.
-    expect(dial.result(d)).toEqual({ winners: ['ben'], places: [['ben'], ['ann', 'cat'], ['dan']] });
+    expect(questActivity.timeout!(d, ctx())).toBeNull();
+    expect(() => questActivity.view(d, tv())).not.toThrow();
+    const r = questActivity.apply(d, { seat: 'ann', host: false }, { t: 'ready' }, ctx());
+    expect('data' in r && r.data.ready).toEqual(['ann']);
   });
 
-  it('puts a giver with no clue last', () => {
-    let d = dialed();
-    t += 60_000;
-    d = dial.timeout(d, ctx())!;
-    expect(d.phase).toBe('tune');
-    d = go(d, 'ben', { t: 'lock', at: 50 });
-    t += 60_000;
-    d = dial.timeout(d, ctx())!;
-    t += 60_000;
-    d = dial.timeout(d, ctx())!;
-    expect(dial.result(d)!.places!.at(-1)).toContain('ann');
+  it('skips a wheel landing on Dial, or with Dial on a slice, to the intro card', () => {
+    const d = atDial();
+    const spinning: QuestData = { ...d, phase: 'wheel', until: t + 5_000, wheel: { slices: [gone, 'quickdraw'], land: 0, at: t, ms: 5_000, turns: 3, nudge: 0 } };
+    const u = upgrade(spinning);
+    expect(u).toMatchObject({ phase: 'intro', until: null, wheel: null });
+    expect(u.mg!.id).not.toBe(gone);
+    const slice: QuestData = { ...spinning, mg: { ...d.mg!, id: 'quickdraw' }, wheel: { ...spinning.wheel!, land: 1 } };
+    expect(upgrade(slice)).toMatchObject({ phase: 'intro', until: null, wheel: null, mg: { id: 'quickdraw' } });
+    expect(() => questActivity.view(spinning, tv())).not.toThrow();
+  });
+
+  it('drops Dial from the minigames played, and leaves the rest as it was', () => {
+    const d = firstTurn(begin(['Ann', 'Ben', 'Cat']));
+    const saved: QuestData = { ...d, played: [gone, 'quickdraw'] };
+    const u = upgrade(saved);
+    expect(u.played).toEqual(['quickdraw']);
+    expect({ ...u, played: saved.played }).toEqual(saved);
   });
 });
 

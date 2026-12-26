@@ -3,10 +3,12 @@
  * bell at dawn, a thud when someone dies, ticks as a clock runs out, a fanfare at the end.
  * And the narrator: the phone's own voice reads the news aloud, so a laptop or TV in the
  * room can run the game. Both are off until someone turns them on (kept on this phone,
- * under games:mafia:v1:).
+ * under games:mafia:v1:). On a party room's TV the sound is the TV's own switch instead
+ * (src/sound.ts: on unless the TV's muted). Both play at the room's levels: the sounds
+ * through the page's effects bus, the voice at the same level.
  */
 import { useCallback, useSyncExternalStore } from 'react';
-import { playing } from '../../sound';
+import { effectsLevel, effectsOut, playing, soundOn, useSoundOn } from '../../sound';
 
 const PREFIX = 'games:mafia:v1:';
 type Pref = 'sound' | 'voice';
@@ -20,8 +22,16 @@ function read(pref: Pref): boolean {
   }
 }
 
+const SOUND_KEY = PREFIX + 'sound';
+
 /** Whether sound (or the voice) is on, and a way to switch it. */
 export function usePref(pref: Pref): [boolean, (on: boolean) => void] {
+  const sound = useSoundOn(SOUND_KEY, false);
+  const voice = useVoice(pref);
+  return pref === 'sound' ? sound : voice;
+}
+
+function useVoice(pref: Pref): [boolean, (on: boolean) => void] {
   const on = useSyncExternalStore(
     (notify) => {
       window.addEventListener(CHANGE, notify);
@@ -59,7 +69,7 @@ function tone(a: AudioContext, freq: number, at: number, dur: number, opts: { ty
   g.gain.setValueAtTime(0.0001, t);
   g.gain.exponentialRampToValueAtTime(opts.gain ?? 0.25, t + 0.02);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  osc.connect(g).connect(a.destination);
+  osc.connect(g).connect(effectsOut(a));
   osc.start(t);
   osc.stop(t + dur + 0.05);
 }
@@ -68,7 +78,7 @@ export type Cue = 'night' | 'dawn' | 'death' | 'tick' | 'reveal' | 'win' | 'vote
 
 /** Plays a sound, if sound is on and the browser allows it yet (src/sound.ts; the sound button wakes it). */
 export function cue(name: Cue): void {
-  if (!read('sound')) return;
+  if (!soundOn(SOUND_KEY, false)) return;
   const a = playing();
   if (!a) return;
   switch (name) {
@@ -103,7 +113,8 @@ export function cue(name: Cue): void {
 /** Reads lines aloud in a slow, low voice, if the narrator is on. Cuts off whatever it was saying. */
 export function speak(lines: string[]): void {
   const synth = typeof window !== 'undefined' ? window.speechSynthesis : undefined;
-  if (!synth || !read('voice')) return;
+  const volume = effectsLevel();
+  if (!synth || !read('voice') || volume <= 0) return;
   synth.cancel();
   const voices = synth.getVoices().filter((v) => v.lang.startsWith('en'));
   const voice = voices.find((v) => /daniel|male|george|arthur|fred/i.test(v.name)) ?? voices[0];
@@ -112,6 +123,7 @@ export function speak(lines: string[]): void {
     if (voice) u.voice = voice;
     u.rate = 0.92;
     u.pitch = 0.8;
+    u.volume = volume;
     synth.speak(u);
   }
 }

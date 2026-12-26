@@ -31,8 +31,6 @@ import {
   SkipForward,
   Timer,
   Trophy,
-  Volume2,
-  VolumeX,
   UserX,
   Users,
   WifiOff,
@@ -70,6 +68,7 @@ import { BAND_COLORS, Dial, NEEDLE_COLORS, NeedleKey, clueColor, useTuningIn } f
 import { tunedAwards, type TunedAward } from './awards';
 import { cuesBetween, type Cue } from './cues';
 import { useSound } from './sound';
+import { TvSoundButton } from '../../components/TvSoundButton';
 
 type Send = (m: ClientMessage) => void;
 
@@ -703,11 +702,7 @@ function Reveal({ g, send, disabled }: StageProps) {
           </Button>
         ) : (
           <p className="text-muted-foreground">
-            {g.next
-              ? `Up next on the mic: ${next?.name ?? 'someone'}. They (or the host) start the next round.`
-              : g.more
-                ? `${r.giverName} or ${g.hostName} brings up the next clue.`
-                : `That was the last round. ${g.hostName} will show the results.`}
+            {g.next ? `Up next on the mic: ${next?.name ?? 'someone'}.` : g.more ? 'Another clue is coming up.' : 'That was the last round.'}
           </p>
         )}
       </Panel>
@@ -923,16 +918,7 @@ export function TunedTvScreen({ g, connected, corner }: { g: GameView; connected
   const code = corner ?? <span className="font-heading text-(--brand-accent) text-3xl font-bold tracking-[0.2em]">{g.code}</span>;
   const controls = (
     <span className="flex items-center">
-      <Button
-        variant="ghost"
-        size={sound.blocked ? 'default' : 'icon'}
-        aria-label={sound.on && !sound.blocked ? 'Turn sound off' : 'Turn sound on'}
-        onClick={sound.toggle}
-        className={sound.blocked ? 'text-(--brand-accent)' : 'text-white'}
-      >
-        {sound.on && !sound.blocked ? <Volume2 /> : <VolumeX />}
-        {sound.blocked && 'Turn on sound'}
-      </Button>
+      <TvSoundButton sound={sound} className={sound.blocked ? undefined : 'text-white'} />
       {full.can && (
         <Button variant="ghost" size="icon" aria-label={full.on ? 'Leave full screen' : 'Full screen'} onClick={full.toggle} className="text-white">
           <Maximize />
@@ -954,7 +940,7 @@ export function TunedTvScreen({ g, connected, corner }: { g: GameView; connected
             <p className="text-2xl tracking-[0.3em] text-white/70 uppercase">Tuned In · join at {location.host}</p>
             <p className="font-heading text-(--brand-accent) text-[min(10rem,10vw)] leading-none font-bold tracking-[0.2em]">{g.code}</p>
             <p className="text-2xl text-white/80">
-              {g.players.length} in the room. {g.hostName} starts when everyone’s here.
+              {g.players.length} in the room.
             </p>
           </>
         )}

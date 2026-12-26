@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { WebeckeUser } from '@webecke/sdk';
-import { HOST_AWAY_MS, MAX_ROOMS, RESUME_MS, parseClientMessage, tidyName, type ClientMessage, type RoomView, type ServerMessage } from '../shared/party/online';
+import { DEFAULT_AUDIO, HOST_AWAY_MS, MAX_ROOMS, RESUME_MS, parseClientMessage, tidyName, type ClientMessage, type RoomView, type ServerMessage } from '../shared/party/online';
 import { applyMessage, createRoom, deadline, timeout, view, type RoomChange, type RoomCtx, type RoomData, type Who } from '../shared/party/room';
 import { ACTIVITIES, ACTIVITY_IDS } from '../shared/party/activities';
 import type { QuestData, QuestView } from '../shared/quest/rules';
@@ -764,6 +764,97 @@ describe('pausing a game', () => {
     expect(e.d.now).toBeNull();
     e.ok(annPhone, { t: 'pick', activity: 'tuned', settings: { cluesEach: 1, timer: 'quick' } });
     expect(e.look(ben).activity!.paused).toBeNull();
+  });
+});
+
+describe('the room’s sound', () => {
+  const p = (m: unknown) => parseClientMessage(JSON.stringify(m), ACTIVITY_IDS);
+
+  it('takes levels from 0 to 100, rounded and kept in range, and nothing else', () => {
+    expect(p({ t: 'audio', master: 60 })).toEqual({ t: 'audio', master: 60 });
+    expect(p({ t: 'audio', music: 12.6, effects: 0 })).toEqual({ t: 'audio', music: 13, effects: 0 });
+    expect(p({ t: 'audio', master: 250, music: -4 })).toEqual({ t: 'audio', master: 100, music: 0 });
+    expect(p({ t: 'audio', master: 50, volume: 90 })).toEqual({ t: 'audio', master: 50 });
+    // Not numbers, or no level at all: not a message.
+    expect(p({ t: 'audio', master: '80' })).toBeNull();
+    expect(p({ t: 'audio', master: null })).toBeNull();
+    expect(p({ t: 'audio', master: 50, music: true })).toBeNull();
+    expect(parseClientMessage('{"t":"audio","master":1e999}', ACTIVITY_IDS)).toBeNull();
+    expect(p({ t: 'audio' })).toBeNull();
+  });
+
+  it('starts at the defaults, on every page, in the lobby and with no game picked', () => {
+    const e = evening();
+    e.arrive(ben);
+    e.ok(ben, { t: 'join', name: 'Ben' });
+    expect(DEFAULT_AUDIO).toEqual({ master: 80, music: 50, effects: 100 });
+    for (const who of [annPhone, ben, TV]) expect(e.look(who).audio).toEqual(DEFAULT_AUDIO);
+    // A room saved before there were levels gets the defaults too.
+    const old = { ...e.d };
+    delete old.audio;
+    e.d = old;
+    expect(e.look(TV).audio).toEqual(DEFAULT_AUDIO);
+  });
+
+  it('is the host’s to set, any time, and every page and TV sees it', () => {
+    const e = evening();
+    e.arrive(ben);
+    e.ok(ben, { t: 'join', name: 'Ben' });
+    e.ok(annPhone, { t: 'audio', master: 40 });
+    e.ok(annPhone, { t: 'audio', music: 0, effects: 70 });
+    for (const who of [annPhone, ben, TV]) expect(e.look(who).audio).toEqual({ master: 40, music: 0, effects: 70 });
+    // During a game, paused too.
+    e.ok(annPhone, { t: 'pick', activity: 'tuned', settings: { cluesEach: 1, timer: 'quick' } });
+    e.ok(annPhone, { t: 'pause' });
+    e.ok(annPhone, { t: 'audio', music: 65 });
+    expect(e.look(TV).audio).toEqual({ master: 40, music: 65, effects: 70 });
+    // The same levels again change nothing.
+    const before = e.d;
+    e.ok(annPhone, { t: 'audio', music: 65 });
+    expect(e.d).toBe(before);
+  });
+
+  it('refuses anyone but the host, a TV too, and levels that aren’t', () => {
+    const e = evening();
+    e.arrive(ben);
+    e.ok(ben, { t: 'join', name: 'Ben' });
+    expect(e.send(ben, { t: 'audio', master: 0 })).toEqual({ error: 'Only the host can change the sound.' });
+    expect(e.send(TV, { t: 'audio', master: 0 })).toEqual({ error: 'Only the host can change the sound.' });
+    expect(e.send(dan, { t: 'audio', master: 0 })).toEqual({ error: 'Only the host can change the sound.' });
+    // Past the parser (a message built by hand): still checked, and kept in range.
+    expect(e.send(annPhone, { t: 'audio', master: Number.NaN })).toEqual({ error: 'That isn’t a sound level.' });
+    e.ok(annPhone, { t: 'audio', master: 300, effects: -1 });
+    expect(e.look(ben).audio).toEqual({ master: 100, music: 50, effects: 0 });
+    // A new host can.
+    e.ok(annPhone, { t: 'host', seat: e.keyOf(ben) });
+    expect(e.send(annPhone, { t: 'audio', master: 10 })).toEqual({ error: 'Only the host can change the sound.' });
+    e.ok(ben, { t: 'audio', master: 10 });
+    expect(e.look(TV).audio.master).toBe(10);
+  });
+
+  it('is saved with the room, and sent to every page without a database write each time', async () => {
+    const { db, raw } = testDb();
+    const h = hostWith(db);
+    await h.host.create({ code: 'BRKTMP', opener: ann, secret: annPhone.secret! });
+    const a = fakeSocket(annPhone);
+    const b = fakeSocket(ben);
+    const tv1 = fakeSocket(TV);
+    const tv2 = fakeSocket(TV);
+    for (const x of [a, b, tv1, tv2]) {
+      h.sockets.push(x.s);
+      h.host.welcome(x.s);
+    }
+    await h.host.message(b.s, JSON.stringify({ t: 'join', name: 'Ben' }));
+    const row = raw.prepare('select version from party_rooms').get();
+    await h.host.message(a.s, JSON.stringify({ t: 'audio', master: 30, music: 20 }));
+    for (const x of [a, b, tv1, tv2]) expect(x.last()!.audio).toEqual({ master: 30, music: 20, effects: 100 });
+    expect(h.data()!.audio).toEqual({ master: 30, music: 20, effects: 100 });
+    expect(raw.prepare('select version from party_rooms').get()).toEqual(row);
+    await h.host.message(b.s, JSON.stringify({ t: 'audio', master: 100 }));
+    expect(b.got.at(-2)).toEqual({ t: 'error', message: 'Only the host can change the sound.' });
+    expect(h.data()!.audio!.master).toBe(30);
+    await h.host.message(a.s, JSON.stringify({ t: 'audio', master: 'loud' }));
+    expect(a.got.at(-1)).toEqual({ t: 'error', message: 'That message didn’t make sense.' });
   });
 });
 

@@ -346,7 +346,7 @@ function SeatsStep({ v, room, send, disabled }: { v: PartyView; room: RoomView; 
         ) : (
           <p className="text-muted-foreground text-sm">
             {v.playing ? 'Tap Sit here on the seat you want. ' : 'The players are picking their seats. '}
-            The host starts once everyone has one, and computer players take the empty seats.
+            Computer players take the empty seats.
           </p>
         )}
       </aside>

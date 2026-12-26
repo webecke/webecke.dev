@@ -26,6 +26,26 @@ export const STREAM_MAX = 64_000;
 /** How many finished games the room remembers. */
 export const HISTORY_MAX = 20;
 
+/**
+ * The room's sound, as the host sets it (0 to 100 each): the TVs' whole volume, and its
+ * music and its sound effects under it. Every TV in the room plays at these, unless it's
+ * muted itself (src/sound.ts).
+ */
+export interface AudioLevels {
+  master: number;
+  music: number;
+  effects: number;
+}
+export const AUDIO_KEYS = ['master', 'music', 'effects'] as const;
+/** A new room's sound: music well under the effects, so the game's own sounds come through. */
+export const DEFAULT_AUDIO: AudioLevels = { master: 80, music: 50, effects: 100 };
+
+/** A level from a page: a number, rounded and kept to 0 to 100; null if it isn't a number. */
+export function tidyLevel(v: unknown): number | null {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return null;
+  return Math.min(100, Math.max(0, Math.round(v)));
+}
+
 /** A phone's own id for its seat, made on the phone: like Goat Royale's. */
 export const isSeatSecret = (v: string | null | undefined): v is string => !!v && /^[a-zA-Z0-9]{16,40}$/.test(v);
 
@@ -109,6 +129,8 @@ export interface RoomView {
   history: PastGame[];
   /** You may take host: the host's phone has been away a while. */
   canTakeHost: boolean;
+  /** The room's sound levels (the host's Sound button). */
+  audio: AudioLevels;
   /** You were removed from this room's game in progress; you can join again from the lobby. */
   kicked: boolean;
 }
@@ -141,6 +163,8 @@ export type ClientMessage =
   /** The host stops the game for a moment, and starts it again (after a 3, 2, 1). */
   | { t: 'pause' }
   | { t: 'resume' }
+  /** The host sets the room's sound: any of its levels, each 0 to 100. */
+  | { t: 'audio' } & Partial<AudioLevels>
   | { t: 'act'; m: unknown }
   /** A reaction, once a game is over (shared/emotes.ts): passed on, never saved. */
   | { t: 'emote'; emote: Emote }
@@ -194,6 +218,16 @@ export function parseClientMessage(raw: unknown, activities: readonly string[]):
     case 'pick': {
       if (typeof o.activity !== 'string' || !activities.includes(o.activity)) return null;
       return { t: 'pick', activity: o.activity as ActivityId, settings: o.settings ?? null };
+    }
+    case 'audio': {
+      const out: { t: 'audio' } & Partial<AudioLevels> = { t: 'audio' };
+      for (const k of AUDIO_KEYS) {
+        if (!(k in o)) continue;
+        const v = tidyLevel(o[k]);
+        if (v === null) return null;
+        out[k] = v;
+      }
+      return Object.keys(out).length > 1 ? out : null;
     }
     case 'emote':
       return isEmote(o.emote) ? { t: 'emote', emote: o.emote } : null;

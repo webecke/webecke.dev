@@ -83,10 +83,7 @@ export function PickPhone({ v, room, send, disabled }: { v: QuestView; room: Roo
         {host ? (
           <HostCard v={v} room={room} send={send} disabled={disabled} />
         ) : (
-          <p className="text-muted-foreground px-1 text-sm">
-            {v.pick?.ready ? 'Everyone’s set. ' : ''}
-            {room.hostName || 'The host'} starts when everyone’s in.
-          </p>
+          v.pick?.ready && <p className="text-muted-foreground px-1 text-sm">Everyone’s set.</p>
         )}
         {room.canTakeHost && (
           <Button variant="outline" onClick={() => send({ t: 'take-host' })} disabled={disabled}>

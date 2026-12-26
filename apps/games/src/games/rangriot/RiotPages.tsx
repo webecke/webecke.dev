@@ -24,8 +24,8 @@ import { usePlayStart } from '../../plays';
 import { CritterFace, RangRiotIcon } from './art';
 import { KEY_HELP, TouchPad, buzz, gamepadInputs, keyboardInput, merge, useKeys } from './controls';
 import { POWER_COLORS } from './draw';
-import { useSoundSwitch } from '../../sound';
-import { riotSounds, setSoundOn, soundOn } from './sound';
+import { useSoundButton } from '../../sound';
+import { SOUND_KEY, riotSounds } from './sound';
 import { useRiot, type Board, type Match } from './useRiot';
 
 const NAME = 'Rang Riot';
@@ -257,12 +257,7 @@ export function Results({ board, names, slots, onAgain, again, extra }: { board:
 const chime = () => riotSounds().chime();
 
 export function SoundButton({ className }: { className?: string }) {
-  const [on, setOn] = useState(soundOn);
-  const set = useCallback((next: boolean) => {
-    setSoundOn(next);
-    setOn(next);
-  }, []);
-  const { blocked, toggle } = useSoundSwitch(on, set, chime);
+  const { on, blocked, toggle } = useSoundButton(SOUND_KEY, true, chime);
   const heard = on && !blocked;
   return (
     <Button variant="ghost" size={blocked ? 'default' : 'icon'} className={className} onClick={toggle} aria-label={heard ? 'Turn sound off' : 'Turn sound on'}>

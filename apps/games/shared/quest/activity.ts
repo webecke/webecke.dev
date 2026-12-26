@@ -18,7 +18,10 @@ export const questActivity: Activity<QuestData, QuestSettings, QuestMessage> = {
   joinMidway: true,
   opensEarly: true,
   runsOn: 'server',
-  runsNow: (d) => (d.phase === 'minigame' && d.mg ? MINIGAMES[d.mg.id].runsOn : 'server'),
+  runsNow: (d) => {
+    const u = upgrade(d);
+    return u.phase === 'minigame' && u.mg ? MINIGAMES[u.mg.id].runsOn : 'server';
+  },
   settings: { initial: DEFAULT_SETTINGS, parse: parseSettings },
   settingsNow: (d) => d.settings,
   start: ({ players, settings }, ctx) => start(players, settings, ctx),
@@ -27,7 +30,7 @@ export const questActivity: Activity<QuestData, QuestSettings, QuestMessage> = {
   apply: (d, from, msg, ctx) => apply(upgrade(d), from.seat, from.host, msg, ctx, from.tvs),
   join: (d, seat, ctx) => join(upgrade(d), seat, ctx),
   leave: (d, seat, ctx) => ({ data: leave(upgrade(d), seat, ctx) }),
-  deadline,
+  deadline: (d) => deadline(upgrade(d)),
   timeout: (d, ctx) => {
     const next = timeout(upgrade(d), ctx);
     return next ? { data: next } : null;

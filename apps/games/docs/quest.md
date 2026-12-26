@@ -16,7 +16,7 @@ itself.
 - **Quest is a game in its own right.** It has a map, turns, money and a winner, and it
   counts as one win in the room.
 - **The minigames are the games we already have,** cut down to a minute or two: a brawl,
-  an arcade run, a puzzle, a dial. Each one has its rules written once, and they serve its
+  an arcade run, a puzzle, a duel. Each one has its rules written once, and they serve its
   own page, Party and Quest.
 - **It needs a TV.** The map is on the TV; phones are each player's controller.
 - **Luck and skill both count.** Skill in minigames earns marbles; the dice move you. A
@@ -102,8 +102,8 @@ picked, and opens once the host's Settings fit.
 - **The TV** (`Picking`, `moments/Picking.tsx`) shows the room's code big, top right, for
   anyone still to join, and every team as a card: its piece pops in and the card turns its
   color when the maker picks, people's faces drop in under it when they join and slide
-  away when they leave, and anyone not on a team waits at the side. Along the bottom, "Ann
-  starts it when everyone's in", and "Everyone's ready! Ann starts it." when all is set.
+  away when they leave, and anyone not on a team waits at the side. Along the bottom,
+  "Everyone's ready!" when all is set (it never says who starts it).
 - **The phone** (`Pick.tsx`) is one screen. At the top, your team: Make a team if you're
   not on one; once you are, your piece as it'll stand on the board, and if you made the
   team, the grid of pieces and the colors right there (ones another team has are greyed
@@ -135,11 +135,11 @@ picked, and opens once the host's Settings fit.
    higher) and a short buzz at 0 if nobody chose; the phone that must choose buzzes at 10
    and at 5 (where phones can, and not with buzzing turned off), and its seconds go red and
    pulse for the last 5. Phones make no sound. A goat nobody holds gets none of it.
-4. **The minigame.** The TV shows its name, a one-line how-to, the controls, who's ready
-   and that it's waiting for the host; phones say Ready ("2 of 4 ready · waiting for Ann
-   to start"). There's no clock: it starts once everyone playing is ready, or when the host
-   taps Start, ready or not (`{ t: 'start' }`, only the host's, only on the intro card).
-   If the host's phone has been away 2 minutes, the card lets anyone take over as host and
+4. **The minigame.** The TV shows its name, a one-line how-to, the controls and who's
+   ready; phones say Ready ("2 of 4 ready"; the host's adds "start when you like").
+   Neither says it's waiting on the host. There's no clock: it starts once everyone
+   playing is ready, or when the host taps Start, ready or not (`{ t: 'start' }`, only the
+   host's, only on the intro card). If the host's phone has been away 2 minutes, the card lets anyone take over as host and
    start it. Then phones and TV switch to the minigame, with a thin Quest strip (round,
    marbles) on the TV.
 5. **Pay out.** The TV shows the places and the marbles go up: 10 for first, then 7, 5, 3,
@@ -326,7 +326,7 @@ seconds, and holds while the party is paused.
 
 | Kind | How it works | First ones |
 | --- | --- | --- |
-| **Party games, cut short** | An activity Party already has, with a short preset | Goat Royale (one life, up to 4), Rang Riot (one round, up to 6), Tuned In (one dial: everyone guesses, closest first), Clash of Quips (one prompt: everyone answers and votes) |
+| **Party games, cut short** | An activity Party already has, with a short preset | Goat Royale (one life, up to 4), Rang Riot (one round, up to 6), Clash of Quips (one prompt: everyone answers and votes) |
 | **Score races** | Everyone plays the same arcade run on their own phone, from one seed, with one life: when your run's over you're out, no tries again. It ends as soon as one player is left, who wins; the rest place by how long they lasted. A run has a cap (40 seconds to a few minutes), and anyone still in then places by score. Where everyone plays one course (Buzzy Bee's meadow, Turkey Trot's farm, Dash's floors), the TV draws it with everyone on it, from what their phones stream. No boon picks: a run is pure play | Dash, Tiles, Slinger, Parry, Buzzy Bee, Turkey Trot, Star Slice |
 | **Puzzle races** | Everyone gets the same small puzzle from one seed. First to solve it wins; the server checks the answer. It ends once everyone but one has solved it, so nobody waits on the last | Waddles (a small board), Sudoku (a 6×6), Wordwood (a small grid), Maki Loop (a small loop) |
 | **Duels** | Two players, a timer on every turn, the board on the TV | Connect 4, Dots and Boxes (3×3), Filler (7×7) and Tack (classic; a tie is played again, up to 3 boards), with 3 seconds a move (run out and a careless move is played for you) |
@@ -372,16 +372,16 @@ here; everyone is their own piece, for a color, up to 8, whatever the teams.
 
 - **The host's phone** has **Spin the wheel** and, under it, **every minigame**: its icon,
   name and how to play. One that doesn't fit how many are here is greyed out, with why
-  (Dial needs 3). A duel-only minigame (none yet) with more than two here asks the host who
-  plays, or picks two at random. Everyone else's phone shows the same list to read while
-  the host picks.
+  (none does now: every minigame plays with one). A duel-only minigame (none yet) with more than two here asks the host who
+  plays, or picks two at random. Everyone else's phone shows the same list ("Every
+  minigame") to read up on, without saying the host is picking.
 - **Spin the wheel** spins Quest's wheel on the TV, picking from every minigame that fits,
   the ones not played yet first, so they all come up before any comes again. A minigame
   picked from the list counts as played too.
 - **A minigame plays as in Quest:** its intro card (how to play, I'm ready, the host's
   Start, Practice, and the host's A different minigame, which goes back to the list), the
   minigame, then its places on the TV and every phone. The host gets **Play again** (the
-  same minigame, a fresh seed) or **Pick another**.
+  same minigame, a fresh seed) or **Pick another**; nobody else is told what's next.
 - **The TV** shows "The Library", the room's code, every minigame (greyed where it doesn't
   fit) and who's here, then the wheel, the intro, the minigame and its places.
 - **One player:** a score race runs until you're out (or time's up), and a puzzle race
@@ -453,6 +453,12 @@ While a minigame is on, Quest passes things through to it:
 - **The end:** when the minigame's `result` comes back, Quest turns its places into
   marbles and goes back to the map.
 
+A minigame taken out of Quest (Dial) can still be in a saved game. Every way in reads the
+data through `upgrade` (`shared/quest/rules.ts`), which drops it from the minigames played
+and the wheel. If it was the round's minigame, picked or on, the round goes to the intro
+card of another one for the same lineup (no marbles paid for the one that's gone); in The
+Library it goes back to the list.
+
 This works because every activity was written for it ("Ready for Quest" in
 [party.md](party.md)): data is plain JSON, players are seat keys, and every game ends
 with a result.
@@ -505,7 +511,7 @@ Small changes inside `apps/games/` (`shared/party/`, `worker/party/`), each test
 - **TV:** first the pick step (above). Then the map with every piece, the Box, a scoreboard down the side (Boxes, marbles,
   power-ups) and the round. During a minigame, the minigame's TV screen with the Quest
   strip. Its clocks beep as they run out: a score or puzzle race's time (not one with no
-  clock, like Buzzy Bee's), a watch game's answer time, and Dial's clue and tuning; a speed
+  clock, like Buzzy Bee's), and a watch game's answer time; a speed
   duel's 3 seconds a move doesn't, or it would beep all game.
 - **Phone:** first the pick step. Then your piece's marbles, Boxes, power-ups and place; on your turn, power-ups,
   the die and the fork; the Shop, the Box (Buy or Skip) and the Duel when you reach them; Ready on the
@@ -522,7 +528,8 @@ Each step is one pull request:
    teams, latecomers and the end, with its TV and phone screens. One minigame to start:
    Tuned In's one dial, since it already runs on the server. *Done, with more than planned:
    power-ups and the Shop, duels (with a face-off on the TV, played as Quick Draw), bonus
-   Boxes, and a second minigame, Quick Draw.*
+   Boxes, and a second minigame, Quick Draw. Dial was later taken out of Quest, as it
+   didn't make sense there; Tuned In keeps its dial.*
 3. **Then in parallel, one pull request each:**
    - Duels: Connect 4 and Tack with a very short turn timer (3 seconds a move).
    - Score races (one shared frame, then Dash, Tiles, Slinger, Parry, Buzzy Bee).

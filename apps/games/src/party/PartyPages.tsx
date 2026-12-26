@@ -45,7 +45,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { ActivityId } from '../../shared/party/activities';
-import { NAME_MAX, type ClientMessage, type RoomView, type SeatView } from '../../shared/party/online';
+import { DEFAULT_AUDIO, NAME_MAX, type ClientMessage, type RoomView, type SeatView } from '../../shared/party/online';
 import { CodeJoin } from '../components/CodeJoin';
 import { CopyCode } from '../components/CopyCode';
 import { trackPlay } from '../plays';
@@ -60,7 +60,12 @@ import { listNames } from './words';
 import { useStreamPort, type StreamPort } from './stream';
 import { useHoldScreens } from './clock';
 import { useOpenParty } from './open';
-import { PauseButton, PausedCover } from './Pause';
+import { HostButtons, PausedCover } from './Pause';
+import { useRoomSound, useTvSoundButton } from '../sound';
+import { useMusic } from '../music/player';
+import type { MusicPick } from '../music/tracks';
+import { TvSoundButton } from '../components/TvSoundButton';
+import { SoundDebug, wantsSoundDebug } from '../components/SoundDebug';
 import { RoomMenu, askEndParty, askLeave } from './RoomMenu';
 import { forgetLastRoom, saveLastRoom, seatId } from './storage';
 import { useBackToParty } from './back';
@@ -230,6 +235,8 @@ export function PartyRoom({ code }: { code: string }) {
   useActivityTheme(upNext ? SHELF[upNext].theme : null);
   // Paused: the game's countdowns and animations hold under the cover (./clock.ts).
   useHoldScreens(act && act.winners === null ? act.paused : null);
+  // The few sounds a phone makes (Mafia's, if turned on) play at the room's levels.
+  useRoomSound(false, room?.audio);
   // The game picked downloads as soon as it's picked, so it's ready when it starts.
   useScreens(upNext);
 
@@ -320,7 +327,9 @@ export function PartyRoom({ code }: { code: string }) {
       ) : (
         <Lobby room={room} you={you} send={sock.send} disabled={disabled} />
       )}
-      {act && act.winners === null && !act.paused && room.you !== null && room.you === room.host && <PauseButton send={sock.send} disabled={disabled} />}
+      {room.you !== null && room.you === room.host && (
+        <HostButtons send={sock.send} disabled={disabled} pause={!!act && act.winners === null && !act.paused} audio={room.audio ?? DEFAULT_AUDIO} />
+      )}
       {act?.paused && act.winners === null && <PausedCover paused={act.paused} host={room.you !== null && room.you === room.host} send={sock.send} disabled={disabled} />}
     </Frame>
   );
@@ -390,10 +399,10 @@ function useFinaleWait(room: RoomView, screens: ActivityScreens | null): boolean
   return until > Date.now();
 }
 
-/** After a game: the host plays it again or picks a different one; everyone else hears which. */
+/** After a game: the host plays it again or picks a different one. Nobody else is told the host is choosing. */
 function WhatNext({ room, send, disabled }: { room: RoomView; send: Send; disabled: boolean }) {
   const ui = SHELF[room.activity!.id];
-  if (room.you !== room.host) return <p className="text-muted-foreground">{room.hostName ? `${room.hostName} is picking what’s next.` : 'The host is picking what’s next.'}</p>;
+  if (room.you !== room.host) return null;
   return (
     <Panel title="What next?" icon={<Play className="text-primary size-5" />}>
       <div className="flex flex-col gap-2 sm:flex-row">
@@ -603,26 +612,23 @@ function JoinPanel({ room, send, disabled }: { room: RoomView; send: Send; disab
   );
 }
 
-/** Everyone but the host, in the lobby: the game the host picked, or that they're picking one. */
+/** Everyone but the host, in the lobby: the game picked, once there is one. It never says what the host is doing. */
 function UpNext({ room, seated }: { room: RoomView; seated: boolean }) {
-  const host = room.hostName || 'The host';
   if (!room.choice)
-    return (
+    return seated ? (
       <Panel>
-        {seated && (
-          <p className="flex items-center gap-2 text-lg font-semibold">
-            <Check className="text-primary" /> You’re in.
-          </p>
-        )}
-        <p className="text-muted-foreground">{host} is picking a game.</p>
+        <p className="flex items-center gap-2 text-lg font-semibold">
+          <Check className="text-primary" /> You’re in.
+        </p>
+        <p className="text-muted-foreground">The next game shows up here once it’s picked.</p>
       </Panel>
-    );
+    ) : null;
   const ui = SHELF[room.choice];
   return (
     <div className="flex flex-col gap-3">
       <GameBanner id={room.choice} />
       <p className="text-muted-foreground">
-        Up next: <span className="text-foreground font-semibold">{ui.name}</span>. {host} is getting it ready.
+        Up next: <span className="text-foreground font-semibold">{ui.name}</span>.
       </p>
     </div>
   );
@@ -872,6 +878,9 @@ function Tonight({ room }: { room: RoomView }) {
 
 // ---------- /party/<CODE>/tv ----------
 
+/** The lobby's music, with no game on: Team Selection, the waiting-room song (src/music/tracks.ts), on every TV in a lobby. */
+const LOBBY_MUSIC: MusicPick | null = { cue: 'lobby' };
+
 export function PartyTv({ code }: { code: string }) {
   useTvScreen();
   const { user, loading, login } = useUser();
@@ -889,52 +898,68 @@ export function PartyTv({ code }: { code: string }) {
   const gameOn = !!act && act.winners === null;
   useEffect(() => (gameOn ? holdReloads() : undefined), [gameOn]);
   useHoldScreens(gameOn ? act.paused : null);
+  // This TV plays at the room's levels, unless it's muted itself (src/sound.ts).
+  useRoomSound(true, room?.audio);
+  // The game's music (its screens say which, from its view), or the lobby's.
+  const music = act && screens && upNext === act.id ? screens.music?.(act.view) : undefined;
+  useMusic(act ? (music?.pick ?? null) : LOBBY_MUSIC, music?.soon);
+  const debug = useState(wantsSoundDebug)[0];
+  const page = tvPage();
+  return (
+    <>
+      {page}
+      {debug && <SoundDebug />}
+    </>
+  );
 
-  if (!loading && !user)
-    return (
-      <main className="flex min-h-svh flex-col items-center justify-center gap-4 p-8 text-center">
-        <Tv className="text-primary size-12" />
-        <p className="max-w-lg text-2xl">A TV for the party has to be signed in. It never shows anything of yours.</p>
-        <Button size="lg" onClick={() => login()}>
-          <LogIn /> Sign in
-        </Button>
-      </main>
-    );
-  if (sock.gone)
-    return (
-      <main className="flex min-h-svh flex-col items-center justify-center gap-4 p-8 text-center">
-        <p className="text-2xl">{room ? 'The host ended the party. Thanks for playing!' : `There’s no party with the code ${code}.`}</p>
-        <ButtonLink href="/party">Start a party</ButtonLink>
-      </main>
-    );
-  if (!room)
-    return (
-      <main className="flex min-h-svh items-center justify-center gap-3 text-2xl">
-        <LoaderCircle className="size-8 animate-spin" /> Joining the party…
-      </main>
-    );
-  if (act) {
-    const corner = (
-      <span className="flex flex-col">
-        <span className="font-heading text-(--brand-accent) text-3xl font-bold tracking-[0.2em]">{room.code}</span>
-        <span className="text-sm opacity-75">Party · join at {location.host}</span>
-      </span>
-    );
-    if (!screens || upNext !== act.id)
+  /** The page itself, by where the room is. */
+  function tvPage() {
+    if (!loading && !user)
       return (
-        <main className="flex min-h-svh items-center justify-center">
-          <GettingReady id={act.id} className="text-3xl" />
+        <main className="flex min-h-svh flex-col items-center justify-center gap-4 p-8 text-center">
+          <Tv className="text-primary size-12" />
+          <p className="max-w-lg text-2xl">A TV for the party has to be signed in. It never shows anything of yours.</p>
+          <Button size="lg" onClick={() => login()}>
+            <LogIn /> Sign in
+          </Button>
         </main>
       );
-    return (
-      <>
-        <screens.Tv view={act.view} room={room} connected={sock.connected} corner={corner} send={sock.send} stream={stream.port} />
-        {act.paused && act.winners === null && <PausedCover paused={act.paused} host={false} tv />}
-        {act.winners !== null && <RoomEmotes emotes={emotes} room={room} tv />}
-      </>
-    );
+    if (sock.gone)
+      return (
+        <main className="flex min-h-svh flex-col items-center justify-center gap-4 p-8 text-center">
+          <p className="text-2xl">{room ? 'The host ended the party. Thanks for playing!' : `There’s no party with the code ${code}.`}</p>
+          <ButtonLink href="/party">Start a party</ButtonLink>
+        </main>
+      );
+    if (!room)
+      return (
+        <main className="flex min-h-svh items-center justify-center gap-3 text-2xl">
+          <LoaderCircle className="size-8 animate-spin" /> Joining the party…
+        </main>
+      );
+    if (act) {
+      const corner = (
+        <span className="flex flex-col">
+          <span className="font-heading text-(--brand-accent) text-3xl font-bold tracking-[0.2em]">{room.code}</span>
+          <span className="text-sm opacity-75">Party · join at {location.host}</span>
+        </span>
+      );
+      if (!screens || upNext !== act.id)
+        return (
+          <main className="flex min-h-svh items-center justify-center">
+            <GettingReady id={act.id} className="text-3xl" />
+          </main>
+        );
+      return (
+        <>
+          <screens.Tv view={act.view} room={room} connected={sock.connected} corner={corner} send={sock.send} stream={stream.port} />
+          {act.paused && act.winners === null && <PausedCover paused={act.paused} host={false} tv />}
+          {act.winners !== null && <RoomEmotes emotes={emotes} room={room} tv />}
+        </>
+      );
+    }
+    return <TvLobby room={room} connected={sock.connected} />;
   }
-  return <TvLobby room={room} connected={sock.connected} />;
 }
 
 /** The TV while people opt in: the game's banner, and who's in so far. */
@@ -1002,6 +1027,8 @@ function TvShelf() {
 
 function TvLobby({ room, connected }: { room: RoomView; connected: boolean }) {
   const full = useFullscreen();
+  // The TV's own mute, here before any game: a press also lets the browser play sound.
+  const sound = useTvSoundButton();
   const ranked = [...room.seats].sort((a, b) => b.wins - a.wins);
   // A big room's wins get smaller rows, then two columns, so everyone fits.
   const crowded = room.seats.length > 10;
@@ -1033,11 +1060,14 @@ function TvLobby({ room, connected }: { room: RoomView; connected: boolean }) {
           <span className="flex items-center gap-2 text-2xl font-bold">
             <Trophy className="text-primary size-6" /> Wins
           </span>
-          {full.can && (
-            <Button variant="ghost" size="icon" aria-label={full.on ? 'Leave full screen' : 'Full screen'} onClick={full.toggle}>
-              <Maximize />
-            </Button>
-          )}
+          <span className="flex items-center">
+            <TvSoundButton sound={sound} />
+            {full.can && (
+              <Button variant="ghost" size="icon" aria-label={full.on ? 'Leave full screen' : 'Full screen'} onClick={full.toggle}>
+                <Maximize />
+              </Button>
+            )}
+          </span>
         </div>
         <ol className={cn('min-h-0 flex-1 overflow-hidden', packed ? 'grid grid-cols-2 content-start gap-1.5' : cn('flex flex-col', crowded ? 'gap-1' : 'gap-2'))}>
           {ranked.map((s) => (

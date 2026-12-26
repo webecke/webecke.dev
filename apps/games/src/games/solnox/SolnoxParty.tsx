@@ -235,7 +235,7 @@ function SeatsPhone({ v, room, send, disabled }: { v: SolnoxPartyView; room: Roo
             {v.why && <p className="text-muted-foreground text-sm">{v.why}</p>}
           </div>
         ) : (
-          <p className="text-sm font-medium">{v.why ?? 'Every team is ready.'} The host starts the level.</p>
+          <p className="text-sm font-medium">{v.why ?? 'Every team is ready.'}</p>
         )}
       </section>
       {touch ? (
@@ -278,7 +278,7 @@ function SeatsTv({ v, room, connected, corner }: { v: SolnoxPartyView; room: Roo
         ))}
       </div>
       <p className="text-2xl text-white/75">
-        {v.why ?? 'Every team is ready: the host starts the level.'}
+        {v.why ?? 'Every team is ready.'}
         {watching.length > 0 && ` Not sitting yet: ${listNames(watching)}.`}
       </p>
     </main>
@@ -506,9 +506,7 @@ function LevelPhone({ v, room, send, stream, disabled }: { v: SolnoxPartyView; r
                   {!next && <p className="text-sm opacity-80">That was the last level.</p>}
                 </>
               ) : (
-                <p className="text-sm opacity-80">
-                  {next ? `The host can go on to level ${next} with the same teams, or pick what’s next.` : 'That was the last level. The host picks what’s next.'}
-                </p>
+                !next && <p className="text-sm opacity-80">That was the last level.</p>
               )}
             </Overlay>
           )}
@@ -566,7 +564,7 @@ function LevelTv({ view, room, connected, corner, send, stream }: { view: unknow
         {v.over && (
           <Overlay>
             <p className="font-heading text-5xl font-bold">{Number.isFinite(best) ? 'Level done' : 'Nobody made it through'}</p>
-            <p className="text-2xl opacity-80">{levelAt(v.level + 1) ? `The host can go on to level ${v.level + 1}.` : 'That was the last level.'}</p>
+            {!levelAt(v.level + 1) && <p className="text-2xl opacity-80">That was the last level.</p>}
           </Overlay>
         )}
       </div>
