@@ -1,6 +1,7 @@
 /** Webecke Quest's screens in a Webecke Party room (loaded when it's picked; see ../activities.tsx). */
 import { questActivity } from '../../../shared/quest/activity';
-import type { QuestSettings as Settings } from '../../../shared/quest/rules';
+import type { QuestView, QuestSettings as Settings } from '../../../shared/quest/rules';
+import { questMusic, questSoon } from '../../games/quest/music';
 import { QuestBanner, QuestPhone, QuestSettings, QuestTv } from '../../games/quest/QuestPages';
 import type { ActivityScreens } from '../activities';
 
@@ -10,5 +11,6 @@ const screens: ActivityScreens = {
   Settings: ({ settings, players, onChange, disabled }) => <QuestSettings settings={settings as Settings} players={players} onChange={onChange} disabled={disabled} />,
   Phone: ({ view, room, send, stream, disabled }) => <QuestPhone view={view} room={room} send={send} stream={stream} disabled={disabled} />,
   Tv: ({ view, room, connected, corner, stream }) => <QuestTv view={view} room={room} connected={connected} corner={corner} stream={stream} />,
+  music: (view) => ({ pick: questMusic(view as QuestView), soon: questSoon(view as QuestView) }),
 };
 export default screens;

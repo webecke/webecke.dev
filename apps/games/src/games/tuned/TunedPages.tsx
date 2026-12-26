@@ -31,8 +31,6 @@ import {
   SkipForward,
   Timer,
   Trophy,
-  Volume2,
-  VolumeX,
   UserX,
   Users,
   WifiOff,
@@ -70,6 +68,7 @@ import { BAND_COLORS, Dial, NEEDLE_COLORS, NeedleKey, clueColor, useTuningIn } f
 import { tunedAwards, type TunedAward } from './awards';
 import { cuesBetween, type Cue } from './cues';
 import { useSound } from './sound';
+import { TvSoundButton } from '../../components/TvSoundButton';
 
 type Send = (m: ClientMessage) => void;
 
@@ -919,16 +918,7 @@ export function TunedTvScreen({ g, connected, corner }: { g: GameView; connected
   const code = corner ?? <span className="font-heading text-(--brand-accent) text-3xl font-bold tracking-[0.2em]">{g.code}</span>;
   const controls = (
     <span className="flex items-center">
-      <Button
-        variant="ghost"
-        size={sound.blocked ? 'default' : 'icon'}
-        aria-label={sound.on && !sound.blocked ? 'Turn sound off' : 'Turn sound on'}
-        onClick={sound.toggle}
-        className={sound.blocked ? 'text-(--brand-accent)' : 'text-white'}
-      >
-        {sound.on && !sound.blocked ? <Volume2 /> : <VolumeX />}
-        {sound.blocked && 'Turn on sound'}
-      </Button>
+      <TvSoundButton sound={sound} className={sound.blocked ? undefined : 'text-white'} />
       {full.can && (
         <Button variant="ghost" size="icon" aria-label={full.on ? 'Leave full screen' : 'Full screen'} onClick={full.toggle} className="text-white">
           <Maximize />

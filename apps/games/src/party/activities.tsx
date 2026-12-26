@@ -12,6 +12,7 @@ import type { Activity } from '../../shared/party/activity';
 import type { ActivityId } from '../../shared/party/activities';
 import type { ClientMessage as RoomMessage, RoomView } from '../../shared/party/online';
 import type { StreamPort } from './stream';
+import type { MusicCue, MusicPick } from '../music/tracks';
 
 export interface ActivityScreens {
   /** Its settings' rules, as the game's activity has them. */
@@ -27,6 +28,11 @@ export interface ActivityScreens {
   Phone(props: { view: unknown; room: RoomView; send: (m: RoomMessage) => void; stream: StreamPort; disabled: boolean; error?: string | null }): ReactNode;
   /** The game on the TV. The lead TV (`room.runner`) runs a game on the TV, sending `{ t: 'run', m }` and stream messages. */
   Tv(props: { view: unknown; room: RoomView; connected: boolean; corner: ReactNode; send: (m: RoomMessage) => void; stream: StreamPort }): ReactNode;
+  /**
+   * The music its TV plays (src/music/), from the game's view: a cue, or null for none.
+   * `soon`: songs to load early. Left out, the game plays no music (only Quest has some yet).
+   */
+  music?(view: unknown): { pick: MusicPick | null; soon?: MusicCue[] };
   /** For a game whose finale keeps the winner till last: how long phones wait to say who won while a TV shows it, in ms. */
   finaleMs?(view: unknown): number;
 }

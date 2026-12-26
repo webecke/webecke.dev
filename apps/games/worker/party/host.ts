@@ -146,6 +146,12 @@ export class PartyHost {
       return;
     }
     if (change.data === d) return this.sendTo(socket, d);
+    // The host's sound levels come many a second while a slider moves, and change nothing
+    // the code's row keeps: saved and sent, without a database write each time.
+    if (msg.t === 'audio') {
+      this.save(change.data);
+      return this.broadcast(change.data);
+    }
     // A page that just took a seat is now online as it.
     const after = presence(change.data, this.ctx(change.data)) ?? change.data;
     await this.apply(after);

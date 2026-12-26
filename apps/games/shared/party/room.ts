@@ -18,7 +18,7 @@
 import type { Person } from '../venue';
 import { ACTIVITIES, ACTIVITY_IDS, type ActivityId } from './activities';
 import { runsOnNow, type ActivityChange, type ActivitySeat } from './activity';
-import { HISTORY_MAX, HOST_AWAY_MS, MAX_SEATS, RESUME_MS, parseClientMessage, tidyName, type ClientMessage, type PastGame, type RoomView } from './online';
+import { AUDIO_KEYS, DEFAULT_AUDIO, HISTORY_MAX, HOST_AWAY_MS, MAX_SEATS, RESUME_MS, parseClientMessage, tidyLevel, tidyName, type AudioLevels, type ClientMessage, type PastGame, type RoomView } from './online';
 
 export interface PartySeat {
   key: string;
@@ -92,6 +92,8 @@ export interface RoomData {
   retryAt: number | null;
   /** When the host ended the party, or null while it's going. Missing in rooms from before it. */
   endedAt?: string | null;
+  /** The room's sound levels, as the host set them. Missing in rooms from before it (and new ones): `DEFAULT_AUDIO`. */
+  audio?: AudioLevels;
 }
 
 /** Who a page is: its phone's id, who's signed in on it, and whether it's a TV. */
@@ -587,6 +589,24 @@ export function resume(d: RoomData, who: Who, ctx: RoomCtx): RoomChange {
   return changed(d, ctx, { now: { ...now, resumeAt: ctx.now.getTime() + RESUME_MS } });
 }
 
+/** The room's sound levels now. */
+export const audioOf = (d: RoomData): AudioLevels => d.audio ?? DEFAULT_AUDIO;
+
+/** The host sets the room's sound: whichever levels the message has, each kept to 0 to 100. Any time, with a game on or not. */
+export function setAudio(d: RoomData, who: Who, levels: Partial<AudioLevels>, ctx: RoomCtx): RoomChange {
+  if (!isHost(d, who)) return { error: 'Only the host can change the sound.' };
+  const was = audioOf(d);
+  const next = { ...was };
+  for (const k of AUDIO_KEYS) {
+    if (levels[k] === undefined) continue;
+    const v = tidyLevel(levels[k]);
+    if (v === null) return { error: 'That isn’t a sound level.' };
+    next[k] = v;
+  }
+  if (AUDIO_KEYS.every((k) => next[k] === was[k])) return { data: d };
+  return changed(d, ctx, { audio: next });
+}
+
 export const parseMessage = (raw: string | null) => parseClientMessage(raw, ACTIVITY_IDS);
 
 export function applyMessage(d: RoomData, who: Who, msg: ClientMessage, ctx: RoomCtx): RoomChange {
@@ -624,6 +644,8 @@ export function applyMessage(d: RoomData, who: Who, msg: ClientMessage, ctx: Roo
       return pause(d, who, ctx);
     case 'resume':
       return resume(d, who, ctx);
+    case 'audio':
+      return setAudio(d, who, msg, ctx);
     case 'act':
       return act(d, who, msg.m, ctx);
     case 'run':
@@ -694,6 +716,7 @@ export function view(
     shelf: d.shelf,
     history: d.history,
     canTakeHost: canTakeHost(d, me?.key, ctx),
+    audio: audioOf(d),
     kicked: !who.tv && isKicked(d, who),
   };
 }

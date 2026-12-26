@@ -13,6 +13,7 @@
  * styles.css), and it can go full screen. A sabotage takes over the whole screen as an
  * emergency (Emergency.tsx).
  */
+import { PartyTvSound } from '../../components/TvSoundButton';
 import { Button, cn } from '@webecke/ui';
 import { Bell, Check, Crown, Eye, LoaderCircle, Maximize, MessageCircle, Minimize, ScrollText, Trophy, WifiOff, Wrench } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
@@ -69,6 +70,7 @@ function TopBar({ g, connected, corner }: { g: GameView | null; connected: boole
           <Eye className="size-4" /> {g.watching}
         </span>
       )}
+      <PartyTvSound />
       {full.can && (
         <Button variant="ghost" size="icon" onClick={full.toggle} aria-label={full.on ? 'Leave full screen' : 'Full screen'} title={full.on ? 'Leave full screen' : 'Full screen'}>
           {full.on ? <Minimize /> : <Maximize />}

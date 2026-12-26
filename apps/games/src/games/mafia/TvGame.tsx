@@ -87,7 +87,7 @@ function TopBar({ g, connected, corner }: { g: GameView | null; connected: boole
           <Eye className="size-4" /> {g.watching}
         </span>
       )}
-      <SoundSwitches />
+      <SoundSwitches tv />
       {full.can && (
         <Button variant="ghost" size="icon" onClick={full.toggle} aria-label={full.on ? 'Leave full screen' : 'Full screen'} title={full.on ? 'Leave full screen' : 'Full screen'}>
           {full.on ? <Minimize /> : <Maximize />}
