@@ -72,9 +72,12 @@ function DrawTv(p: MinigameProps) {
   const winner = v.taps[0]?.seat ?? null;
   const duel = p.players.length === 2;
   const n = p.players.length;
-  const size = duel ? 'size-64' : n <= 4 ? 'size-44' : n <= 8 ? 'size-28' : n <= 12 ? 'size-24' : 'size-16';
-  // Even rows: one row up to 4, two rows up to 10, then three.
-  const cols = n <= 4 ? n : n <= 10 ? Math.ceil(n / 2) : Math.ceil(n / 3);
+  // Sized so everyone fits the TV's card (about 73 × 45 rem), the time under each face too.
+  const size = duel ? 'size-64' : n <= 4 ? 'size-44' : n <= 8 ? 'size-24' : n <= 12 ? 'size-16' : 'size-14';
+  // Even rows: one row up to 4, two rows up to 12, then three.
+  const cols = n <= 4 ? n : n <= 12 ? Math.ceil(n / 2) : Math.ceil(n / 3);
+  const crowd = n > 4;
+  const packed = n > 12;
   const title = over ? (winner ? `${nameOf(p, winner)} wins!` : 'Nobody tapped!') : go ? 'GO!' : 'Fingers ready…';
   const line = over
     ? winner
@@ -84,13 +87,13 @@ function DrawTv(p: MinigameProps) {
       ? 'Tap your phone now!'
       : 'Wait for green. Tap too soon and you lose.';
   return (
-    <div className={cn('relative flex h-full flex-col items-center justify-center overflow-hidden px-8 pt-24 pb-8 transition-colors duration-150', over ? 'gap-16' : 'gap-6', go ? 'bg-emerald-600' : over ? 'bg-slate-900' : 'quest-qd-wait bg-rose-950')}>
+    <div className={cn('relative flex h-full flex-col items-center justify-center overflow-hidden px-8 pb-8 transition-colors duration-150', packed ? 'pt-14' : crowd ? 'pt-20' : 'pt-24', over ? (crowd ? 'gap-8' : 'gap-16') : 'gap-6', go ? 'bg-emerald-600' : over ? 'bg-slate-900' : 'quest-qd-wait bg-rose-950')}>
       {go && <div key="flash" className="quest-qd-flash pointer-events-none absolute inset-0 bg-white" aria-hidden />}
       <div className="relative flex flex-col items-center gap-2 text-center" role="status" aria-live="assertive">
-        <p className={cn('font-heading leading-none font-bold drop-shadow-lg', go ? 'quest-qd-pop text-[8.5rem]' : 'text-8xl', !go && !over && 'quest-qd-beat')}>{title}</p>
-        <p className="text-3xl opacity-90">{line}</p>
+        <p className={cn('font-heading leading-none font-bold drop-shadow-lg', go ? (packed ? 'quest-qd-pop text-[5.5rem]' : crowd ? 'quest-qd-pop text-[6.5rem]' : 'quest-qd-pop text-[8.5rem]') : packed ? 'text-6xl' : crowd ? 'text-7xl' : 'text-8xl', !go && !over && 'quest-qd-beat')}>{title}</p>
+        <p className={cn('opacity-90', packed ? 'text-2xl' : 'text-3xl')}>{line}</p>
       </div>
-      <ul className={cn('relative grid items-start justify-center', duel ? 'gap-x-40' : 'gap-x-8 gap-y-5')} style={{ gridTemplateColumns: `repeat(${cols}, auto)` }}>
+      <ul className={cn('relative grid items-start justify-center', duel ? 'gap-x-40' : packed ? 'gap-x-4 gap-y-3' : 'gap-x-8 gap-y-5')} style={{ gridTemplateColumns: `repeat(${cols}, auto)` }}>
         {p.players.map((k) => {
           const at = v.taps.findIndex((t) => t.seat === k);
           const tap = at >= 0 ? v.taps[at]! : null;
@@ -99,7 +102,7 @@ function DrawTv(p: MinigameProps) {
           const color = p.colors?.[k] ?? '#64748b';
           const person = p.people[k];
           return (
-            <li key={k} className={cn('flex flex-col items-center gap-3 transition-all duration-300', over && !won && 'scale-90 opacity-60', won && 'scale-110')}>
+            <li key={k} className={cn('flex flex-col items-center transition-all duration-300', crowd ? 'gap-2' : 'gap-3', over && !won && 'scale-90 opacity-60', won && 'scale-110')}>
               <span className="relative">
                 {won && <Crown className="text-(--brand-accent) absolute -top-16 left-1/2 size-16 -translate-x-1/2 drop-shadow-lg" aria-hidden />}
                 <span
@@ -114,11 +117,11 @@ function DrawTv(p: MinigameProps) {
                   )}
                 </span>
                 {tap && (
-                  <span className="quest-qd-pop font-heading absolute -right-3 -bottom-2 flex size-14 items-center justify-center rounded-full bg-white text-3xl font-bold text-slate-900 shadow-lg">{at + 1}</span>
+                  <span className={cn('quest-qd-pop font-heading absolute -right-3 -bottom-2 flex items-center justify-center rounded-full bg-white font-bold text-slate-900 shadow-lg', n > 8 ? 'size-10 text-xl' : 'size-14 text-3xl')}>{at + 1}</span>
                 )}
               </span>
-              <span className={cn('font-heading max-w-56 truncate font-bold', duel ? 'text-5xl' : n <= 8 ? 'text-3xl' : 'text-xl')}>{nameOf(p, k)}</span>
-              <span className={cn('rounded-full px-4 py-1 font-semibold tabular-nums', duel ? 'text-3xl' : 'text-xl', tap ? 'bg-white text-slate-900' : early ? 'bg-rose-600 text-white' : 'bg-black/25')}>
+              <span className={cn('font-heading truncate font-bold', duel ? 'max-w-56 text-5xl' : n <= 4 ? 'max-w-56 text-3xl' : n <= 8 ? 'max-w-48 text-2xl' : n <= 12 ? 'max-w-40 text-xl' : 'max-w-[7.5rem] text-lg')}>{nameOf(p, k)}</span>
+              <span className={cn('rounded-full px-4 py-1 font-semibold tabular-nums', duel ? 'text-3xl' : n <= 12 ? 'text-xl' : 'text-lg', tap ? 'bg-white text-slate-900' : early ? 'bg-rose-600 text-white' : 'bg-black/25')}>
                 {tap ? `${(tap.ms / 1000).toFixed(2)} s` : early ? 'Too soon!' : over ? 'No tap' : go ? '…' : 'Ready'}
               </span>
             </li>

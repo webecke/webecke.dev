@@ -20,7 +20,6 @@ import { LIBRARY_ORDER } from './library-order';
 import { loadMinigame, minigameIcon } from './minigames/index';
 import { MinigameIntro, MomentScene, Portrait, Wheel as MomentWheel } from './moments';
 import { MomentFrame, ordinal } from './moments/parts';
-import { JoinCode } from './moments/Picking';
 import { colorFor } from './props';
 import { Face, MinigamePhone, MinigameTv, PhaseCard, RoomPractice, practiceOnTv, sitOutLine } from './QuestPages';
 import type { Sound } from './sound';
@@ -325,7 +324,6 @@ function Places({ last, you, color }: { last: NonNullable<QuestView['last']>; yo
 
 export function LibraryTv({
   v,
-  room,
   connected,
   corner,
   stream,
@@ -333,7 +331,6 @@ export function LibraryTv({
   full,
 }: {
   v: QuestView;
-  room: RoomView;
   connected: boolean;
   corner: ReactNode;
   stream?: StreamPort;
@@ -384,9 +381,9 @@ export function LibraryTv({
                 <BookOpen className={cn('shrink-0 text-[#ffd36a]', playing ? 'size-[2.6rem]' : 'size-[4.4rem]')} aria-hidden /> The Library
                 {playing && <span className="truncate text-white/80">· {playing.name}</span>}
               </h2>
-              {v.phase !== 'minigame' && <p className="mt-[0.9rem] text-[1.9rem] leading-snug text-white/85">Study up. Nothing counts here.</p>}
+              {v.phase !== 'minigame' && <p className="mt-[0.7rem] truncate text-[1.8rem] leading-snug text-white/85">Study up. Nothing counts here.</p>}
             </div>
-            {v.phase !== 'minigame' && <JoinCode code={room.code} joinAt={location.host} />}
+            {/* The room's code is in the corner (`tools`), as on every TV screen: once is enough. */}
             <div className="shrink-0 self-start">{tools}</div>
           </header>
           {playing ? (
@@ -422,16 +419,17 @@ function TvLineup({ v }: { v: QuestView }) {
   return (
     <>
       {/* Three rows, however many minigames there are. */}
-      <ul className="mt-[1.6rem] grid min-h-0 flex-1 content-center gap-[1rem]" style={{ gridTemplateColumns: `repeat(${Math.ceil(MINIGAME_IDS.length / 3)}, minmax(0, 1fr))` }} aria-label="Minigames">
+      <ul className="mt-[1.4rem] grid min-h-0 flex-1 grid-rows-3 gap-[1rem]" style={{ gridTemplateColumns: `repeat(${Math.ceil(MINIGAME_IDS.length / 3)}, minmax(0, 1fr))` }} aria-label="Minigames">
         {LIBRARY_ORDER.map((id) => {
           const Icon = minigameIcon(id);
           const why = libraryFit(id, people.length);
           return (
-            <li key={id} className={cn('flex h-[8.8rem] flex-col items-center gap-[0.45rem] overflow-hidden rounded-[1.4rem] bg-[#1b0f36]/70 px-[0.6rem] pt-[0.8rem] text-center ring-1 ring-white/15', why && 'opacity-45')}>
-              <span className={cn('flex size-[4.2rem] shrink-0 items-center justify-center rounded-[1.1rem] bg-[linear-gradient(160deg,#ffe08a,#f2963a_60%,#cf4a2c)] text-[#2b1546] ring-[0.25rem] ring-white/85 [&_svg]:size-[3rem]', why && 'grayscale')}>
-                <Icon />
+            <li key={id} className={cn('flex min-h-0 flex-col items-center justify-center gap-[0.45rem] overflow-hidden rounded-[1.4rem] bg-[#1b0f36]/70 px-[0.6rem] py-[0.4rem] text-center ring-1 ring-white/15', why && 'opacity-45')}>
+              <span className={cn('flex size-[4.8rem] shrink-0 items-center justify-center rounded-[1.2rem] bg-[linear-gradient(160deg,#ffe08a,#f2963a_60%,#cf4a2c)] text-[#2b1546] ring-[0.25rem] ring-white/85', why && 'grayscale')}>
+                {/* Sized itself, not its svgs: an icon made of several (Copycat, the hands, Waddles) stays in its square. */}
+                <Icon className="size-[3.4rem]" />
               </span>
-              <span className={cn('font-heading shrink-0 text-[1.3rem] leading-[1.1] font-bold', why ? 'line-clamp-1' : 'line-clamp-2')}>{MINIGAMES[id].name}</span>
+              <span className={cn('font-heading shrink-0 text-[1.3rem] leading-[1.15] font-bold text-balance', why ? 'line-clamp-1' : 'line-clamp-2')}>{MINIGAMES[id].name}</span>
               {why && <span className="line-clamp-1 shrink-0 text-[1.05rem] leading-tight text-white/85">{shortWhy(id)}</span>}
             </li>
           );
@@ -480,8 +478,8 @@ function TvResults({ v }: { v: QuestView }) {
   return (
     <div className="quest-card mx-auto mt-[1.6rem] flex min-h-0 w-full max-w-[90rem] flex-1 flex-col rounded-[2rem] bg-[#1b0f36]/80 px-[3rem] py-[2rem] ring-1 ring-white/20">
       <p className="font-heading flex items-center gap-[1.4rem] text-[3rem] leading-none font-bold">
-        <span className="quest-icon-tile flex size-[4.2rem] items-center justify-center rounded-[1.1rem] [&_svg]:size-[3rem]">
-          <Icon />
+        <span className="quest-icon-tile flex size-[4.2rem] items-center justify-center rounded-[1.1rem]">
+          <Icon className="size-[3rem]" />
         </span>
         {last.name}
       </p>

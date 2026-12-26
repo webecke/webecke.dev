@@ -1338,50 +1338,60 @@ function Standings({ v, big, tv, counts, rank }: { v: QuestView; big?: boolean; 
   const list = (ranked ? ranked.order : v.pieces.map((_, i) => i).sort((a, b) => v.pieces[a]!.place - v.pieces[b]!.place)).map((i) => ({ p: v.pieces[i]!, i, place: ranked ? ranked.place[i]! : v.pieces[i]!.place }));
   const ol = useRef<HTMLOListElement>(null);
   useSlide(ol);
+  // On the TV the name has the row's whole width over the counts, so "Bartholomew" fits on
+  // one line in the narrow column; a full board (7 or 8 pieces) packs the rows a little.
+  const packed = tv && v.pieces.length > 6;
   return (
-    <ol ref={ol} className={cn('flex flex-col', big ? 'gap-2' : 'gap-1.5')} aria-label="Standings">
-      {list.map(({ p, i, place }) => (
-        <li
-          key={i}
-          data-slide={i}
-          className={cn(
-            'flex items-center gap-3 rounded-2xl px-3',
-            tv ? 'gap-2 bg-white/10 px-2 py-1.5 text-lg' : 'bg-muted/50 py-1.5',
-            v.turn?.piece === i && 'ring-2 ring-(--brand-accent)',
-            !p.players.length && 'opacity-60',
-          )}
-        >
-          <span className="w-5 text-center font-bold tabular-nums">{place}</span>
-          <TeamChip p={p} className={tv ? 'size-11' : 'size-9'} />
-          {tv ? (
-            <span className="flex min-w-0 flex-1 flex-col leading-tight">
-              <span className={cn('line-clamp-2 font-semibold break-words', p.players.length > 1 && 'text-base leading-snug')}>{pieceName(p, i, null)}</span>
-              <span className="flex items-center gap-3">
-                <Bump n={counts?.[i]?.marbles ?? p.marbles}>
-                  <Marbles n={counts?.[i]?.marbles ?? p.marbles} className="text-base" />
-                </Bump>
-                {p.items.length > 0 && (
-                  <span className="flex gap-0.5" aria-label={`${p.items.length} power-ups`}>
-                    {p.items.map((id, k) => (
-                      <PowerUpIcon key={k} id={id} className="h-5 w-auto" />
-                    ))}
-                  </span>
-                )}
-              </span>
-            </span>
-          ) : (
-            <>
-              <span className="min-w-0 flex-1 truncate font-semibold">{pieceName(p, i, v.you)}</span>
-              <Bump n={p.marbles}>
-                <Marbles n={p.marbles} className="text-sm" />
+    <ol ref={ol} className={cn('flex flex-col', big ? (packed ? 'gap-1.5' : 'gap-2') : 'gap-1.5')} aria-label="Standings">
+      {list.map(({ p, i, place }) =>
+        tv ? (
+          <li
+            key={i}
+            data-slide={i}
+            className={cn(
+              'grid grid-cols-[auto_auto_minmax(0,1fr)_auto] items-center gap-x-1.5 rounded-2xl bg-white/10 px-1.5 text-lg leading-tight',
+              packed ? 'py-1' : 'py-1.5',
+              v.turn?.piece === i && 'ring-2 ring-(--brand-accent)',
+              !p.players.length && 'opacity-60',
+            )}
+          >
+            <span className="row-span-2 w-4 text-center font-bold tabular-nums">{place}</span>
+            <TeamChip p={p} className="row-span-2 size-9" />
+            <span className={cn('col-span-2 line-clamp-2 font-semibold break-words', p.players.length > 1 && (packed ? 'text-sm leading-tight' : 'text-base leading-snug'))}>{pieceName(p, i, null)}</span>
+            <span className="flex min-w-0 items-center gap-2">
+              <Bump n={counts?.[i]?.marbles ?? p.marbles}>
+                <Marbles n={counts?.[i]?.marbles ?? p.marbles} className="text-base" />
               </Bump>
-            </>
-          )}
-          <Bump n={counts?.[i]?.boxes ?? p.boxes}>
-            <Boxes n={counts?.[i]?.boxes ?? p.boxes} className={cn('font-bold', tv ? 'text-2xl' : '')} />
-          </Bump>
-        </li>
-      ))}
+              {p.items.length > 0 && (
+                <span className="flex min-w-0 gap-0.5" aria-label={`${p.items.length} power-ups`}>
+                  {p.items.map((id, k) => (
+                    <PowerUpIcon key={k} id={id} className="h-5 w-auto" />
+                  ))}
+                </span>
+              )}
+            </span>
+            <Bump n={counts?.[i]?.boxes ?? p.boxes}>
+              <Boxes n={counts?.[i]?.boxes ?? p.boxes} className="text-xl font-bold" />
+            </Bump>
+          </li>
+        ) : (
+          <li
+            key={i}
+            data-slide={i}
+            className={cn('flex items-center gap-3 rounded-2xl bg-muted/50 px-3 py-1.5', v.turn?.piece === i && 'ring-2 ring-(--brand-accent)', !p.players.length && 'opacity-60')}
+          >
+            <span className="w-5 text-center font-bold tabular-nums">{place}</span>
+            <TeamChip p={p} className="size-9" />
+            <span className="min-w-0 flex-1 truncate font-semibold">{pieceName(p, i, v.you)}</span>
+            <Bump n={p.marbles}>
+              <Marbles n={p.marbles} className="text-sm" />
+            </Bump>
+            <Bump n={counts?.[i]?.boxes ?? p.boxes}>
+              <Boxes n={counts?.[i]?.boxes ?? p.boxes} className="font-bold" />
+            </Bump>
+          </li>
+        ),
+      )}
       {v.waiting.length > 0 && (
         <li className="text-muted-foreground flex items-center gap-2 px-3 text-sm">
           <Users className="size-4" /> {v.waiting.length} joining next round
@@ -1756,7 +1766,7 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
       </main>
     );
 
-  if (v.library) return <LibraryTv v={v} room={room} connected={connected} corner={corner} stream={stream} sound={sound} full={full} />;
+  if (v.library) return <LibraryTv v={v} connected={connected} corner={corner} stream={stream} sound={sound} full={full} />;
   // A duel's screens come during the face-off, so they're here when it starts.
   if (v.phase === 'faceoff' && mg) void loadMinigame(mg.id).catch(() => {});
   // The big moments fill the whole TV; the minigame itself sits beside the standings.
@@ -1864,7 +1874,7 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
         </div>
       </div>
 
-      <header className="absolute top-4 left-4 right-[calc(17%+1rem)] flex items-center gap-3 text-3xl">
+      <header className="absolute top-4 left-4 right-[max(calc(17%+1rem),16.5rem)] flex items-center gap-3 text-3xl">
         <span className="quest-glass font-heading shrink-0 rounded-full px-6 py-2 font-bold">
           Round {v.round} <span className="opacity-70">of {v.rounds}</span>
         </span>
@@ -1920,7 +1930,7 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
       )}
 
       {/* Over the payout too, so its marbles can be seen landing in the totals. */}
-      <aside className={cn('quest-glass absolute top-4 right-4 bottom-4 flex w-[calc(17%-1rem)] flex-col gap-3 rounded-[2rem] p-4', moment && payout && 'z-30')}>
+      <aside className={cn('quest-glass absolute top-4 right-4 bottom-4 flex w-[max(calc(17%-1rem),14.5rem)] flex-col gap-3 rounded-[2rem] p-3', moment && payout && 'z-30')}>
         <div className="flex items-center justify-between gap-1">{corner}</div>
         {/* The column is narrow: the sound's words get their own line, wrapping if they must. */}
         <div className="-my-1 flex items-center justify-between gap-1">

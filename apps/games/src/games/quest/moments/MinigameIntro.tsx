@@ -18,6 +18,7 @@ import { howToAt, type HowToLine } from '../howto';
 import type { TokenId } from '../../../../shared/quest/tokens';
 import { TokenChip } from '../tokens';
 import { MomentFrame, Portrait, type Vars, type Who } from './parts';
+import { rowWidth } from './rows';
 
 export interface ReadyPlayer extends Who {
   ready: boolean;
@@ -62,6 +63,11 @@ export function MinigameIntro({
   const roomy = !teams || teams.length <= 4;
   const big = ready.length <= 6;
   const small = ready.length > 12;
+  // Faces wrap in even rows (12 is 6 and 6, not 11 and a lonely 1): the row's widest is
+  // what the 80rem column holds, cut down to the even count (rows.ts).
+  const tile = big ? 8 : small ? 4.4 : 7;
+  const gap = big ? 2.2 : small ? 0.9 : 1.4;
+  const faceRow = rowWidth(ready.length, Math.floor((80 + gap) / (tile + gap)), tile, gap);
   // With the how-to box along the bottom (which has the controls too), the middle is
   // shorter: a smaller tile and title, and the how in two lines at most, so it all fits a
   // 1280×720 TV.
@@ -82,8 +88,9 @@ export function MinigameIntro({
 
         <div className="flex w-full max-w-[78rem] items-center justify-center gap-[3.5rem]">
           <div className="quest-tile-in shrink-0" style={{ animationDelay: '0.15s' }}>
-            <div className={cn('quest-icon-tile flex items-center justify-center', roomy && !boxed ? 'size-[17rem] rounded-[3rem] [&_svg]:size-[11rem]' : roomy ? 'size-[11.5rem] rounded-[2.4rem] [&_svg]:size-[7.5rem]' : boxed ? 'size-[7.5rem] rounded-[1.8rem] [&_svg]:size-[4.8rem]' : 'size-[10rem] rounded-[2.2rem] [&_svg]:size-[6.4rem]')} aria-hidden>
-              {icon}
+            <div className={cn('quest-icon-tile flex items-center justify-center', roomy && !boxed ? 'size-[17rem] rounded-[3rem]' : roomy ? 'size-[11.5rem] rounded-[2.4rem]' : boxed ? 'size-[7.5rem] rounded-[1.8rem]' : 'size-[10rem] rounded-[2.2rem]')} aria-hidden>
+              {/* The icon fills this box (it's given size-full): sizing its svgs instead would blow up an icon made of several (Copycat's marbles, the hands). */}
+              <span className={cn('flex', roomy && !boxed ? 'size-[11rem]' : roomy ? 'size-[7.5rem]' : boxed ? 'size-[4.8rem]' : 'size-[6.4rem]')}>{icon}</span>
             </div>
           </div>
           <div className="min-w-0">
@@ -123,9 +130,9 @@ export function MinigameIntro({
             {teams ? (
               <Lineup teams={teams} />
             ) : (
-              <ul className={cn('flex flex-wrap justify-center', big ? 'gap-[2.2rem]' : small ? 'gap-[0.9rem]' : 'gap-[1.4rem]')}>
+              <ul className={cn('mx-auto flex flex-wrap justify-center', big ? 'gap-[2.2rem]' : small ? 'gap-[0.9rem]' : 'gap-[1.4rem]')} style={{ maxWidth: `${faceRow}rem` }}>
                 {ready.map((p, i) => (
-                  <li key={`${p.name}-${i}`} className={cn('flex flex-col items-center gap-[0.5rem]', big ? 'w-[8rem]' : small ? 'w-[4.4rem]' : 'w-[6rem]')}>
+                  <li key={`${p.name}-${i}`} className={cn('flex flex-col items-center gap-[0.5rem]', big ? 'w-[8rem]' : small ? 'w-[4.4rem]' : 'w-[7rem]')}>
                     <span className={cn('relative', p.ready ? 'quest-ready' : 'quest-waiting')}>
                       <Portrait name={p.name} picture={p.picture} color={p.ready ? '#5ee08f' : 'rgb(255 255 255 / 0.35)'} className={cn(big ? 'size-[6.4rem]' : small ? 'size-[3.8rem] [--ring:0.2rem]' : 'size-[5rem] [--ring:0.28rem]')} />
                       {!p.ready && (

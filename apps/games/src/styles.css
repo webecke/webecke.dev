@@ -884,8 +884,15 @@ body {
     radial-gradient(60% 30% at 85% 0%, rgb(224 177 74 / 0.18), transparent 70%);
 }
 
-/* Mafia's TV mode (/mafia/<CODE>/tv): everything grows with the screen, so it reads from the couch. */
-:root[data-tv] { font-size: clamp(16px, 1.1vw, 30px); }
+/*
+ * A TV page (src/tv.ts: the party's TV, Mafia's and Undertow's): everything grows with the
+ * screen, so it reads from the couch. The root size follows whichever of width and height is
+ * shorter for a 16:9 screen (1.1vw is 1.955vh there), so every 16:9 TV, 720p to 4K, shows
+ * the same layout as 1080p (about 91 × 51 rem), just bigger or smaller. A taller screen
+ * (16:10, 4:3) goes by its width and gets room to spare below; a short one (a browser bar,
+ * overscan) goes by its height. The floor keeps text readable on a 4:3 projector.
+ */
+:root[data-tv] { font-size: clamp(12px, min(1.1vw, 1.955vh), 48px); }
 
 .team-town { --team: var(--town); }
 .team-mafia { --team: var(--mafia); }
