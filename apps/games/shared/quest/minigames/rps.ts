@@ -265,7 +265,8 @@ export const rps: Minigame<RpsData, RpsMessage> = {
     'Nobody sees your pick until you’ve both picked.',
     'Go out later and you place higher. Games won break a tie.',
   ],
-  players: { min: 2, max: 24 },
+  // One is enough (The Library): they play the computer, as a practice run does.
+  players: { min: 1, max: 24 },
   round: true,
   duel: true,
   runsOn: 'server',
