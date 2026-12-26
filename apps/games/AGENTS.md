@@ -870,9 +870,12 @@ then marbles: they "won all the marbles".
   card (`intro`) has **no clock** (`until` is null): it starts once everyone playing has
   tapped Ready (`ready`), or when the host taps Start, ready or not (`start`; refused from
   anyone else and outside the intro), and the host can swap it for another (`skip`).
-  Phones say "2 of 4 ready · waiting for Ann to start" (the room's host now, so whoever
-  takes host gets Start; the card offers Take over as host once the host's phone has been
-  away a while). 6, 10 or 15
+  Phones say "2 of 4 ready", and the host's adds "start when you like" (the room's host
+  now, so whoever takes host gets Start; the card offers Take over as host once the host's
+  phone has been away a while). No other phone and no TV says it's waiting on the host.
+  Nothing anywhere in a party room tells everyone else what the host will do next (picks
+  what's next, is getting it ready, starts it): the host's own phone has the controls, and
+  the people list's crown is the only sign of who the host is. 6, 10 or 15
   rounds; solo, pairs or threes (a team shares a goat, a purse and its power-ups, and takes
   turns rolling; its place in a minigame is its best player's). At most 8 pieces.
   **Uneven teams:** each team plays a round's minigame with as many people as the
@@ -1097,7 +1100,7 @@ then marbles: they "won all the marbles".
   smoothly (`SHUFFLE_MS`) to make room before one lands where it'll stand, and to close up
   after one leaves; lower ones are drawn in front by the ground under them. People who reduce
   motion get steps: no arcs, squash or shuffling. The big moments fill the screen (`moments/`): the round
-  card, whose turn it is, the **minigame wheel** (`Wheel.tsx`; see below), a minigame's intro (who's ready, and the host it's waiting for), the duel's face-off, a Box
+  card, whose turn it is, the **minigame wheel** (`Wheel.tsx`; see below), a minigame's intro (who's ready), the duel's face-off, a Box
   bought (`BoxBought` with the Box opening, `box.tsx`), the payout (people who tie share a step, each with their own column and purse;
   a podium too wide for the screen shrinks to fit), and the final standings with any bonus Boxes. The payout leaves the
   standings showing beside it: each person's marbles fall into their purse one by one, last place first and the winner
@@ -1841,7 +1844,8 @@ Two ways to play:
   after the last) and **Play it again**, both with the same teams: they send `pick` with
   the seats in the settings, and the level starts at once if everyone playing still has
   their seat and every team is whole; otherwise (someone new, or a partner gone) the seat
-  step comes first with those seats kept. Everyone else's card says the host can go on.
+  step comes first with those seats kept. Everyone else's card says only "Level done" (and
+  "That was the last level." after the last), and the TV too.
   The room's own Play again, and a start from the lobby, pick seats again.
 - Sol & Nox's own online rooms (its venue kind, `/api/solnox/`, its lobby) are gone. Old
   links to `/solnox/<CODE>` forward to wherever the code is now (`CodeForward`).

@@ -168,20 +168,20 @@ function Ending({ game, onAgain, onLeave }: { game: GameView; onAgain?: () => vo
             </ol>
           </section>
         </div>
-        <div className="flex flex-wrap gap-2">
-          {onAgain ? (
-            <Button size="lg" onClick={onAgain}>
-              <RotateCcw /> Play again
-            </Button>
-          ) : (
-            <p className="text-white/70">Waiting for {game.hostName} to start another.</p>
-          )}
-          {onLeave && (
-            <Button size="lg" variant="outline" onClick={onLeave}>
-              Done
-            </Button>
-          )}
-        </div>
+        {(onAgain || onLeave) && (
+          <div className="flex flex-wrap gap-2">
+            {onAgain && (
+              <Button size="lg" onClick={onAgain}>
+                <RotateCcw /> Play again
+              </Button>
+            )}
+            {onLeave && (
+              <Button size="lg" variant="outline" onClick={onLeave}>
+                Done
+              </Button>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );
