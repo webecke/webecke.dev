@@ -1,8 +1,8 @@
 /**
  * Webecke Quest's pick step on a phone (the rules' `pick` phase), open while people are
  * still joining the room: one screen with your team (or Make a team), your piece and color
- * if you made it, every team (tap one to join it), and the host's Start, Settings and
- * moving people (tap someone on the list). Solo, everyone is their own team and just
+ * if you made it, every team (tap one to join it), and the host's Start, Settings, Go to the
+ * Library and moving people (tap someone on the list). Solo, everyone is their own team and just
  * picks. A seat that was away when Quest opened joins it from here by itself. The TV's
  * side is `Picking` (moments/).
  */
@@ -16,7 +16,7 @@ import { COLOR_IDS, TOKEN_IDS, type ColorId, type TokenId } from '../../../share
 import { MAP_WORDS } from './maps';
 import type { PieceOutfit } from './piece';
 import { colorFor } from './props';
-import { QuestMode, QuestSettings } from './QuestPages';
+import { QuestSettings } from './QuestPages';
 import { TOKEN_NAMES, Token, TokenChip } from './tokens';
 
 type Send = (m: RoomMessage) => void;
@@ -200,7 +200,7 @@ function Teams({
       <h3 className="flex items-baseline justify-between gap-2 font-bold">
         {solo ? 'Pieces' : 'Teams'}
         <span className="text-muted-foreground text-sm font-normal">
-          {v.settings.mode === 'library' ? 'The Library' : `${solo ? 'Solo' : `Up to ${size}`} · ${MAPS[v.map].name} · ${v.rounds} rounds`}
+          {solo ? 'Solo' : `Up to ${size}`} · {MAPS[v.map].name} · {v.rounds} rounds
         </span>
       </h3>
       {canMove && <p className="text-muted-foreground -mt-2 text-sm">Tap someone to move them.</p>}
@@ -244,13 +244,14 @@ function Teams({
   );
 }
 
-/** The host's Start (it needs a TV, and two people for the full Quest), what to play, Settings and a different game. */
+/**
+ * The host's Start (it needs a TV and two people), Settings, a different game, and under
+ * them Go to the Library (a TV and one person: the minigames on their own, nothing counting).
+ */
 function HostCard({ v, room, send, disabled }: { v: QuestView; room: RoomView; send: Send; disabled: boolean }) {
   const people = v.pieces.reduce((n, p) => n + p.players.length, 0) + v.waiting.length;
   const noTv = room.tvs === 0;
-  // The Library takes one person.
-  const library = v.settings.mode === 'library';
-  const tooFew = !library && people < 2;
+  const tooFew = people < 2;
   const [setting, setSetting] = useState(false);
   const [edited, setEdited] = useState<Settings | null>(null);
   const settings = edited ?? v.settings;
@@ -261,17 +262,14 @@ function HostCard({ v, room, send, disabled }: { v: QuestView; room: RoomView; s
   };
   return (
     <Card>
-      <QuestMode settings={v.settings} onChange={(s) => act(send, { t: 'settings', settings: s })} disabled={disabled} />
       <Button size="lg" className="h-14 text-lg" onClick={() => act(send, { t: 'go' })} disabled={disabled || noTv || tooFew}>
-        {library ? <BookOpen /> : <Play />} {library ? 'Open The Library' : 'Start Quest'}
+        <Play /> Start Quest
       </Button>
       <p className="text-muted-foreground text-sm">
         {noTv
           ? 'Quest plays on a TV. Open this party on one first.'
           : tooFew
             ? 'Waiting for one more person.'
-            : library
-              ? 'Everyone here is in. People can join between minigames.'
             : v.pick?.ready
               ? 'Everyone’s set.'
               : v.pick?.size === 1
@@ -293,6 +291,12 @@ function HostCard({ v, room, send, disabled }: { v: QuestView; room: RoomView; s
         >
           <Shuffle /> Different game
         </Button>
+      </div>
+      <div className="flex flex-col items-start gap-2 border-t pt-3">
+        <Button variant="secondary" onClick={() => act(send, { t: 'library' })} disabled={disabled || noTv || people < 1}>
+          <BookOpen /> Go to the Library
+        </Button>
+        <p className="text-muted-foreground text-sm">Practice the minigames. Nothing counts. One person is enough.</p>
       </div>
       <Dialog
         open={setting}
