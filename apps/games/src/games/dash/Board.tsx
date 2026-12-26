@@ -1,24 +1,48 @@
 /**
  * Dungeon Dash's board: the floor, the stairs, gold and potions, the monsters and you, as
- * SVG. A tap on it steps toward where you tapped (or waits, on yourself). Its page and
- * Quest's Dash Race both draw with it.
+ * SVG. A swipe on it is one step that way, the moment the finger has moved far enough; a
+ * tap steps toward where you tapped (or waits, on yourself) as the finger lifts
+ * (`controls.ts`). Its page and Quest's Dash Race both draw with it.
  */
 import { cn } from '@webecke/ui';
-import type { PointerEvent, ReactNode } from 'react';
+import { useRef, type PointerEvent, type ReactNode } from 'react';
 import { H, KINDS, W, type DashEvent, type DashState, type Dir } from '../../../shared/dash';
+import { swipeDir, tapDir } from './controls';
 import { Gold, Hero, Monster, Potion, Stairs } from './Sprites';
 
 const CELL = 100;
 
 export function Board({ state, facing, onMove }: { state: DashState; facing: 1 | -1; onMove: (action: Dir | 'wait') => void }) {
-  /** A tap on the board steps toward it, along whichever way is further. */
-  function tap(e: PointerEvent<SVGSVGElement>) {
-    if (state.phase !== 'play') return;
+  /** The finger on the board: where it went down, and whether it has swiped yet. */
+  const touch = useRef<{ id: number; x: number; y: number; swiped: boolean } | null>(null);
+
+  function down(e: PointerEvent<SVGSVGElement>) {
+    if (state.phase !== 'play' || touch.current) return;
+    touch.current = { id: e.pointerId, x: e.clientX, y: e.clientY, swiped: false };
+    // Keep hearing the finger if it slides off the board.
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+  }
+
+  function drag(e: PointerEvent<SVGSVGElement>) {
+    const t = touch.current;
+    if (!t || t.id !== e.pointerId || t.swiped) return;
+    const dir = swipeDir(e.clientX - t.x, e.clientY - t.y);
+    if (dir === null) return;
+    t.swiped = true;
+    onMove(dir);
+  }
+
+  function up(e: PointerEvent<SVGSVGElement>) {
+    const t = touch.current;
+    if (!t || t.id !== e.pointerId) return;
+    touch.current = null;
+    if (t.swiped || state.phase !== 'play') return;
     const box = e.currentTarget.getBoundingClientRect();
-    const x = ((e.clientX - box.left) / box.width) * W - 0.5 - state.player.x;
-    const y = ((e.clientY - box.top) / box.height) * H - 0.5 - state.player.y;
-    if (Math.abs(x) < 0.5 && Math.abs(y) < 0.5) return onMove('wait');
-    onMove(Math.abs(x) > Math.abs(y) ? (x > 0 ? 1 : 3) : y > 0 ? 2 : 0);
+    onMove(tapDir(((t.x - box.left) / box.width) * W - 0.5 - state.player.x, ((t.y - box.top) / box.height) * H - 0.5 - state.player.y));
+  }
+
+  function cancel(e: PointerEvent<SVGSVGElement>) {
+    if (touch.current?.id === e.pointerId) touch.current = null;
   }
 
   const hurt = state.events.some((e) => e.type === 'hurt');
@@ -27,7 +51,10 @@ export function Board({ state, facing, onMove }: { state: DashState; facing: 1 |
     <svg
       viewBox={`0 0 ${W * CELL} ${H * CELL}`}
       className="block size-full touch-none rounded-2xl bg-[#262a35] shadow-[0_10px_30px_-12px_rgb(0_0_0/0.6)] select-none"
-      onPointerDown={tap}
+      onPointerDown={down}
+      onPointerMove={drag}
+      onPointerUp={up}
+      onPointerCancel={cancel}
       role="img"
       aria-label={`Floor ${state.depth}. You have ${p.hp} of ${p.maxHp} hearts, ${state.enemies.length} ${state.enemies.length === 1 ? 'monster' : 'monsters'} left.`}
     >

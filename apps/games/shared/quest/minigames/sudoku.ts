@@ -16,6 +16,12 @@ export const sudoku = puzzleRace<Puzzle, number[]>({
   name: 'Sudoku Race',
   how: 'Fill the 6×6 so every row, column and box has 1 to 6 once. First to solve it wins.',
   controls: 'Tap a cell, then a number',
+  tips: [
+    'Start with rows, columns or boxes that are nearly full.',
+    'A number that clashes with another in its row, column or box shows red.',
+    'Everyone gets the same puzzle. First to solve it wins.',
+    'The others place in the order they finish.',
+  ],
   runMs: 150_000,
   make: sudokuPuzzle,
   parseAnswer(raw) {

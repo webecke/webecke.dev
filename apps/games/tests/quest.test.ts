@@ -13,7 +13,9 @@ import {
   BOX_SPACE_MARBLES,
   DECIDE_MS,
   MAX_PIECES,
+  ROLL_MS,
   SPACE_MARBLES,
+  START_MARBLES,
   parseMessage,
   DEFAULT_SETTINGS,
   deadline,
@@ -105,6 +107,23 @@ function wait(d: QuestData): QuestData {
 function firstTurn(d: QuestData): QuestData {
   d = { ...d, order: d.pieces.map((_, i) => i) };
   return wait(d);
+}
+
+/**
+ * The clock on `d` runs `ms` from `from`: pages (the phones' countdown, the TV's seconds) see
+ * all of it, and time's up comes at its end, not a millisecond before.
+ */
+function clockRuns(d: QuestData, from: number, ms: number) {
+  const was = t;
+  expect(d.until).toBe(from + ms);
+  t = from;
+  expect(view(d, looking('ann')).endsIn).toBe(ms);
+  expect(view(d, looking(null)).endsIn).toBe(ms);
+  t = from + ms - 1;
+  expect(timeout(d, ctx())).toBeNull();
+  t = from + ms;
+  expect(timeout(d, ctx())).not.toBeNull();
+  t = was;
 }
 
 const who = (d: QuestData) => rollerOf(d.pieces[d.turn!.piece]!)!;
@@ -507,6 +526,13 @@ describe('a turn', () => {
     expect(d.turn!.die).toBe('steady');
   });
 
+  it('gives 30 seconds to roll', () => {
+    expect(ROLL_MS).toBe(30_000);
+    const d = firstTurn(begin(['Ann', 'Ben']));
+    expect(d.phase).toBe('roll');
+    clockRuns(d, t, 30_000);
+  });
+
   it('rolls by itself when time runs out, and the next teammate rolls next time', () => {
     let d = firstTurn(begin(['Ann', 'Ben', 'Cat', 'Dan'], { teams: 'pairs' }));
     const first = rollerOf(d.pieces[0]!);
@@ -566,6 +592,24 @@ describe('a turn', () => {
     expect(e.pieces[0]!.at).toBe(4);
   });
 
+  it('gives 30 seconds to pick a way at a fork, from when the TV has shown the goat get there', () => {
+    expect(DECIDE_MS).toBe(30_000);
+    let d = firstTurn(begin(['Ann', 'Ben']));
+    d = rollA(d, 4);
+    expect(d.phase).toBe('fork');
+    clockRuns(d, d.showUntil, 30_000);
+  });
+
+  it('gives 30 seconds at the Shop, passing it or landing on it', () => {
+    for (const roll of [3, 1]) {
+      let d = firstTurn(begin(['Ann', 'Ben']));
+      d = { ...d, pieces: d.pieces.map((q, i) => (i === 0 ? { ...q, at: 6, marbles: 9 } : q)) };
+      d = rollA(d, roll);
+      expect(d.phase).toBe('shop');
+      clockRuns(d, d.showUntil, 30_000);
+    }
+  });
+
   it('stops when passing the Shop, sells power-ups, then walks on', () => {
     let d = firstTurn(begin(['Ann', 'Ben']));
     d = { ...d, pieces: d.pieces.map((q, i) => (i === 0 ? { ...q, at: 6, marbles: 9 } : q)) };
@@ -619,12 +663,23 @@ describe('the Box at the summit', () => {
     expect(d.phase).toBe('moved');
   });
 
+  it('gives 30 seconds to answer the offer, then buys it', () => {
+    let d = climbing(11, BOX_PRICE);
+    d = rollA(d, 1);
+    expect(d.phase).toBe('box');
+    clockRuns(d, d.showUntil, 30_000);
+    t = d.showUntil + 30_000;
+    d = timeout(d, ctx())!;
+    expect(d.pieces[0]).toMatchObject({ boxes: 1 });
+    expect(boxes(d).at(-1)).toMatchObject({ bought: true, piece: 0 });
+  });
+
   it('is bought when time runs out on the offer', () => {
     let d = climbing(11, BOX_PRICE);
     d = rollA(d, 1);
     expect(d.phase).toBe('box');
     d = wait(d);
-    expect(d.pieces[0]).toMatchObject({ at: 0, boxes: 1, marbles: BOX_PRICE + BOX_SPACE_MARBLES - BOX_PRICE });
+    expect(d.pieces[0]).toMatchObject({ at: 0, boxes: 1, marbles: BOX_PRICE + BOX_SPACE_MARBLES - BOX_PRICE + START_MARBLES });
   });
 
   it('isn’t offered without the marbles: the goat slides back, and the TV says so', () => {
@@ -645,24 +700,51 @@ describe('the Box at the summit', () => {
     expect(d.events.at(-1)).toMatchObject({ t: 'space', kind: 'summit', marbles: BOX_SPACE_MARBLES });
     expect(d.phase).toBe('box');
     d = send(d, 'ann', { t: 'box', buy: true });
-    // The slide back isn't a landing on Start: no Start marbles.
-    expect(d.pieces[0]).toMatchObject({ at: 0, boxes: 1, marbles: 1 });
-    expect(d.events.at(-1)).toMatchObject({ t: 'move', path: [12, 11, 10, 9, 8, 7, 4, 3, 2, 1, 0], slide: true });
+    // Bought, then the slide down, which ends the move on Start: Start's 8, after the slide.
+    expect(d.pieces[0]).toMatchObject({ at: 0, boxes: 1, marbles: 1 + START_MARBLES, found: BOX_SPACE_MARBLES + START_MARBLES });
+    expect(d.events.filter((e) => e.n > n).map((e) => e.t)).toEqual(['roll', 'move', 'space', 'box', 'move', 'space']);
+    expect(d.events.at(-2)).toMatchObject({ t: 'move', path: [12, 11, 10, 9, 8, 7, 4, 3, 2, 1, 0], slide: true });
+    expect(d.events.at(-1)).toMatchObject({ t: 'space', kind: 'start', marbles: START_MARBLES, piece: 0 });
     expect(d.phase).toBe('moved');
   });
 
-  it('pays a goat that lands right on it without enough even then, which slides back', () => {
+  it('pays a goat that lands right on it without enough even then, which slides back and lands on Start, once', () => {
     let d = climbing(11, 5);
+    const n = d.nextEvent - 1;
     d = rollA(d, 1);
-    expect(d.pieces[0]).toMatchObject({ at: 0, marbles: 5 + BOX_SPACE_MARBLES, boxes: 0 });
+    expect(d.pieces[0]).toMatchObject({ at: 0, marbles: 5 + BOX_SPACE_MARBLES + START_MARBLES, found: BOX_SPACE_MARBLES + START_MARBLES, boxes: 0 });
     expect(boxes(d).at(-1)).toMatchObject({ bought: false });
-    expect(d.events.at(-1)).toMatchObject({ t: 'move', path: [12, 11, 10, 9, 8, 7, 4, 3, 2, 1, 0], slide: true });
+    const after = d.events.filter((e) => e.n > n);
+    expect(after.map((e) => e.t)).toEqual(['roll', 'move', 'space', 'box', 'move', 'space']);
+    expect(after.filter((e) => e.t === 'space' && e.kind === 'start')).toHaveLength(1);
+    expect(d.events.at(-2)).toMatchObject({ t: 'move', path: [12, 11, 10, 9, 8, 7, 4, 3, 2, 1, 0], slide: true });
+    expect(d.events.at(-1)).toMatchObject({ t: 'space', kind: 'start', marbles: START_MARBLES });
+    expect(d.phase).toBe('moved');
   });
 
-  it('doesn’t pay for passing it', () => {
+  it('pays Start when the Box is skipped after landing right on it', () => {
+    let d = climbing(11, BOX_PRICE);
+    d = rollA(d, 1);
+    expect(d.phase).toBe('box');
+    d = send(d, 'ann', { t: 'box', buy: false });
+    expect(d.pieces[0]).toMatchObject({ at: 0, boxes: 0, marbles: BOX_PRICE + BOX_SPACE_MARBLES + START_MARBLES });
+    expect(d.events.at(-1)).toMatchObject({ t: 'space', kind: 'start', marbles: START_MARBLES });
+  });
+
+  it('doesn’t pay for passing it, nor Start for the slide', () => {
     let d = climbing(11, 0);
+    const n = d.nextEvent - 1;
     d = rollA(d, 3); // the summit, then 0 → 1 → 2 (a power-up)
     expect(d.pieces[0]).toMatchObject({ at: 2, marbles: 0, found: 0 });
+    expect(d.events.filter((e) => e.n > n && e.t === 'space')).toEqual([]);
+  });
+
+  it('pays nothing for the slide when the Box is bought passing it, only where the walk ends', () => {
+    let d = climbing(10, BOX_PRICE);
+    d = rollA(d, 3); // 11, the summit, then 1 more: 0 → 1 (marbles)
+    d = send(d, 'ann', { t: 'box', buy: true });
+    expect(d.pieces[0]).toMatchObject({ at: 1, boxes: 1, marbles: SPACE_MARBLES, found: SPACE_MARBLES });
+    expect(d.events.some((e) => e.t === 'space' && e.kind === 'start')).toBe(false);
   });
 
   it('takes the answer only from whoever rolls, and only while it’s offered', () => {
@@ -688,6 +770,20 @@ describe('the Box at the summit', () => {
     expect(apply(d, mate, false, { t: 'box', buy: true }, ctx())).toEqual({ error: expect.stringContaining('’s call') });
     d = send(d, roller, { t: 'box', buy: true });
     expect(d.pieces[p]!.boxes).toBe(1);
+  });
+
+  it('pays a team’s piece Start once, for landing right on it', () => {
+    let d = firstTurn(begin(['Ann', 'Ben', 'Cat', 'Dan'], { teams: 'pairs' }));
+    const p = d.turn!.piece;
+    d = { ...d, pieces: d.pieces.map((q, i) => (i === p ? { ...q, at: 11, marbles: BOX_PRICE } : q)) };
+    const others = d.pieces.filter((_, i) => i !== p).map((q) => q.marbles);
+    const n = d.nextEvent - 1;
+    d = rollA(d, 1);
+    d = send(d, who(d), { t: 'box', buy: true });
+    expect(d.pieces[p]).toMatchObject({ at: 0, boxes: 1, marbles: BOX_SPACE_MARBLES + START_MARBLES });
+    expect(d.events.filter((e) => e.n > n && e.t === 'space' && e.kind === 'start')).toEqual([expect.objectContaining({ piece: p, marbles: START_MARBLES })]);
+    // Only that team's piece is paid.
+    expect(d.pieces.filter((_, i) => i !== p).map((q) => q.marbles)).toEqual(others);
   });
 
   it('is bought at once by a goat nobody holds', () => {
@@ -748,6 +844,12 @@ describe('duels', () => {
     expect(d.phase).toBe('duel');
     return d;
   }
+
+  it('gives 30 seconds to pick a rival, the same as a fork or the Shop', () => {
+    const d = atDuel();
+    clockRuns(d, d.showUntil, DECIDE_MS);
+    expect(DECIDE_MS).toBe(30_000);
+  });
 
   it('plays a two-player minigame, and the winner takes up to 10 marbles', () => {
     let d = atDuel();
@@ -966,6 +1068,128 @@ describe('a round’s minigame', () => {
     d = wait({ ...d, phase: 'payout', until: t, mg: null, payout: { places: [], earned: [0, 0, 0], double: false } });
     expect(d.round).toBe(2);
     expect(d.order).toEqual([2, 1, 0]);
+  });
+});
+
+describe('practice on the intro card', () => {
+  /** On the intro card with a minigame that has a seed (its run comes from the room's dice). */
+  const atIntro = (): QuestData => {
+    const d = toIntro(firstTurn(begin(['Ann', 'Ben', 'Cat'])));
+    return { ...d, mg: { ...d.mg!, id: 'tiles' } };
+  };
+  /** Dice that fail the test if anything rolls them. */
+  const noDice = (): ActivityCtx => ({ now: new Date(t), rand: () => { throw new Error('practice rolled the room’s dice'); } });
+  const tryAs = (d: QuestData, seat: string, msg: QuestMessage, host = false) => apply(d, seat, host, msg, noDice());
+
+  it('reads the messages', () => {
+    expect(parseMessage({ t: 'practice' })).toEqual({ t: 'practice' });
+    expect(parseMessage({ t: 'endPractice' })).toEqual({ t: 'endPractice' });
+  });
+
+  it('puts the whole room into practice when anyone playing taps it, and every page sees it', () => {
+    let d = atIntro();
+    d = send(d, 'ben', { t: 'practice' });
+    expect(d.practice).toBe('ben');
+    expect(d.phase).toBe('intro');
+    for (const seat of ['ann', 'ben', 'cat', null]) expect(view(d, looking(seat)).minigame!.practice).toBe('ben');
+    // A second tap, from anyone, changes nothing: it's on already, still Ben's.
+    expect(send(d, 'cat', { t: 'practice' })).toBe(d);
+    // It's in the saved game, so a phone that reloads (later, with the room's next view) comes back into it.
+    t += 30_000;
+    expect(view(d, looking('cat')).minigame!.practice).toBe('ben');
+    expect(view(atIntro(), looking('cat')).minigame!.practice).toBeNull();
+  });
+
+  it('lets only those playing it start practice, and anyone in the game (or the host) end it', () => {
+    let d = atIntro();
+    // Cat sits this one out (as with uneven teams): they can't start it, but can end it.
+    d = { ...d, mg: { ...d.mg!, players: ['ann', 'ben'] } };
+    expect(tryAs(d, 'cat', { t: 'practice' })).toEqual({ error: 'Only those playing it can practice.' });
+    expect(tryAs(d, 'zed', { t: 'practice' })).toEqual({ error: 'Only those playing it can practice.' });
+    d = send(d, 'ann', { t: 'practice' });
+    expect(tryAs(d, 'zed', { t: 'endPractice' })).toEqual({ error: 'Only those in the game can end practice.' });
+    expect(send(d, 'cat', { t: 'endPractice' }).practice).toBeNull();
+    // A host who isn't on a team can end it too.
+    expect(send(d, 'zed', { t: 'endPractice' }, true).practice).toBeNull();
+    // Ending it when it's already over (two phones at once) changes nothing.
+    const back = send(d, 'ben', { t: 'endPractice' });
+    expect(send(back, 'ann', { t: 'endPractice' })).toBe(back);
+  });
+
+  it('is only on the intro card', () => {
+    const d = firstTurn(begin(['Ann', 'Ben', 'Cat']));
+    expect(d.phase).toBe('roll');
+    expect(tryAs(d, 'ann', { t: 'practice' })).toEqual({ error: 'There’s no minigame to practice.' });
+    expect(tryAs(toWheel(d), 'ann', { t: 'practice' })).toEqual({ error: 'There’s no minigame to practice.' });
+  });
+
+  it('holds Start, Ready and a different minigame until it ends, and keeps who was ready', () => {
+    let d = atIntro();
+    d = send(d, 'cat', { t: 'ready' });
+    d = send(d, 'ann', { t: 'practice' });
+    expect(tryAs(d, 'ann', { t: 'start' }, true)).toEqual({ error: expect.stringContaining('practicing') });
+    expect(tryAs(d, 'ben', { t: 'ready' })).toEqual({ error: expect.stringContaining('practicing') });
+    expect(tryAs(d, 'ann', { t: 'skip' }, true)).toEqual({ error: expect.stringContaining('practicing') });
+    // Someone already ready is still ready: nothing to refuse.
+    expect(send(d, 'cat', { t: 'ready' })).toBe(d);
+    // No clock while practicing either.
+    expect(deadline(d)).toBeNull();
+    t += 60 * 60_000;
+    expect(timeout(d, ctx())).toBeNull();
+    d = send(d, 'ben', { t: 'endPractice' });
+    expect(d).toMatchObject({ phase: 'intro', practice: null, ready: ['cat'] });
+    // Back to the card as it was: Ready and Start work again.
+    d = send(d, 'ben', { t: 'ready' });
+    expect(d.phase).toBe('intro');
+    d = send(d, 'ann', { t: 'start' }, true);
+    expect(d.phase).toBe('minigame');
+    expect(d.practice).toBeNull();
+  });
+
+  it('never changes the real minigame: no dice rolled, the same run, places and marbles', () => {
+    const plain = atIntro();
+    let practiced = plain;
+    // Practice in and out a few times, with dice that throw if rolled.
+    for (const who of ['ann', 'ben', 'cat']) {
+      const on = tryAs(practiced, who, { t: 'practice' });
+      if ('error' in on) throw new Error(on.error);
+      const off = tryAs(on.data, 'ann', { t: 'endPractice' });
+      if ('error' in off) throw new Error(off.error);
+      practiced = off.data;
+    }
+    const { practice: _p, ...rest } = practiced;
+    const { practice: _q, ...before } = plain;
+    expect(rest).toEqual(before);
+    // The real one starts the same either way, from the same dice: the same seed and lineup.
+    const go = (d: QuestData) => {
+      rolls = [0.37, 0.61, 0.12, 0.88];
+      return send(d, 'ann', { t: 'start' }, true);
+    };
+    const a = go(plain);
+    const b = go(practiced);
+    expect(b.mg).toEqual(a.mg);
+    expect(b.pieces).toEqual(a.pieces);
+  });
+
+  it('carries on when someone leaves, and starts when it ends if everyone left is ready', () => {
+    let d = atIntro();
+    d = send(send(d, 'ann', { t: 'ready' }), 'ben', { t: 'ready' });
+    d = send(d, 'cat', { t: 'practice' });
+    // Cat, the last one not ready (and who started it), leaves: practice stays on.
+    d = leave(d, 'cat', ctx());
+    expect(d).toMatchObject({ phase: 'intro', practice: 'cat' });
+    expect(view(d, looking('ann')).minigame!.practice).toBe('cat');
+    // Ending it: everyone left is ready, so it starts.
+    d = send(d, 'ben', { t: 'endPractice' });
+    expect(d.phase).toBe('minigame');
+    expect(d.mg!.players.sort()).toEqual(['ann', 'ben']);
+  });
+
+  it('reads a game saved before practice as not practicing', () => {
+    const { practice: _gone, ...old } = { ...atIntro(), practice: undefined };
+    const d = old as QuestData;
+    expect(view(d, looking('ann')).minigame!.practice).toBeNull();
+    expect(send(d, 'ann', { t: 'ready' }).ready).toEqual(['ann']);
   });
 });
 

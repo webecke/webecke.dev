@@ -26,6 +26,12 @@ export const filler = speedDuel({
   name: 'Speed Filler',
   how: 'Take the tiles touching yours by picking their color. Own more than half to win. 3 seconds a pick!',
   controls: 'Tap a color',
+  tips: [
+    'You start in a corner, and so do they. Grow toward the middle.',
+    'Pick the color that takes the most tiles, or the one they need next.',
+    'Run out of time and a careless pick is made for you.',
+    'In a round, everyone pairs up at once. All the winners share first place.',
+  ],
   rules: fillerSmall,
   options: OPTIONS,
   // A game here takes about 25 picks; 40 at 3 seconds each is past nearly all of them.

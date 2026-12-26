@@ -4,10 +4,17 @@
  * starts it. It has no clock: it stays up until everyone's ready or the host taps Start (the
  * page decides). With uneven teams, it shows each team's piece, who's in for it and who sits
  * this one out.
+ *
+ * Along the bottom, a how-to box goes through the minigame's lines (how, controls, scoring
+ * and its tips: ../howto.ts), one every few seconds, on the screens' clock so it holds while
+ * the party is paused. While the room practices (`practice`), a Practice banner tops it and
+ * the ready line says so.
  */
-import { Check, Play, Smartphone } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { Check, Dumbbell, Play, Smartphone } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 import { cn } from '@webecke/ui';
+import { screenNow, useScreenNow } from '../../../party/clock';
+import { howToAt, type HowToLine } from '../howto';
 import type { TokenId } from '../../../../shared/quest/tokens';
 import { TokenChip } from '../tokens';
 import { MomentFrame, Portrait, type Vars, type Who } from './parts';
@@ -33,6 +40,8 @@ export function MinigameIntro({
   ready,
   host,
   teams,
+  lines = [],
+  practice = null,
 }: {
   name: string;
   /** One line on how to play. */
@@ -46,39 +55,62 @@ export function MinigameIntro({
   host: Who;
   /** Uneven teams: who's in for each team and who sits out, instead of one row of faces. */
   teams?: LineupTeam[];
+  /** What the how-to box goes through. */
+  lines?: HowToLine[];
+  /** The room is practicing it, started by this person (or someone gone: an empty name). */
+  practice?: { name: string } | null;
 }) {
   const count = ready.filter((r) => r.ready).length;
   // Many teams' lineups take two rows: a smaller tile leaves them room.
   const roomy = !teams || teams.length <= 4;
   const big = ready.length <= 6;
   const small = ready.length > 12;
+  // With the how-to box along the bottom (which has the controls too), the middle is
+  // shorter: a smaller tile and title, and the how in two lines at most, so it all fits a
+  // 1280×720 TV.
+  const boxed = lines.length > 0;
   return (
     <MomentFrame label={`Next minigame: ${name}`} dim>
-      <div className={cn('absolute inset-0 flex flex-col items-center justify-between px-[5rem]', roomy ? 'pt-[4rem] pb-[3.2rem]' : 'pt-[2.4rem] pb-[1.8rem]')}>
-        <p className="quest-rise flex items-center gap-[0.8rem] rounded-full bg-white/12 px-[1.6rem] py-[0.5rem] text-[1.4rem] font-semibold tracking-[0.3em] text-[#ffd36a] uppercase ring-1 ring-white/20 backdrop-blur-sm">
-          Minigame
-        </p>
+      <div className={cn('absolute inset-0 flex flex-col items-center justify-between px-[5rem]', boxed ? 'gap-[0.8rem] pt-[2.2rem] pb-[1.6rem]' : roomy ? 'pt-[4rem] pb-[3.2rem]' : 'pt-[2.4rem] pb-[1.8rem]')}>
+        {practice ? (
+          <p className="quest-rise flex items-center gap-[1rem] rounded-full bg-[#2fbf6b] px-[2.2rem] py-[0.6rem] text-[2rem] font-bold tracking-[0.3em] text-white uppercase shadow-[0_0.4rem_1.4rem_rgb(0_0_0/0.35)] ring-[0.2rem] ring-white/40">
+            <Dumbbell className="size-[2.2rem]" aria-hidden />
+            Practice
+          </p>
+        ) : (
+          <p className="quest-rise flex items-center gap-[0.8rem] rounded-full bg-white/12 px-[1.6rem] py-[0.5rem] text-[1.4rem] font-semibold tracking-[0.3em] text-[#ffd36a] uppercase ring-1 ring-white/20 backdrop-blur-sm">
+            Minigame
+          </p>
+        )}
 
         <div className="flex w-full max-w-[78rem] items-center justify-center gap-[3.5rem]">
           <div className="quest-tile-in shrink-0" style={{ animationDelay: '0.15s' }}>
-            <div className={cn('quest-icon-tile flex items-center justify-center', roomy ? 'size-[17rem] rounded-[3rem] [&_svg]:size-[11rem]' : 'size-[10rem] rounded-[2.2rem] [&_svg]:size-[6.4rem]')} aria-hidden>
+            <div className={cn('quest-icon-tile flex items-center justify-center', roomy && !boxed ? 'size-[17rem] rounded-[3rem] [&_svg]:size-[11rem]' : roomy ? 'size-[11.5rem] rounded-[2.4rem] [&_svg]:size-[7.5rem]' : boxed ? 'size-[7.5rem] rounded-[1.8rem] [&_svg]:size-[4.8rem]' : 'size-[10rem] rounded-[2.2rem] [&_svg]:size-[6.4rem]')} aria-hidden>
               {icon}
             </div>
           </div>
           <div className="min-w-0">
-            <h2 className={cn('quest-title-in font-heading leading-[0.95] font-bold', roomy ? 'text-[6.4rem]' : 'text-[4.4rem]', ' text-white [text-shadow:0_0.3rem_0_rgb(0_0_0/0.3)]')} style={{ animationDelay: '0.3s' }}>
+            <h2 className={cn('quest-title-in font-heading leading-[0.95] font-bold', roomy && !boxed ? 'text-[6.4rem]' : roomy ? 'text-[5.2rem]' : boxed ? 'text-[3.6rem]' : 'text-[4.4rem]', ' text-white [text-shadow:0_0.3rem_0_rgb(0_0_0/0.3)]')} style={{ animationDelay: '0.3s' }}>
               {name}
             </h2>
-            <p className={cn('quest-rise max-w-[46rem] leading-snug font-medium text-[#f3ecff]', roomy ? 'mt-[1.2rem] text-[2.2rem]' : 'mt-[0.8rem] text-[1.8rem]')} style={{ animationDelay: '0.55s' }}>
+            <p
+              className={cn(
+                'quest-rise leading-snug font-medium text-[#f3ecff]',
+                boxed ? (roomy ? 'mt-[0.9rem] line-clamp-2 max-w-[56rem] text-[1.9rem]' : 'mt-[0.5rem] line-clamp-2 max-w-[60rem] text-[1.5rem]') : roomy ? 'mt-[1.2rem] max-w-[46rem] text-[2.2rem]' : 'mt-[0.8rem] max-w-[46rem] text-[1.8rem]',
+              )}
+              style={{ animationDelay: '0.55s' }}
+            >
               {how}
             </p>
-            <p
-              className={cn('quest-rise inline-flex items-center gap-[0.8rem] rounded-[1rem] bg-black/30 px-[1.3rem] py-[0.6rem] text-[1.6rem] font-semibold text-[#ffd36a] ring-1 ring-[#ffd36a]/40', roomy ? 'mt-[1.4rem]' : 'mt-[0.9rem]')}
-              style={{ animationDelay: '0.7s' }}
-            >
-              <Smartphone className="size-[1.8rem]" aria-hidden />
-              {controls}
-            </p>
+            {!boxed && (
+              <p
+                className={cn('quest-rise inline-flex items-center gap-[0.8rem] rounded-[1rem] bg-black/30 px-[1.3rem] py-[0.6rem] text-[1.6rem] font-semibold text-[#ffd36a] ring-1 ring-[#ffd36a]/40', roomy ? 'mt-[1.4rem]' : 'mt-[0.9rem]')}
+                style={{ animationDelay: '0.7s' }}
+              >
+                <Smartphone className="size-[1.8rem]" aria-hidden />
+                {controls}
+              </p>
+            )}
           </div>
         </div>
 
@@ -86,9 +118,13 @@ export function MinigameIntro({
           <div className="min-w-0 flex-1">
             <div className="mb-[0.8rem] flex flex-wrap items-center justify-center gap-x-[1.6rem] gap-y-[0.6rem]">
               <p className="text-[1.6rem] font-medium text-white/85" aria-live="polite">
-                {count === ready.length ? 'Everyone’s ready!' : `Tap Ready on your phone · ${count} of ${ready.length} ready`}
+                {practice
+                  ? `Practicing on phones${practice.name ? ` · ${practice.name} started it` : ''} · it doesn’t count`
+                  : count === ready.length
+                    ? 'Everyone’s ready!'
+                    : `Tap Ready on your phone · ${count} of ${ready.length} ready`}
               </p>
-              <Starter who={host} />
+              {!practice && <Starter who={host} />}
             </div>
             {teams ? (
               <Lineup teams={teams} />
@@ -121,8 +157,35 @@ export function MinigameIntro({
             )}
           </div>
         </div>
+        {boxed && <HowToBox lines={lines} />}
       </div>
     </MomentFrame>
+  );
+}
+
+/**
+ * The how-to box along the bottom: one line at a time, fading to the next every few
+ * seconds (`howToAt`), from when it first showed, on the screens' clock.
+ */
+export function HowToBox({ lines }: { lines: HowToLine[] }) {
+  const [since] = useState(screenNow);
+  const now = useScreenNow(true, 250);
+  const at = howToAt(now - since, lines.length);
+  const line = lines[at]!;
+  return (
+    <div className="quest-rise w-full max-w-[80rem] shrink-0" style={{ animationDelay: '1.1s' }}>
+      <div className="flex h-[7rem] items-center gap-[1.6rem] rounded-[1.6rem] bg-black/45 px-[2rem] py-[0.8rem] ring-1 ring-white/20 backdrop-blur-sm">
+        <div key={at} className="quest-fade flex min-w-0 flex-1 items-center gap-[1.6rem]">
+          <span className="shrink-0 rounded-full bg-[#ffd36a] px-[1rem] py-[0.2rem] text-[1.2rem] font-bold tracking-[0.12em] text-[#140c31] uppercase">{line.label}</span>
+          <p className="line-clamp-3 min-w-0 text-[1.6rem] leading-[1.3] font-medium text-balance text-white">{line.text}</p>
+        </div>
+        <span className="flex shrink-0 gap-[0.4rem]" aria-hidden>
+          {lines.map((_, i) => (
+            <span key={i} className={cn('size-[0.6rem] rounded-full', i === at ? 'bg-[#ffd36a]' : 'bg-white/25')} />
+          ))}
+        </span>
+      </div>
+    </div>
   );
 }
 

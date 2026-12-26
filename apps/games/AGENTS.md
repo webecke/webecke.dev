@@ -818,20 +818,23 @@ then marbles: they "won all the marbles".
   **Buy the Box (20 marbles)** and **Skip** (`{ t: 'box', buy }`, refused from anyone but
   the roller and outside the step); the TV shows who, what it costs, what they have and
   what they'd have left (`TvBoxOffer`, once it has shown them getting there). It has
-  `DECIDE_MS` like a fork or the Shop (`AUTO_MS` for a goat nobody holds), and time's up
+  `DECIDE_MS` (30 seconds) like a fork or the Shop (`AUTO_MS` for a goat nobody holds), and time's up
   **buys** it. Bought, the Box moment plays as before; skipped, a short "let the Box go"
   (`{ t: 'box', bought: false, skipped: true }`); either way the walk goes on with the
   steps left. **Landing on a Box space pays `BOX_SPACE_MARBLES` (10), the Box there or
   not** (a `space` event of kind `boxspot`, or `summit`), first, so the offer comes after
   it with the 10 counted. **Landing on Start pays `START_MARBLES` (8)** (kind `start`;
   every map's first space, where the goats begin); passing it doesn't, and nor does a
-  slide or a Surprise putting a goat there.
+  rockslide or a gust putting a goat there. The one slide that pays is Goat Mountain's,
+  below, for a move that ended right on the summit.
   - **Goat Mountain** (a line): a trail with two forks, each a steep short way and a long
     easy way. The Box waits at the summit, its Box space; a climb always ends there. Landing
     right on it pays the 10, then the offer if they can pay; bought or not, every goat
-    slides back to the start after, then walks on with any steps left. The slide isn't a
-    landing, so it never pays Start's 8: on Goat Mountain nothing walks onto Start, so in
-    practice it never pays there.
+    slides back to the start after, then walks on with any steps left. A move that ended
+    right on the summit (no steps left) lands on Start at the bottom: `slideBack` pays Start's
+    8 (`payStart`, the same `space` event of kind `start`) after the slide's `move`, so the
+    TV's playback shows the +8 once the goat is down. A goat that passed the summit with steps
+    left gets nothing for the slide and walks on.
   - **Treasure Isles** (a loop, 34 spaces): round a lagoon, two forks over a reef or round
     an island. **Star Station** (a grid, 38 spaces): one-way corridors, five airlock forks.
     On both the Box sits on one of the map's few `boxspot` spaces (3 or 4, spread round
@@ -848,15 +851,18 @@ then marbles: they "won all the marbles".
     way?"; the phone's buttons carry the same badges by the way's name.
     `tests/quest-forks.test.ts` checks every fork on every map.
   - Spaces: marbles, thorns, power-ups, the Shop, duels, surprises and Box spots (`land`
-    in `shared/quest/rules.ts`). The TV draws the Box standing on its space (`BoxOnSpot`,
+    in `shared/quest/rules.ts`). Each map dresses the tiles its own way (`board/SpaceMark.tsx`),
+    except the Box's spaces: the summit, a beach and a room are the same gold tile with a
+    cardboard box on it on every map, the Box there or not. The TV draws the Box standing on its space (`BoxOnSpot`,
     `Delivery` and `boxBase` in `QuestPages.tsx`; the summit's too), and goats on the
     Box's space stand either side of it (`goatXY`), on the left only by the standings. The pages' words for each map (fork names, its Box rule,
     the goats' outfit) are `src/games/quest/maps.tsx`; each map's scene and way between
     spaces are in `board/` (`QuestBoard` picks them). `tests/quest-maps.test.ts` checks
     every map.
 - **A round**: last place goes first (round 1 at random), one goat at a time; each rolls on
-  their phone (20 seconds, then it rolls by itself), picks a way at a fork, shops and buys
-  or skips the Box. Then
+  their phone (30 seconds, `ROLL_MS`, then it rolls by itself), picks a way at a fork, shops
+  and buys or skips the Box, or picks a rival on a Duel space (30 seconds each,
+  `DECIDE_MS`). Then
   a minigame for everyone pays 10/7/5/3, then 1; the last 3 rounds pay double. Its intro
   card (`intro`) has **no clock** (`until` is null): it starts once everyone playing has
   tapped Ready (`ready`), or when the host taps Start, ready or not (`start`; refused from
@@ -983,12 +989,20 @@ then marbles: they "won all the marbles".
     what would have got more. The reveal works the parts out from the taps and the points
     (`copycatSplit`), so the view carries no times. So far.
 
-  **Practice** (`src/games/quest/Practice.tsx`): during a minigame's intro, each phone's
-  card has **Practice** beside I'm ready, for anyone who doesn't know how to play it. It
-  opens the minigame on that phone only, in place of the card, labelled Practice ("Just
-  practice: it doesn't count"), with I'm ready (the real one), **Try again** (a fresh run)
-  and **Done** (or Escape) at the top. When the intro ends, practice goes with the card and
-  the real minigame takes over; the intro's length and who's ready don't change. Each kit
+  **Practice** (`src/games/quest/Practice.tsx`) is the whole room's: on a minigame's intro
+  card, anyone playing it taps **Practice** (`{ t: 'practice' }`; refused from anyone not in
+  its lineup and outside the intro) and the room goes into practice (`practice` in the
+  rules' data: who started it; `minigame.practice` in the view, so a phone that reloads
+  comes back into it). Every phone gets a **Practice** banner at the top with **End
+  practice** (`{ t: 'endPractice' }`, from anyone on a team or the host), which takes the
+  room back to the intro card with the ready marks as they were (and starts it if everyone
+  left is ready: the last one not ready left meanwhile). While it's on, `ready`, `start`
+  and `skip` are refused, someone leaving doesn't start it, and the host can still pause.
+  Practice rolls none of the room's dice and changes nothing else, so the real minigame is
+  the same either way (`tests/quest.test.ts` checks it). Each phone playing the minigame
+  plays its own run (`PracticeRun`, with **Play again**); those sitting it out see that the
+  room is practicing, and the TV's intro card puts a green Practice banner on top and says
+  who started it. Each kit
   gives its screens a `Practice` (`MinigameScreens.Practice`, `kits/practice.tsx`): the
   minigame's own rules run on the phone (`kits/practice-run.ts`), with the phone's own
   dice (the real seed is only rolled when the minigame starts), and it gets no `send` and
@@ -999,6 +1013,16 @@ then marbles: they "won all the marbles".
   Quick Draw and Dial are their phone screens (in Dial you tune to the computer's clue,
   `computerClue`). `tests/quest-practice.test.ts` plays every
   minigame in practice.
+
+  **How to play** (`src/games/quest/howto.ts`): every minigame has `tips` (a few short,
+  plain lines: how it ranks you and how to do well; `tests/quest-howto.test.ts` checks
+  each has them). The intro card's **?** (`HowToPlay`) opens a dialog with its `how`, its
+  `controls`, how places pay in Quest (`scoringLine`: doubled in the last rounds, a team's
+  best place) and the tips. The TV's intro card has a how-to box along the bottom
+  (`HowToBox` in `moments/MinigameIntro.tsx`) that goes through the same lines, a long
+  `how` in parts (`inParts`), one every `HOWTO_STEP_MS` (5 seconds) with a fade, on the
+  screens' clock so it holds while paused; with it there, the card's middle is smaller so
+  it all fits a 1280×720 TV. A new minigame brings its own `tips`.
 
   **The layers** (`tests/quest-structure.test.ts` checks them): the spec and the kits know
   no game; a minigame fits one game to a kit; `minigames/index.ts` lists them all (the ids
@@ -1541,8 +1565,8 @@ by anything you press, and the course comes from the run's seed, so a seed is th
 farm for everyone; `tests/turkeytrot.test.ts` runs a bot on many seeds to check every
 course can be run. The rules are `shared/turkeytrot.ts` (plain TypeScript on a fixed 120
 a second step, no React); the page is `src/games/turkeytrot/` (`TurkeyTrotPlay.tsx`,
-the canvas drawing `draw.ts`, the keys, taps and swipes `controls.ts`, the Jump and Duck
-buttons and the hint before a run `parts.tsx`, sounds `sound.ts`, the icon). It's an arcade game:
+the canvas drawing `draw.ts`, the keys, taps and swipes `controls.ts`, the Duck (left) and
+Jump (right) buttons and the hint before a run `parts.tsx`, sounds `sound.ts`, the icon). It's an arcade game:
 its runs go to its own table, `turkeytrot_scores` (migration `0040`), with the
 obstacles cleared as how far it reached. Its theme is `harvest`.
 
@@ -1908,7 +1932,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/bannerfall/` | Bannerfall's pages (`BannerfallPages.tsx`; they load lazily): the front page, the campaign and a battle's briefing, a battle here (seats, map, loadouts), troops and the forge, and the front page's Start a party. Its party screens (`BannerfallParty.tsx`: settings, picking seats, then troops, the battle on phones and the TV). Also the battle screen (`Battle.tsx`: the canvas, each player's bar of troop cards, dragging, taps and keys), the field (`draw.ts`), where a battle runs (`engine.ts`: here, or from the runner's snaps), the icon and troop pictures (`art.tsx`) and what it keeps (`storage.ts`) |
 | `src/games/solnox/` | Sol & Nox's pages (`SolnoxPages.tsx`; they load lazily): the front page (its online card opens a party room with Sol & Nox picked) and a level on this screen. In a party room (`SolnoxParty.tsx`): the banner, the settings, picking seats and the level on a player's page and the TV, and the level card with Next level. Also the canvas and its loop (`Stage.tsx`: keys, 120 steps a second), a phone's stick and buttons (`touch.tsx`), where each character is (`engine.ts`: on this screen, and the room's clock and the others drawn a moment behind; `party.ts`: in a party room), the camera (`camera.ts`), the drawing (`draw.ts`: tiles, gates, lifts, beetles, the characters in their team's shades) and the icon and characters (`art.tsx`) |
 | `src/games/nightshift/` | Night Shift's pages (`NightShiftPages.tsx`; they load lazily): the front page with your record, and a run (pause, the cleared and caught cards). Also the canvas and the phone's pad (`PlayField.tsx`), the tower drawing (`draw.ts`), the icon (`art.tsx`) and what it keeps (`storage.ts`) |
-| `src/games/turkeytrot/` | Turkey Trot's page (`TurkeyTrotPlay.tsx`; it loads lazily), the canvas drawing and day/night flip (`draw.ts`), the keys, taps and swipes (`controls.ts`), the Duck button and the hint before a run (`parts.tsx`; Quest's race uses them too), sounds (`sound.ts`) and the icon |
+| `src/games/turkeytrot/` | Turkey Trot's page (`TurkeyTrotPlay.tsx`; it loads lazily), the canvas drawing and day/night flip (`draw.ts`), the keys, taps and swipes (`controls.ts`), the Duck (left) and Jump (right) buttons and the hint before a run (`parts.tsx`; Quest's race uses them too), sounds (`sound.ts`) and the icon |
 | `src/games/puppatch/` | Puppy Patch's pages (`PuppatchPages.tsx`; they load lazily): the levels list and a full-screen level (pause, the complete and run-over cards). Also the canvas drawing (`draw.ts`), the icon (`art.tsx`), sounds (`sound.ts`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/wordwood/` | Wordwood's pages (`WordwoodPages.tsx`; they load lazily): the front page (levels, today's search, the ways words run, settings) and a round (clock, hint, pause, word list, the finish drawer). Also the grid (`Board.tsx`: dragging, tapping and keys), the word list (`WordList.tsx`), the icon, forest and highlighter colors (`art.tsx`), sounds (`sound.ts`), the leaderboards (`WordwoodLeaderboard.tsx`, `ranking.ts` for where a finish landed, `sync.ts` for sending them) and what it keeps (`storage.ts`) |
 | `src/games/ninefold/` | Sudoku's pages (`NinefoldPages.tsx`; they load lazily): the front page (levels, today's puzzle, quick play and classic at each difficulty, the leaderboards, settings) and a round (clock, pause, mistakes, undo, erase, notes, hint, the number pad, the finish drawer). Also the board (`Grid.tsx`), the icon (`art.tsx`), sounds (`sound.ts`), the leaderboards (`NinefoldLeaderboard.tsx`, `ranking.ts`, `sync.ts`) and what it keeps (`storage.ts`) |
@@ -1932,7 +1956,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/dots/` | Dots and Boxes' pages (`DotsPages.tsx`; they load lazily), the paper (`Board.tsx`), its drawing (`draw.tsx`: lines, dots, boxes and marks, which Speed Dots shares) and icon |
 | `src/games/crowns/` | Four Crowns' pages (`CrownsPages.tsx`; they load lazily), the realm (`Realm.tsx`: the map, giving orders, the kingdoms, the chronicle) and the icon (`art.tsx`) |
 | `src/games/undertow/` | Undertow's pages (`UndertowPages.tsx`; they load lazily): the front page (`Home.tsx`: Host a game opens a party room with Undertow picked) and practice (`Practice.tsx`). Its screens in a party room (`Party.tsx`: the phone, the host's rules (`Rules.tsx`) and the TV), the dive (`Screen.tsx`: the reveal, play, meetings and the end), the map on a canvas (`Stage.tsx`: lamps, walking, who's near), its lighting (`light.ts`: fog, soft shadow edges, drifting specks), the buttons and stick over it (`PlayField.tsx`), the small map, the big one and the host's map picker (`MapView.tsx`), the job games (`Minigames.tsx`), meetings (`Meeting.tsx`), the TV's screen (`TvGame.tsx`), how a sabotage looks on both (`Emergency.tsx`: the alarm frame, the splash when one starts or is fixed, what to fix) and the art (`art.tsx`) |
-| `src/games/quest/` | Webecke Quest's pages (`QuestPages.tsx`: `/quest`, and its banner, settings, phone and TV in a party room, `src/party/screens/quest.tsx`), the TV's playback of the game's events (`usePlayback.ts`), the minigames' screens (`minigames/`: one file each, `index.tsx` lists them and loads them when picked, `types.tsx` what they all get) and the kits' (`kits/`), the board (`board/`, with how pieces move in `motion.ts` and `usePieces.ts`), each fork's way labels (`ways.ts`), the props (`box.tsx`, `marbles.tsx`, `dice.tsx`, `tokens.tsx`, `piece.tsx`, `art.tsx`, `props.ts`), the pick step on a phone (`Pick.tsx`), the practice run in a minigame's intro (`Practice.tsx`), the TV's big moments (`moments/`, the pick step's `Picking.tsx` too) and sounds (`sound.ts`) |
+| `src/games/quest/` | Webecke Quest's pages (`QuestPages.tsx`: `/quest`, and its banner, settings, phone and TV in a party room, `src/party/screens/quest.tsx`), the TV's playback of the game's events (`usePlayback.ts`), the minigames' screens (`minigames/`: one file each, `index.tsx` lists them and loads them when picked, `types.tsx` what they all get) and the kits' (`kits/`), the board (`board/`, with how pieces move in `motion.ts` and `usePieces.ts`), each fork's way labels (`ways.ts`), the props (`box.tsx`, `marbles.tsx`, `dice.tsx`, `tokens.tsx`, `piece.tsx`, `art.tsx`, `props.ts`), the pick step on a phone (`Pick.tsx`), the room's practice in a minigame's intro and its ? (`Practice.tsx`, the how-to lines in `howto.ts`), the TV's big moments (`moments/`, the pick step's `Picking.tsx` too) and sounds (`sound.ts`) |
 | `src/games/tuned/` | Tuned In's pages (`TunedPages.tsx`): the front page (it loads lazily; its Start a party opens a room with Tuned In picked), and the screens a party room shows (`src/party/screens/tuned.tsx`): the setup (`TunedSettings`), a game on a phone (`TunedPlay`: the clue, tuning, the reveal, the end, the room and the host's tools) and on the TV (`TunedTvScreen`). Also the dial (`Dial.tsx`: the signal, the bands, your needle, everyone's at the reveal; `geometry.ts` places them), the TV's sounds (`sound.ts`, `cues.ts`) and the icon (`art.tsx`) |
 | `src/party/` | Webecke Party's pages (`PartyPages.tsx`; they load lazily): `/party` (start one, join one, the shelf), a room on a phone (taking a seat, the lobby with Pick a game and the game picked, who's in, What next?, people and wins, tonight's games, and each game), and the room on a TV. Pausing (`Pause.tsx`: the host's button and the cover; `clock.ts`: the screens' clock, which holds while paused). Opening a room (`open.ts`: `useOpenParty(game?)`, for the party's page and a game's Host button, which opens it with that game picked). Each game's card (`shelf.ts`), its screens (`screens/<id>.tsx`, each its own download; `activities.tsx` loads them) the phone's own seat id and last room (`storage.ts`: when it was last there, kept fresh while seated) and Back to your party (`back.ts`: that room, if it was there in the last hour and the room is still going) |
 | `src/build.ts`, `shared/build.ts`, `worker/build.ts`, `src/components/ErrorScreen.tsx`, `src/components/BackToFullscreen.tsx` | Moving a page open across a deploy onto the new build, and the screen that shows instead of a blank page when something breaks |

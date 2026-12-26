@@ -22,6 +22,12 @@ export interface Minigame<D = any, M = any> {
   how: string;
   /** How you play it on your phone, in a few words. */
   controls: string;
+  /**
+   * A few short, plain lines more: how it ranks you, and how to do well. The phone's ?
+   * shows them with `how` and `controls`, and the TV's intro cycles through them all. Every
+   * listed minigame has them (tests/quest-howto.test.ts checks).
+   */
+  tips?: string[];
   players: { min: number; max: number };
   /** It can be a round's minigame, with everyone playing. */
   round: boolean;

@@ -3,8 +3,10 @@
  * depends on color alone. Drawn at the space's middle, in map units, about 56 wide. Each
  * map dresses the tiles its own way (`theme`): stone on Goat Mountain, driftwood on
  * Treasure Isles, steel on Star Station, and a few symbols to match (an anchor at the
- * harbour, a sea urchin for thorns, a rocket at the docking bay, sparks for thorns). Its
- * gradients come from `SpaceDefs`, inside the same `<svg>` (the board has them).
+ * harbour, a sea urchin for thorns, a rocket at the docking bay, sparks for thorns). The
+ * Box's spaces (the summit, a beach, a room) look the same on every map: a gold tile with
+ * the Box's cardboard box on it, so they read as "a Box can be here" whether it's there or
+ * not. Its gradients come from `SpaceDefs`, inside the same `<svg>` (the board has them).
  */
 import type { MapId, Space, SpaceKind } from '../../../../shared/quest/map';
 import { cn } from '@webecke/ui';
@@ -20,6 +22,9 @@ interface Look {
   r: number;
 }
 
+/** The Box's space (the summit, a beach, a room): the same tile on every map. */
+const BOX_SPACE: Look = { face: ['#fff1c2', '#e2a948'], shape: 'hex', r: 36 };
+
 export const SPACE_LOOKS: Record<SpaceKind, Look> = {
   marbles: { face: ['#6cc0ff', '#1f6fd1'], shape: 'circle', r: 28 },
   thorns: { face: ['#ff6b6b', '#a3182c'], shape: 'circle', r: 28 },
@@ -29,8 +34,8 @@ export const SPACE_LOOKS: Record<SpaceKind, Look> = {
   surprise: { face: ['#ff8acb', '#c02778'], shape: 'hex', r: 31 },
   fork: { face: ['#ffe07a', '#e29a12'], shape: 'diamond', r: 34 },
   start: { face: ['#7fe08a', '#23914a'], shape: 'circle', r: 33 },
-  summit: { face: ['#fff0a8', '#f0a91c'], shape: 'hex', r: 38 },
-  boxspot: { face: ['#fff1c2', '#e2a948'], shape: 'hex', r: 36 },
+  summit: BOX_SPACE,
+  boxspot: BOX_SPACE,
 };
 
 /** The tile's rim, for each map: [light, middle, dark] and the side, [top, bottom]. */
@@ -50,7 +55,7 @@ const SYMBOL_SCALE: Record<SpaceKind, number> = {
   surprise: 0.9,
   fork: 0.8,
   start: 0.86,
-  summit: 0.78,
+  summit: 0.86,
   boxspot: 0.86,
 };
 
@@ -130,15 +135,6 @@ export function SpaceDefs() {
           </linearGradient>
         </g>
       ))}
-      {radial('face-boxspot-station', [
-        [0, '#c9f6ff'],
-        [1, '#2f5fd0'],
-      ], 0.38, 0.28, 0.85)}
-      {radial('beam', [[0, '#e9fdff', 0.95], [0.5, '#7ee7ff', 0.5], [1, '#38bdf8', 0]], 0.5, 0.5, 0.5)}
-      <linearGradient id={id('sand')} x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stopColor="#fff3cf" />
-        <stop offset="1" stopColor="#e9c27c" />
-      </linearGradient>
       <linearGradient id={id('steel')} x1="0" y1="0" x2="0.4" y2="1">
         <stop offset="0" stopColor="#ffffff" />
         <stop offset="0.5" stopColor="#c3cfdd" />
@@ -307,50 +303,38 @@ function Symbol({ kind, theme }: { kind: SpaceKind; theme: MapId }) {
         </g>
       );
     case 'summit':
-      return (
-        <g strokeLinejoin="round" strokeLinecap="round">
-          <path d="M-20 15L-4 -9L2 -2L8 -9L21 15Z" fill="#4b4f72" stroke="#2a2c45" strokeWidth="1.4" />
-          <path d="M-4 -9L4 15H21L8 -9L2 -2Z" fill="#363955" />
-          <path d="M-4 -9L-9.5 -0.6L-5.6 -2.4L-2.4 1.6L2 -2Z" fill="#fff" />
-          <path d="M8 -9L4.4 -3.4L7.6 -4.6L10.6 -2.2L12.6 -2.6Z" fill="#fff" />
-          <path d="M-4 -9V-22" stroke="#3b2a1a" strokeWidth="1.8" />
-          <path d="M-4 -22L9 -18.5L-4 -14.6Z" fill="#ef4444" stroke="#8a1f1f" strokeWidth="1" />
-        </g>
-      );
     case 'boxspot':
-      // A pad for the Box: rings round a glowing middle.
-      return (
-        <g>
-          <circle r="17" fill={url('beam')} />
-          <circle r="14" fill="none" stroke="#fff" strokeWidth="2.4" strokeDasharray="5 3.4" />
-          <circle r="6.5" fill="#fff" opacity="0.9" />
-        </g>
-      );
+      // The Box's space, on every map: the Box itself, a taped cardboard box.
+      return <BoxSpotSymbol />;
   }
+}
+
+/** A cardboard box on its corner, in the Box's own colors (`box.tsx`), about 34 across. */
+function BoxSpotSymbol() {
+  return (
+    <g strokeLinejoin="round" strokeLinecap="round">
+      <ellipse cy="16" rx="18" ry="4" fill="#3d2408" opacity="0.35" />
+      <path d="M-16 -7L0 1V17L-16 9Z" fill="#a56d39" />
+      <path d="M0 1L16 -7V9L0 17Z" fill="#d9a466" />
+      <path d="M-16 -7L0 -15L16 -7L0 1Z" fill="#ebbd80" />
+      {/* Packing tape along the top's seam and down the left face. */}
+      <path d="M-9.92 -3.96L6.08 -11.96L9.92 -10.04L-6.08 -2.04Z" fill="#f3dcaa" />
+      <path d="M-9.92 -3.96L-6.08 -2.04V5.96L-9.92 4.04Z" fill="#e8c98f" />
+      <path d="M-8 -3L8 -11" stroke="#7a4d22" strokeOpacity="0.45" strokeWidth="0.8" />
+      {/* The shipping label on the front face. */}
+      <path d="M4 4.5L12 0.5V6.5L4 10.5Z" fill="#fbf7ee" />
+      <path d="M5.6 6.6L10.4 4.2M5.6 8.6L8.8 7" stroke="#9b8f7e" strokeWidth="0.9" />
+      {/* Edges: the front corner in the light, a dark outline round it all. */}
+      <path d="M-16 -7L0 1L16 -7M0 1V17" fill="none" stroke="#f7d6a4" strokeOpacity="0.7" strokeWidth="1.1" />
+      <path d="M-16 -7L0 -15L16 -7V9L0 17L-16 9Z" fill="none" stroke="#4f3014" strokeWidth="2.4" />
+    </g>
+  );
 }
 
 /** The symbols each map draws its own way; null where it keeps the usual one. */
 function themedSymbol(kind: SpaceKind, theme: MapId, url: (name: string) => string) {
   if (theme === 'isles') {
     switch (kind) {
-      case 'boxspot':
-        // A beach: a sand bar with a palm and an X where the Box washes up.
-        return (
-          <g strokeLinecap="round" strokeLinejoin="round">
-            <path d="M-20 13C-14 3 -4 1 4 2C12 3 18 7 21 13Z" fill={url('sand')} stroke="#9a6a2e" strokeWidth="1.3" />
-            <path d="M-20 13C-10 10 10 10 21 13" fill="none" stroke="#6fd6e8" strokeWidth="2.6" />
-            <path d="M-3 4C-4 -4 -2 -11 2 -16" fill="none" stroke="#6b3e1c" strokeWidth="3.6" />
-            <path d="M-3 4C-4 -4 -2 -11 2 -16" fill="none" stroke="#a8693a" strokeWidth="1.6" />
-            <g fill="#2f9a4a" stroke="#14532d" strokeWidth="1">
-              <path d="M2 -16C-5 -20 -13 -17 -16 -11C-9 -14 -4 -14 2 -16Z" />
-              <path d="M2 -16C8 -21 16 -19 19 -13C12 -15 7 -15 2 -16Z" />
-              <path d="M2 -16C0 -22 -4 -25 -9 -25C-4 -21 -1 -19 2 -16Z" />
-              <path d="M2 -16C6 -21 10 -23 14 -22C9 -20 6 -18 2 -16Z" />
-            </g>
-            <circle cx="0" cy="-15" r="2" fill="#7a4a24" />
-            <path d="M8 3l7 6M15 3l-7 6" stroke="#d62828" strokeWidth="2.8" />
-          </g>
-        );
       case 'start':
         // The harbour: an anchor.
         return (
@@ -389,17 +373,6 @@ function themedSymbol(kind: SpaceKind, theme: MapId, url: (name: string) => stri
     }
   }
   switch (kind) {
-    case 'boxspot':
-      // A room's beam pad: rings and a beam going up.
-      return (
-        <g strokeLinecap="round">
-          <circle r="18" fill={url('beam')} />
-          <ellipse cy="8" rx="16" ry="6" fill="none" stroke="#e9fdff" strokeWidth="2.4" />
-          <ellipse cy="8" rx="9" ry="3.4" fill="#fff" opacity="0.85" />
-          <path d="M-9 7V-14M9 7V-14" stroke="#e9fdff" strokeWidth="1.6" opacity="0.7" />
-          <path d="M-5 6V-18M5 6V-18M0 5V-20" stroke="#fff" strokeWidth="2" strokeDasharray="3 3.4" />
-        </g>
-      );
     case 'start':
       // The docking bay: a little rocket.
       return (
@@ -437,7 +410,6 @@ export function SpaceMark({ space, highlight, theme = 'mountain' }: { space: Spa
   const face = shapePath(look.shape, r * 0.8);
   const s = r / 28;
   const own = (name: string) => url(theme === 'mountain' ? name : `${name}-${theme}`);
-  const faceFill = space.kind === 'boxspot' && theme === 'station' ? url('face-boxspot-station') : url(`face-${space.kind}`);
   return (
     <g transform={`translate(${space.x} ${space.y})`} data-space={space.id}>
       <title>{space.kind === 'boxspot' ? BOX_SPOT_NAMES[theme] : SPACE_NAMES[space.kind]}</title>
@@ -447,14 +419,12 @@ export function SpaceMark({ space, highlight, theme = 'mountain' }: { space: Spa
           <circle r={r + 10} fill="none" stroke="#fffbe0" strokeWidth="4" className="qb-ring" />
         </g>
       )}
-      {/* A beach the Box can wash up on: a treasure-map ring of red dashes round it, so it reads as a Box spot even empty. */}
-      {space.kind === 'boxspot' && theme === 'isles' && <circle r={r + 10} fill="none" stroke="#d62828" strokeWidth="3.4" strokeDasharray="9 7" strokeLinecap="round" opacity="0.75" />}
       <ellipse cy={r * 0.4} rx={r * 0.98} ry={r * 0.5} fill="#1a1020" opacity="0.4" />
       <path d={outer} transform="translate(0 5)" fill={own('side')} />
       <path d={outer} fill={own('rim')} stroke={RIMS[theme].edge} strokeWidth="1.4" />
       {theme === 'isles' && <path d={shapePath(look.shape, r * 0.9)} fill="none" stroke="#6b3e1c" strokeOpacity="0.35" strokeWidth="1.2" strokeDasharray="7 5" />}
       {theme === 'station' && <path d={shapePath(look.shape, r * 0.9)} fill="none" stroke="#7ee7ff" strokeOpacity="0.55" strokeWidth="1.3" />}
-      <path d={face} fill={faceFill} stroke="#000" strokeOpacity="0.28" strokeWidth="1.6" />
+      <path d={face} fill={url(`face-${space.kind}`)} stroke="#000" strokeOpacity="0.28" strokeWidth="1.6" />
       <path d={face} transform="translate(0 -1.2) scale(0.93)" fill="none" stroke="#fff" strokeOpacity="0.28" strokeWidth="1.4" />
       <g transform={`scale(${f(s * SYMBOL_SCALE[space.kind])})`}>
         <Symbol kind={space.kind} theme={theme} />
