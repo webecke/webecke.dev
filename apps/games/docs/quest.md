@@ -327,6 +327,7 @@ seconds, and holds while the party is paused.
 | **Duels** | Two players, a timer on every turn, the board on the TV | Connect 4, Dots and Boxes (3×3), Filler (7×7) and Tack (classic; a tie is played again, up to 3 boards), with 3 seconds a move (run out and a careless move is played for you) |
 | **Watch** | The TV shows something, phones answer, three or so rounds. Closest or quickest scores most | Stop the Clock, Follow the Box, Count the Flock, Copycat |
 | **Two sides** | The room splits into two sides of whole teams | Sol & Nox (pairs race a short level) |
+| **Quest's own** | Made for Quest, with no game behind them | Quick Draw (tap on GO), Rock Paper Scissors (a knockout: pairs play a best of 3, all at once, and winners play winners until one is left; a bye for an odd one out; the rest place by the round they went out in, then games won) |
 
 Score races and puzzle races are where most minigames will come from cheaply: those games
 already build a run or a puzzle from a seed, so the same seed gives everyone the same game.
