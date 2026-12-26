@@ -213,7 +213,7 @@ describe('Webecke Quest’s music', () => {
       const src = read(`../shared/quest/minigames/${id}.ts`);
       const kit = Object.keys(KIT).find((k) => new RegExp(`\\b${k}\\s*[<(]`).test(src));
       if (kit) expect(KINDS[id], id).toBe(KIT[kit]);
-      else expect(['dial', 'quickdraw', 'rps'], id).toContain(id);
+      else expect(['quickdraw', 'rps'], id).toContain(id);
       expect(KINDS[id], id).toBeDefined();
       // Every cue it plays has a song.
       const cue = minigameCue(id);

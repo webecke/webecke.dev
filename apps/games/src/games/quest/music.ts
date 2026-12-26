@@ -10,7 +10,7 @@
  * - A minigame's intro card (and a duel's face-off): the minigame's song, quietly
  *   (`INTRO_VOLUME`), then full once it starts.
  * - A minigame: by its kind (`KINDS`): score races `arcade`, puzzle races `puzzle`, speed
- *   duels and Rock Paper Scissors `showdown`, watch games and Dial `gameshow`. A minigame
+ *   duels and Rock Paper Scissors `showdown`, watch games `gameshow`. A minigame
  *   that plays its own notes or that people time by ear has none (`OWN`: Tiles Race, Quick
  *   Draw, Copycat, Stop the Clock); its intro keeps the board's song, quietly.
  *
@@ -30,7 +30,6 @@ export type MinigameKind = 'score' | 'puzzle' | 'duel' | 'watch';
 // Keyed by plain id, not MinigameId, so a minigame that leaves the list (or one this page
 // doesn't know yet) is simply quiet; tests/music.test.ts checks every listed minigame has a kind.
 export const KINDS: Partial<Record<string, MinigameKind>> = {
-  dial: 'watch',
   quickdraw: 'watch',
   connect4: 'duel',
   dots: 'duel',
