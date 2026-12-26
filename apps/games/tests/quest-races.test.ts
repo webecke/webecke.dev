@@ -20,8 +20,8 @@ import { STARSLICE_LEVEL, STARSLICE_MAX_SCORE, STARSLICE_OPTIONS, STARSLICE_RUN_
 import { RUNES, canCast, cast, step as slingerStep } from '../shared/slinger';
 import { FIELD_H, createGame, cut, step as starStep } from '../shared/starslice/game';
 import { STALE_MS, paceOf, timeOf } from '../src/games/quest/minigames/pace';
-import { MAX_HEARTS, newRun as newTiles, tap as tilesTap } from '../shared/tiles';
-import { tiles as tilesRace } from '../shared/quest/minigames/tiles';
+import { MAX_HEARTS, newRun as newTiles, step as tilesStep, tap as tilesTap } from '../shared/tiles';
+import { TILES_MAX_SCORE, TILES_RUN_MS, tiles as tilesRace } from '../shared/quest/minigames/tiles';
 
 const SEEDS = Array.from({ length: 60 }, (_, i) => (i + 1) * 104_729);
 
@@ -338,5 +338,21 @@ describe('Tiles Race', () => {
     expect(s.phase).toBe('dead');
     expect(tilesRace.how).toMatch(/heart/);
     expect(tilesRace.how).not.toMatch(/Miss one and you’re out/);
+  });
+
+  it('caps the count above tapping every tile the moment it’s dealt', () => {
+    const best = Math.max(
+      ...SEEDS.slice(0, 10).map((seed) => {
+        const s = newTiles(seed);
+        for (let t = 0; t < TILES_RUN_MS; t += 4) {
+          while (s.next < s.rows.length) tilesTap(s, s.rows[s.next]!.lane);
+          tilesStep(s, 4);
+        }
+        return s.tiles;
+      }),
+    );
+    expect(best).toBeGreaterThan(150);
+    expect(TILES_MAX_SCORE).toBeGreaterThan(best);
+    expect(TILES_MAX_SCORE).toBeLessThan(best * 1.2);
   });
 });

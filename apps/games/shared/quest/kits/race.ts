@@ -8,6 +8,9 @@
  *   ends as soon as one player is left. The last one in first, then everyone else by how
  *   long they lasted; those still in at time's up, by score. Played alone (The Library),
  *   it runs until you're out or time's up.
+ *   With `byScore` (Tiles Race, where each player's run starts when they tap) places go by
+ *   score alone, in or out: the last one in plays on until they've passed everyone else's
+ *   score, and how long anyone lasted doesn't matter.
  * - **Puzzle race** (`puzzleRace`): a small puzzle. Phones report how far along they are,
  *   then their answer, which the server checks against the puzzle it builds from the same
  *   seed, so a win can't be faked. First to solve it first. It ends once everyone but one
@@ -49,6 +52,8 @@ export interface RaceView {
   goIn: number;
   endsIn: number;
   runMs: number;
+  /** The most wins, not the last one in (`ScoreRace.byScore`). */
+  byScore?: true;
   scores: { seat: string; score: number; finished: number | null }[];
   /** Your score (or progress), and whether you're out. */
   you: { score: number; finished: boolean } | null;
@@ -61,6 +66,8 @@ interface Race {
   controls: string;
   tips?: string[];
   runMs: number;
+  /** See `ScoreRace`. */
+  byScore?: true;
 }
 
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
@@ -68,11 +75,17 @@ const toNumber = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) ? 
 
 function base(race: Race, rank: (d: RaceData) => string[][], winners: (d: RaceData, places: string[][]) => string[]) {
   const settle = (d: RaceData, now: number): RaceData => ({ ...d, phase: 'shown', until: now + RACE_SHOWN_MS });
-  const going = (d: RaceData) => d.players.filter((k) => !d.finished.some((f) => f.seat === k)).length;
-  // As soon as one is left: they've won, or have nobody left to race. After time's up,
+  const going = (d: RaceData) => d.players.filter((k) => !d.finished.some((f) => f.seat === k));
+  // By score, the last one in still has to pass everyone else (a tie isn't enough). Someone
+  // who left is out of `players`, so theirs is no longer a score to beat.
+  const won = (d: RaceData, seat: string) => !race.byScore || d.players.every((k) => k === seat || (d.scores[k] ?? 0) < (d.scores[seat] ?? 0));
+  // As soon as one is left (and has won): there's nobody left to race. After time's up,
   // everyone's last word is still arriving, so then only once they all have. A race begun
   // alone goes on until that one is done.
-  const over = (d: RaceData, now: number) => going(d) <= (now < d.endAt && !d.alone ? 1 : 0);
+  const over = (d: RaceData, now: number) => {
+    const left = going(d);
+    return left.length === 0 || (left.length === 1 && now < d.endAt && !d.alone && won(d, left[0]!));
+  };
   const done = (d: RaceData, now: number) => (d.phase === 'play' && over(d, now) ? settle(d, now) : d);
 
   const kit: Omit<Minigame<RaceData, unknown>, 'parse' | 'apply'> = {
@@ -122,6 +135,7 @@ function base(race: Race, rank: (d: RaceData) => string[][], winners: (d: RaceDa
         goIn: Math.max(0, d.goAt - now),
         endsIn: Math.max(0, d.endAt - now),
         runMs: race.runMs,
+        ...(race.byScore ? { byScore: true as const } : {}),
         scores: d.players.map((k) => ({ seat: k, score: d.scores[k] ?? 0, finished: fin(k) })),
         you: me ? { score: d.scores[me] ?? 0, finished: fin(me) !== null } : null,
       };
@@ -140,13 +154,18 @@ function base(race: Race, rank: (d: RaceData) => string[][], winners: (d: RaceDa
 export interface ScoreRace extends Race {
   /** The highest score a run this long could reach, so a typo can't win it. */
   maxScore: number;
+  /**
+   * Places go by score alone, and the last one in plays on until they've passed everyone
+   * else. For a run that starts when each player does, where lasting longest says nothing.
+   */
+  byScore?: true;
 }
 
 export type ScoreMessage = { t: 'score'; score: number; out?: boolean };
 
 export function scoreRace(race: ScoreRace): Minigame<RaceData, ScoreMessage> {
   // Still in first, then whoever went out later; those out at the same moment (or still in
-  // at time's up) by score.
+  // at time's up) by score. `byScore`: only the score.
   const rank = (d: RaceData) => {
     const lasted = (k: string) => {
       const ms = d.finished.find((f) => f.seat === k)?.ms;
@@ -154,6 +173,7 @@ export function scoreRace(race: ScoreRace): Minigame<RaceData, ScoreMessage> {
       return ms === undefined || ms >= race.runMs ? Infinity : ms;
     };
     const score = (k: string) => d.scores[k] ?? 0;
+    if (race.byScore) return rankBy(d.players, (a, b) => score(b) - score(a));
     return rankBy(d.players, (a, b) => (lasted(a) === lasted(b) ? score(b) - score(a) : lasted(b) > lasted(a) ? 1 : -1));
   };
   const { kit, done } = base(race, rank, (d, places) => {

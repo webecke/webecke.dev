@@ -273,6 +273,7 @@ describe('every minigame that one can play, played alone', () => {
     let r = tiles.start(seats('Ann', 'Ben'), ctx()) as RaceData;
     t += RACE_COUNT_MS;
     r = tiles.timeout(r, ctx())!;
+    r = ok(tiles.apply(r, 'ann', { t: 'score', score: 4 }, ctx()));
     r = ok(tiles.apply(r, 'ben', { t: 'score', score: 3, out: true }, ctx()));
     expect(r.phase).toBe('shown');
     // Begun with two and one left: the one still in has won, as before.
