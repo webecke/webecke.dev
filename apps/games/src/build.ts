@@ -19,8 +19,9 @@ import { mayReload } from '../shared/build';
 
 const KEY = 'games:build:reloads';
 
-/** This page's main script, as the built index.html names it; null in dev (no build). */
+/** This page's main script, as the built index.html names it; null in dev (no build) and with no page (tests). */
 export function pageEntry(): string | null {
+  if (typeof document === 'undefined') return null;
   return document.querySelector<HTMLScriptElement>('script[type="module"][src*="/assets/"]')?.getAttribute('src') ?? null;
 }
 
