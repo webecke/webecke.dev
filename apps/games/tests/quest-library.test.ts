@@ -574,7 +574,7 @@ describe('in a party room', () => {
 
 describe('The Library’s lists', () => {
   it('lists every minigame once, A to Z by name', async () => {
-    const { LIBRARY_ORDER } = await import('../src/games/quest/Library');
+    const { LIBRARY_ORDER } = await import('../src/games/quest/library-order');
     const { MINIGAMES, MINIGAME_IDS } = await import('../shared/quest/minigames/index');
     expect([...LIBRARY_ORDER].sort()).toEqual([...MINIGAME_IDS].sort());
     const names = LIBRARY_ORDER.map((id) => MINIGAMES[id].name);

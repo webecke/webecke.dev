@@ -14,6 +14,7 @@ import { MINIGAMES, MINIGAME_IDS, type MinigameId } from '../../../shared/quest/
 import { libraryFit, type PieceView, type QuestMessage, type QuestView } from '../../../shared/quest/rules';
 import type { StreamPort } from '../../party/stream';
 import type { useFullscreen } from '../../tv';
+import { LIBRARY_ORDER } from './library-order';
 import { loadMinigame, minigameIcon } from './minigames/index';
 import { MinigameIntro, MomentScene, Portrait, Wheel as MomentWheel } from './moments';
 import { MomentFrame, ordinal } from './moments/parts';
@@ -164,8 +165,6 @@ function Picker({ v, send, disabled }: { v: QuestView; send: Send; disabled: boo
   );
 }
 
-/** The minigames in The Library's lists, A to Z by name. */
-export const LIBRARY_ORDER: readonly MinigameId[] = [...MINIGAME_IDS].sort((a, b) => MINIGAMES[a].name.localeCompare(MINIGAMES[b].name));
 
 /** Every minigame: its icon, name and how to play; greyed, with why, when it doesn't fit `n` people. */
 function MinigameList({ n, onPick, disabled }: { n: number; onPick?: (id: MinigameId) => void; disabled?: boolean }) {
