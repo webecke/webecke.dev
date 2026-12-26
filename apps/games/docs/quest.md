@@ -121,13 +121,14 @@ picked, and opens once the host's Settings fit.
    then the die. Tap to stop it. The TV shows the roll and your piece moving. At a fork,
    your phone asks which way: each way is a letter in a colored badge (A, B), and the TV
    draws a big arrow down the start of each way with the same badge, so everyone can see
-   which is which. A turn has 20 seconds to roll, or the die rolls itself.
+   which is which. A turn has 30 seconds to roll, or the die rolls itself, and 30 seconds
+   to pick a way at a fork, or it takes the first way.
 3. **The space you land on does its thing** (see "Goat Mountain"). Passing a Shop stops
-   you there to decide. **Reaching the Box** (passing or landing on its space) with enough
-   marbles stops you there too: your phone shows **Buy the Box (20 marbles)** and **Skip**,
-   and the TV shows the offer (who, what it costs, what they have and what they'd have
-   left) so the room sees the moment. In a team, whoever is rolling decides. It has the
-   same 15 seconds as a fork or the Shop, and time's up buys it: Boxes win the game. Then
+   you there to decide (30 seconds). **Reaching the Box** (passing or landing on its
+   space) with enough marbles stops you there too: your phone shows **Buy the Box (20
+   marbles)** and **Skip**, and the TV shows the offer (who, what it costs, what they have
+   and what they'd have left) so the room sees the moment. In a team, whoever is rolling decides. It has the
+   same 30 seconds as a fork or the Shop, and time's up buys it: Boxes win the game. Then
    you walk on with the steps you had left. Without the marbles, nothing stops you.
 4. **The minigame.** The TV shows its name, a one-line how-to, the controls, who's ready
    and that it's waiting for the host; phones say Ready ("2 of 4 ready · waiting for Ann
@@ -181,13 +182,14 @@ fork has a short, steep way (fewer spaces, more Thorns) and a long, easy one.
 offered a Box: buy it or skip it, then go back to the start. Arrive with less and you go
 back to the start anyway, with your marbles. Land right on the summit (no steps left) and
 it pays 10 marbles first, so 10 can be enough to buy. Steps left over keep going from the
-start: a 6 with 4 to go at the summit walks 4 more from the bottom. The slide down isn't a
-landing, so it doesn't pay Start's marbles. So a climb is only worth making if you saved up, and "two spaces from the top
+start: a 6 with 4 to go at the summit walks 4 more from the bottom, and gets nothing for the
+slide. A goat that ends its move right on the summit lands on Start at the bottom, so it gets
+Start's 8 marbles too, once it's down (after the summit's 10 and the Box offer). So a climb is only worth making if you saved up, and "two spaces from the top
 with 14 marbles" is a real worry. Buying one tears the Box open on the TV: inside, a Box.
 
 | Space | What it does |
 | --- | --- |
-| **Start** | +8 marbles for landing on it (not for passing it, or starting there) |
+| **Start** | +8 marbles for landing on it (not for passing it, or starting there). On Goat Mountain, ending a move right on the summit counts: you slide down and land on Start |
 | **Marbles** | +3 marbles |
 | **Thorns** | −3 marbles (never below 0) |
 | **Power-up** | A random power-up, free |
@@ -195,7 +197,7 @@ with 14 marbles" is a real worry. Buying one tears the Box open on the TV: insid
 | **Duel** | Pick another piece to duel (see "Duels") |
 | **Surprise** | A card from the Surprise deck, shown on the TV |
 | **Fork** | Pick a way |
-| **Box space** | The summit, a beach, a room: +10 marbles for landing on it, the Box there or not; the Box is offered here when it's here |
+| **Box space** | The summit, a beach, a room: +10 marbles for landing on it, the Box there or not; the Box is offered here when it's here. It looks the same on every map: a gold tile with a cardboard box on it |
 
 **Surprise cards** are short and happen to everyone or to you: a marble shower (everyone
 +2), a rockslide (back 3 spaces), a gust (swap places with a random goat), a gift (give 5
@@ -267,7 +269,8 @@ when we first play it.
 
 ## Duels
 
-**Land on a Duel space** and you pick another piece and the stakes:
+**Land on a Duel space** and you pick another piece and the stakes (30 seconds, the same
+as a fork or the Shop):
 
 - **Marbles:** 10 of theirs against 10 of yours.
 - **A Box:** only if you both have one. The loser gives one Box to the winner.
@@ -299,10 +302,22 @@ wheel of minigames on the TV spins and lands on it before its intro card; phones
 only once it lands. The intro card has no clock: the host starts the minigame (or it starts
 once everyone playing is ready), and can skip it for another, when the wheel spins again.
 
-**Practice.** On the intro card, anyone who doesn't know a minigame can tap Practice and
-play it on their own phone while the others get ready: the minigame's own rules, run on
-that phone with dice of its own, so it's never a preview of the real one. It doesn't count,
-nobody else sees it, and the TV doesn't change. It ends when the minigame starts.
+**Practice.** On the intro card, anyone playing the minigame can tap Practice, and the
+whole room goes into practice: a Practice banner across the top of every phone and the TV,
+and an End practice button for everyone in the game. Each phone playing it plays its own
+run, with Play again: the minigame's own rules, run on that phone with dice of its own, so
+it's never a preview of the real one, against the computer where it needs someone else.
+Nothing counts and nothing goes on the board; those sitting it out and the TV just see that
+the room is practicing. While it's on, Start, I'm ready and A different minigame wait (the
+host can still pause). Anyone tapping End practice takes everyone back to the intro card,
+with who's ready as it was (if the last one not ready left meanwhile, it starts then). A
+phone that reloads comes back into practice, and practice rolls nothing, so the real
+minigame is the same either way.
+
+**How to play.** The intro card's **?** opens how to play it: its line on how, the
+controls, how places pay in Quest and a few tips (each minigame's `tips`). The TV's intro
+has a box along the bottom that shows the same lines one at a time, a new one every 5
+seconds, and holds while the party is paused.
 
 | Kind | How it works | First ones |
 | --- | --- | --- |

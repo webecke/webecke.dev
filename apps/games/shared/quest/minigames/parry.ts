@@ -28,6 +28,12 @@ export const parry = scoreRace({
   name: 'Parry Race',
   how: 'Block each attacker just as it reaches you. Out of hearts and you’re out. The last one standing wins, or the top score at 40 seconds.',
   controls: 'Tap the side it comes from, or the arrow keys',
+  tips: [
+    'Tap when the attacker is right on you, not before.',
+    'Every 20 parries gives a lost heart back.',
+    'Everyone faces the same attackers. The last one standing wins.',
+    'If time runs out, the top score wins.',
+  ],
   runMs: PARRY_RUN_MS,
   maxScore: PARRY_MAX_SCORE,
 });
