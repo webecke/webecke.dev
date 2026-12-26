@@ -26,6 +26,7 @@ import { TurkeyTrotIcon } from '../../turkeytrot/TurkeyTrotIcon';
 import { WaddleIcon } from '../../waddle/WaddleIcon';
 import { WordwoodIcon } from '../../wordwood/art';
 import { FlockIcon } from './flock-art';
+import { RpsIcon } from './rps-art';
 import { BoxDefs, BoxShadow, ClosedBody } from '../box';
 import { MarbleArt } from '../marbles';
 import type { MinigameScreens } from './types';
@@ -57,6 +58,7 @@ export const MINIGAME_SCREENS: Record<MinigameId, MinigameEntry> = {
   flock: { Icon: FlockIcon, load: () => import('./flock') },
   followbox: { Icon: FollowBoxIcon, load: () => import('./followbox') },
   copycat: { Icon: CopycatIcon, load: () => import('./copycat') },
+  rps: { Icon: RpsIcon, load: () => import('./rps') },
 };
 
 /** Follow the Box's icon: a Box with the marble rolling out from under it. One picture, so it sizes like the others. */

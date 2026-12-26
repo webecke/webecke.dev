@@ -890,8 +890,15 @@ then marbles: they "won all the marbles".
   minigame star, the marble finder and the duelist at the end.
 - **Minigames** (`shared/quest/minigames/`): each is a `Minigame` (`minigame.ts`: its rules
   as plain functions, like an activity's, and its places). Quest's own are **Dial** (Tuned
-  In's one dial) and **Quick Draw** (tap on GO; after it each phone says how you did, and
-  everyone's place). The rest are a game's rules fitted to a
+  In's one dial), **Quick Draw** (tap on GO; after it each phone says how you did, and
+  everyone's place) and **Rock Paper Scissors** (`rps`: a knockout. Each pair plays a best
+  of 3, every pair at once, and winners play winners until one is left; an odd one out
+  gets a bye, chosen from the seed and never the same person twice running when it can be
+  helped. Both pick in secret within 5 seconds (out of time picks at random); a tie throws
+  again, and after 3 tied throws in a game a coin toss settles it. No pick reaches anyone
+  but its picker until both are in. The rest place by the round they went out in, then
+  games won. The TV shows the round's matches, the stages to the final and who's still in;
+  the hands are `minigames/rps-art.tsx`). The rest are a game's rules fitted to a
   **kit** (`shared/quest/kits/`, screens in `src/games/quest/kits/`), in a few lines each:
   - **Speed duel** (`speedDuel`): a table game's own rules with 3 seconds a move (out of
     time, a careless computer move is played for you; a tap that comes after, or out of
@@ -1011,7 +1018,8 @@ then marbles: they "won all the marbles".
   ("Solved!"); a speed duel is your board against the game's computer player on the same
   3-second clock; a watch game puts the TV's screen, small (`TvFrame`), over your answer;
   Quick Draw and Dial are their phone screens (in Dial you tune to the computer's clue,
-  `computerClue`). `tests/quest-practice.test.ts` plays every
+  `computerClue`), and in Rock Paper Scissors you play a best of 3 against the computer
+  (`RPS_COMPUTER`, which picks at random). `tests/quest-practice.test.ts` plays every
   minigame in practice.
 
   **How to play** (`src/games/quest/howto.ts`): every minigame has `tips` (a few short,
