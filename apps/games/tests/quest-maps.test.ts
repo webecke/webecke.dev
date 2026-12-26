@@ -445,6 +445,15 @@ describe('the Box on Treasure Isles', () => {
     expect(me(d)).toMatchObject({ at: 1, marbles: SPACE_MARBLES });
   });
 
+  it('pays no Start marbles for landing on the Box’s beach and buying it: the goat stays there', () => {
+    let d = turnAt('isles', 1, BOX_PRICE, 3);
+    const n = d.nextEvent - 1;
+    d = answer(rollA(d, 2), true);
+    expect(me(d)).toMatchObject({ at: 3, boxes: 1, marbles: BOX_SPACE_MARBLES });
+    expect(since(d, n).some((e) => e.t === 'space' && e.kind === 'start')).toBe(false);
+    expect(since(d, n).some((e) => e.t === 'move' && e.slide)).toBe(false);
+  });
+
   it('pays a goat that lands on the harbour, the Start', () => {
     let d = turnAt('isles', 32, 1, 3);
     const found = me(d).found;

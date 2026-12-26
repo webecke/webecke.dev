@@ -12,8 +12,11 @@ import {
   BOX_PRICE,
   BOX_SPACE_MARBLES,
   DECIDE_MS,
+  DUEL_PICK_MS,
   MAX_PIECES,
+  ROLL_MS,
   SPACE_MARBLES,
+  START_MARBLES,
   parseMessage,
   DEFAULT_SETTINGS,
   deadline,
@@ -105,6 +108,23 @@ function wait(d: QuestData): QuestData {
 function firstTurn(d: QuestData): QuestData {
   d = { ...d, order: d.pieces.map((_, i) => i) };
   return wait(d);
+}
+
+/**
+ * The clock on `d` runs `ms` from `from`: pages (the phones' countdown, the TV's seconds) see
+ * all of it, and time's up comes at its end, not a millisecond before.
+ */
+function clockRuns(d: QuestData, from: number, ms: number) {
+  const was = t;
+  expect(d.until).toBe(from + ms);
+  t = from;
+  expect(view(d, looking('ann')).endsIn).toBe(ms);
+  expect(view(d, looking(null)).endsIn).toBe(ms);
+  t = from + ms - 1;
+  expect(timeout(d, ctx())).toBeNull();
+  t = from + ms;
+  expect(timeout(d, ctx())).not.toBeNull();
+  t = was;
 }
 
 const who = (d: QuestData) => rollerOf(d.pieces[d.turn!.piece]!)!;
@@ -507,6 +527,13 @@ describe('a turn', () => {
     expect(d.turn!.die).toBe('steady');
   });
 
+  it('gives 30 seconds to roll', () => {
+    expect(ROLL_MS).toBe(30_000);
+    const d = firstTurn(begin(['Ann', 'Ben']));
+    expect(d.phase).toBe('roll');
+    clockRuns(d, t, 30_000);
+  });
+
   it('rolls by itself when time runs out, and the next teammate rolls next time', () => {
     let d = firstTurn(begin(['Ann', 'Ben', 'Cat', 'Dan'], { teams: 'pairs' }));
     const first = rollerOf(d.pieces[0]!);
@@ -566,6 +593,24 @@ describe('a turn', () => {
     expect(e.pieces[0]!.at).toBe(4);
   });
 
+  it('gives 30 seconds to pick a way at a fork, from when the TV has shown the goat get there', () => {
+    expect(DECIDE_MS).toBe(30_000);
+    let d = firstTurn(begin(['Ann', 'Ben']));
+    d = rollA(d, 4);
+    expect(d.phase).toBe('fork');
+    clockRuns(d, d.showUntil, 30_000);
+  });
+
+  it('gives 30 seconds at the Shop, passing it or landing on it', () => {
+    for (const roll of [3, 1]) {
+      let d = firstTurn(begin(['Ann', 'Ben']));
+      d = { ...d, pieces: d.pieces.map((q, i) => (i === 0 ? { ...q, at: 6, marbles: 9 } : q)) };
+      d = rollA(d, roll);
+      expect(d.phase).toBe('shop');
+      clockRuns(d, d.showUntil, 30_000);
+    }
+  });
+
   it('stops when passing the Shop, sells power-ups, then walks on', () => {
     let d = firstTurn(begin(['Ann', 'Ben']));
     d = { ...d, pieces: d.pieces.map((q, i) => (i === 0 ? { ...q, at: 6, marbles: 9 } : q)) };
@@ -619,12 +664,23 @@ describe('the Box at the summit', () => {
     expect(d.phase).toBe('moved');
   });
 
+  it('gives 30 seconds to answer the offer, then buys it', () => {
+    let d = climbing(11, BOX_PRICE);
+    d = rollA(d, 1);
+    expect(d.phase).toBe('box');
+    clockRuns(d, d.showUntil, 30_000);
+    t = d.showUntil + 30_000;
+    d = timeout(d, ctx())!;
+    expect(d.pieces[0]).toMatchObject({ boxes: 1 });
+    expect(boxes(d).at(-1)).toMatchObject({ bought: true, piece: 0 });
+  });
+
   it('is bought when time runs out on the offer', () => {
     let d = climbing(11, BOX_PRICE);
     d = rollA(d, 1);
     expect(d.phase).toBe('box');
     d = wait(d);
-    expect(d.pieces[0]).toMatchObject({ at: 0, boxes: 1, marbles: BOX_PRICE + BOX_SPACE_MARBLES - BOX_PRICE });
+    expect(d.pieces[0]).toMatchObject({ at: 0, boxes: 1, marbles: BOX_PRICE + BOX_SPACE_MARBLES - BOX_PRICE + START_MARBLES });
   });
 
   it('isn’t offered without the marbles: the goat slides back, and the TV says so', () => {
@@ -645,24 +701,51 @@ describe('the Box at the summit', () => {
     expect(d.events.at(-1)).toMatchObject({ t: 'space', kind: 'summit', marbles: BOX_SPACE_MARBLES });
     expect(d.phase).toBe('box');
     d = send(d, 'ann', { t: 'box', buy: true });
-    // The slide back isn't a landing on Start: no Start marbles.
-    expect(d.pieces[0]).toMatchObject({ at: 0, boxes: 1, marbles: 1 });
-    expect(d.events.at(-1)).toMatchObject({ t: 'move', path: [12, 11, 10, 9, 8, 7, 4, 3, 2, 1, 0], slide: true });
+    // Bought, then the slide down, which ends the move on Start: Start's 8, after the slide.
+    expect(d.pieces[0]).toMatchObject({ at: 0, boxes: 1, marbles: 1 + START_MARBLES, found: BOX_SPACE_MARBLES + START_MARBLES });
+    expect(d.events.filter((e) => e.n > n).map((e) => e.t)).toEqual(['roll', 'move', 'space', 'box', 'move', 'space']);
+    expect(d.events.at(-2)).toMatchObject({ t: 'move', path: [12, 11, 10, 9, 8, 7, 4, 3, 2, 1, 0], slide: true });
+    expect(d.events.at(-1)).toMatchObject({ t: 'space', kind: 'start', marbles: START_MARBLES, piece: 0 });
     expect(d.phase).toBe('moved');
   });
 
-  it('pays a goat that lands right on it without enough even then, which slides back', () => {
+  it('pays a goat that lands right on it without enough even then, which slides back and lands on Start, once', () => {
     let d = climbing(11, 5);
+    const n = d.nextEvent - 1;
     d = rollA(d, 1);
-    expect(d.pieces[0]).toMatchObject({ at: 0, marbles: 5 + BOX_SPACE_MARBLES, boxes: 0 });
+    expect(d.pieces[0]).toMatchObject({ at: 0, marbles: 5 + BOX_SPACE_MARBLES + START_MARBLES, found: BOX_SPACE_MARBLES + START_MARBLES, boxes: 0 });
     expect(boxes(d).at(-1)).toMatchObject({ bought: false });
-    expect(d.events.at(-1)).toMatchObject({ t: 'move', path: [12, 11, 10, 9, 8, 7, 4, 3, 2, 1, 0], slide: true });
+    const after = d.events.filter((e) => e.n > n);
+    expect(after.map((e) => e.t)).toEqual(['roll', 'move', 'space', 'box', 'move', 'space']);
+    expect(after.filter((e) => e.t === 'space' && e.kind === 'start')).toHaveLength(1);
+    expect(d.events.at(-2)).toMatchObject({ t: 'move', path: [12, 11, 10, 9, 8, 7, 4, 3, 2, 1, 0], slide: true });
+    expect(d.events.at(-1)).toMatchObject({ t: 'space', kind: 'start', marbles: START_MARBLES });
+    expect(d.phase).toBe('moved');
   });
 
-  it('doesn’t pay for passing it', () => {
+  it('pays Start when the Box is skipped after landing right on it', () => {
+    let d = climbing(11, BOX_PRICE);
+    d = rollA(d, 1);
+    expect(d.phase).toBe('box');
+    d = send(d, 'ann', { t: 'box', buy: false });
+    expect(d.pieces[0]).toMatchObject({ at: 0, boxes: 0, marbles: BOX_PRICE + BOX_SPACE_MARBLES + START_MARBLES });
+    expect(d.events.at(-1)).toMatchObject({ t: 'space', kind: 'start', marbles: START_MARBLES });
+  });
+
+  it('doesn’t pay for passing it, nor Start for the slide', () => {
     let d = climbing(11, 0);
+    const n = d.nextEvent - 1;
     d = rollA(d, 3); // the summit, then 0 → 1 → 2 (a power-up)
     expect(d.pieces[0]).toMatchObject({ at: 2, marbles: 0, found: 0 });
+    expect(d.events.filter((e) => e.n > n && e.t === 'space')).toEqual([]);
+  });
+
+  it('pays nothing for the slide when the Box is bought passing it, only where the walk ends', () => {
+    let d = climbing(10, BOX_PRICE);
+    d = rollA(d, 3); // 11, the summit, then 1 more: 0 → 1 (marbles)
+    d = send(d, 'ann', { t: 'box', buy: true });
+    expect(d.pieces[0]).toMatchObject({ at: 1, boxes: 1, marbles: SPACE_MARBLES, found: SPACE_MARBLES });
+    expect(d.events.some((e) => e.t === 'space' && e.kind === 'start')).toBe(false);
   });
 
   it('takes the answer only from whoever rolls, and only while it’s offered', () => {
@@ -688,6 +771,20 @@ describe('the Box at the summit', () => {
     expect(apply(d, mate, false, { t: 'box', buy: true }, ctx())).toEqual({ error: expect.stringContaining('’s call') });
     d = send(d, roller, { t: 'box', buy: true });
     expect(d.pieces[p]!.boxes).toBe(1);
+  });
+
+  it('pays a team’s piece Start once, for landing right on it', () => {
+    let d = firstTurn(begin(['Ann', 'Ben', 'Cat', 'Dan'], { teams: 'pairs' }));
+    const p = d.turn!.piece;
+    d = { ...d, pieces: d.pieces.map((q, i) => (i === p ? { ...q, at: 11, marbles: BOX_PRICE } : q)) };
+    const others = d.pieces.filter((_, i) => i !== p).map((q) => q.marbles);
+    const n = d.nextEvent - 1;
+    d = rollA(d, 1);
+    d = send(d, who(d), { t: 'box', buy: true });
+    expect(d.pieces[p]).toMatchObject({ at: 0, boxes: 1, marbles: BOX_SPACE_MARBLES + START_MARBLES });
+    expect(d.events.filter((e) => e.n > n && e.t === 'space' && e.kind === 'start')).toEqual([expect.objectContaining({ piece: p, marbles: START_MARBLES })]);
+    // Only that team's piece is paid.
+    expect(d.pieces.filter((_, i) => i !== p).map((q) => q.marbles)).toEqual(others);
   });
 
   it('is bought at once by a goat nobody holds', () => {
@@ -748,6 +845,12 @@ describe('duels', () => {
     expect(d.phase).toBe('duel');
     return d;
   }
+
+  it('still gives 15 seconds to pick a rival', () => {
+    expect(DUEL_PICK_MS).toBe(15_000);
+    const d = atDuel();
+    clockRuns(d, d.showUntil, 15_000);
+  });
 
   it('plays a two-player minigame, and the winner takes up to 10 marbles', () => {
     let d = atDuel();

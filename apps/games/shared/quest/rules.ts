@@ -9,7 +9,8 @@
  * shop when passing the Shop, or to buy or skip the Box when passing or landing on it with
  * the marbles), then whatever the space does (a Box space pays first, Start pays when
  * landed on). On a line map the Box waits at the summit and every goat that reaches it goes
- * back to the start, then on with any steps left; on a loop or a grid it's delivered to
+ * back to the start, then on with any steps left (one that ended its move on the summit lands
+ * on Start, and Start pays it); on a loop or a grid it's delivered to
  * another spot once bought, and the buyer walks on.
  *
  * Before round 1 everyone picks (`pick`), while people are still arriving in the room (Quest
@@ -42,7 +43,7 @@ export const DOUBLE_ROUNDS = 3;
 export const SPACE_MARBLES = 3;
 /** Landing on a Box space (a Box spot, or Goat Mountain's summit) pays this many marbles, the Box there or not. */
 export const BOX_SPACE_MARBLES = 10;
-/** Landing on the Start space at the end of a move pays this many marbles. */
+/** Landing on the Start space at the end of a move pays this many marbles (so does ending one on Goat Mountain's summit, at the bottom of the slide back). */
 export const START_MARBLES = 8;
 export const THORNS = 3;
 /** Duel stakes in marbles: up to this many go from the loser to the winner. */
@@ -53,8 +54,12 @@ export const MAX_PIECES = 8;
 export const SHOP_PRICES: Record<PowerUpId, number> = { double: 5, steady: 4, gamble: 4, extra: 6, shield: 5 };
 
 export const ROUND_CARD_MS = 3_500;
-export const ROLL_MS = 20_000;
-export const DECIDE_MS = 15_000;
+/** A turn's time to roll before the die rolls itself. */
+export const ROLL_MS = 30_000;
+/** Time to pick a way at a fork, shop at the Shop, or answer the Box offer (time's up buys it, if they can pay). */
+export const DECIDE_MS = 30_000;
+/** Time to pick a rival and the stakes on a Duel space. */
+export const DUEL_PICK_MS = 15_000;
 export const PAYOUT_MS = 9_000;
 /** A piece nobody holds rolls, picks and passes by itself, after this long. */
 export const AUTO_MS = 1_500;
@@ -796,7 +801,7 @@ function payBoxSpace(d: QuestData): QuestData {
  * At the summit, which a climb always ends on: landing there exactly (no steps left) pays
  * `BOX_SPACE_MARBLES` first. Then the Box is offered if they can pay; either way it's back
  * to the start after, and on up the trail with whatever steps are left (a 6 with 4 to go at
- * the summit walks 4 from the start).
+ * the summit walks 4 from the start). With none left, that's a landing on Start, which pays.
  */
 function summit(d: QuestData, ctx: ActivityCtx): QuestData {
   d = flushMove(d);
@@ -807,8 +812,10 @@ function summit(d: QuestData, ctx: ActivityCtx): QuestData {
 }
 
 /**
- * Back down to the start, in one slide, then on with any steps left. The slide isn't a
- * landing: a goat that ends its move at the summit gets the summit's marbles, not Start's.
+ * Back down to the start, in one slide, then on with any steps left. A goat whose move ended
+ * right on the summit (no steps left) lands on Start at the bottom, so Start pays it too, after
+ * the slide (the TV shows the +8 once it's down). One that passed the summit with steps left
+ * gets nothing for the slide and walks on from the start.
  */
 function slideBack(d: QuestData, ctx: ActivityCtx): QuestData {
   const t = d.turn!;
@@ -817,7 +824,16 @@ function slideBack(d: QuestData, ctx: ActivityCtx): QuestData {
   d = addEvent(d, t.piece, { t: 'move', path: (wayBetween(mapOf(d), start, p.at) ?? [start, p.at]).reverse(), slide: true });
   d = setPiece(d, t.piece, { at: start });
   d = { ...d, turn: { ...d.turn!, path: [start] } };
-  return d.turn!.left > 0 ? advance(d, ctx) : moved(d, ctx);
+  if (d.turn!.left > 0) return advance(d, ctx);
+  return moved(payStart(d), ctx);
+}
+
+/** Landing on Start pays `START_MARBLES`. */
+function payStart(d: QuestData): QuestData {
+  const t = d.turn!;
+  const p = d.pieces[t.piece]!;
+  d = setPiece(d, t.piece, { marbles: p.marbles + START_MARBLES, found: p.found + START_MARBLES });
+  return addEvent(d, t.piece, { t: 'space', kind: 'start', marbles: START_MARBLES });
 }
 
 /** The steps ran out: the space does its thing. */
@@ -857,12 +873,11 @@ function land(d: QuestData, ctx: ActivityCtx): QuestData {
     case 'shop':
       return p.players.length ? decide(d, 'shop', DECIDE_MS, now) : moved(d, ctx);
     case 'duel':
-      return p.players.length && rivals(d, t.piece).length ? decide(d, 'duel', DECIDE_MS, now) : moved(d, ctx);
+      return p.players.length && rivals(d, t.piece).length ? decide(d, 'duel', DUEL_PICK_MS, now) : moved(d, ctx);
     case 'surprise':
       return surprise(d, ctx);
     case 'start':
-      d = setPiece(d, t.piece, { marbles: p.marbles + START_MARBLES, found: p.found + START_MARBLES });
-      return moved(addEvent(d, t.piece, { t: 'space', kind, marbles: START_MARBLES }), ctx);
+      return moved(payStart(d), ctx);
     default:
       return moved(d, ctx);
   }
