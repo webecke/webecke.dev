@@ -20,7 +20,6 @@ import { Check, Crown, Hand } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import type { WatchView } from '../../../../shared/quest/kits/watch';
 import { CLOCK_BEAT_MS, CLOCK_GO_MS, CLOCK_POINTS, clockGap, clockLetGo, clockStage, type ClockQuestion, type ClockStage } from '../../../../shared/quest/minigames/stopclock';
-import { useInPractice } from '../kits/practice';
 import { watchScreens, type AnswerProps, type ShowProps } from '../kits/watch';
 import { screenNow, useScreenNow } from '../../../party/clock';
 import type { StreamPort } from '../../../party/stream';
@@ -97,10 +96,9 @@ function useHolding(stream: StreamPort | undefined, round: number) {
 
 /** The TV's tick on Ready and Set, and a higher note on Go, as each comes (not one a TV joins halfway through). */
 function useCountInSound(stage: ClockStage, into: number, goAt: number, round: number) {
-  const practice = useInPractice();
   const played = useRef<string | null>(null);
   useEffect(() => {
-    if (practice || stage === 'hold' || stage === 'run') return;
+    if (stage === 'hold' || stage === 'run') return;
     const key = `${round}:${stage}`;
     if (played.current === key) return;
     played.current = key;

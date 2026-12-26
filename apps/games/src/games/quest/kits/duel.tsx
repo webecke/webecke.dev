@@ -6,14 +6,12 @@
  * - **Phone:** your board, big, with a clock bar that empties over your 3 seconds.
  * - **TV:** a duel's one board, big, the two players either side; a round's boards in a
  *   grid, each with its two players.
- * - **Practice:** your board against the computer, on this phone only.
  */
 import { Avatar, cn } from '@webecke/ui';
 import { Bot, Crown } from 'lucide-react';
 import type { ComponentType } from 'react';
 import type { DuelTableView, DuelView } from '../../../../shared/quest/kits/duel';
 import { nameOf, type MinigameProps, type MinigameScreens } from '../minigames/types';
-import { RulesPractice } from './practice';
 
 export interface DuelBoardProps {
   /** The game's own view of this board. */
@@ -52,8 +50,6 @@ export function speedDuelScreens(look: DuelLook): MinigameScreens {
   return {
     Phone,
     Tv: (p) => <DuelTv p={p} look={look} />,
-    // Practice: your board against the game's own computer player, on the same clock.
-    Practice: (p) => <RulesPractice p={p} Phone={Phone} />,
   };
 }
 

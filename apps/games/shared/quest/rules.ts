@@ -59,6 +59,8 @@ export const ROLL_MS = 30_000;
 /** Time to pick a way at a fork, shop at the Shop, answer the Box offer (time's up buys it, if they can pay), or pick a rival and the stakes on a Duel space. */
 export const DECIDE_MS = 30_000;
 export const PAYOUT_MS = 9_000;
+/** How long a practice run's places stay up, before the room goes back to the intro card. */
+export const PRACTICED_MS = 8_000;
 /** A piece nobody holds rolls, picks and passes by itself, after this long. */
 export const AUTO_MS = 1_500;
 /** How long the TV gets to show a move before the next thing: a hop a space, plus a moment. */
@@ -200,9 +202,10 @@ export interface Running {
 /**
  * `box`: the goat is on the Box's space (passing or landing) with the marbles for it, and its
  * roller buys it or skips. `library` and `results` are The Library's own: the host picks a
- * minigame, and a minigame's places.
+ * minigame, and a minigame's places. `practiced`: a practice run's places, before the intro
+ * card comes back.
  */
-export type Phase = 'pick' | 'round' | 'roll' | 'fork' | 'shop' | 'box' | 'duel' | 'faceoff' | 'moved' | 'wheel' | 'intro' | 'minigame' | 'payout' | 'bonus' | 'over' | 'library' | 'results';
+export type Phase = 'pick' | 'round' | 'roll' | 'fork' | 'shop' | 'box' | 'duel' | 'faceoff' | 'moved' | 'wheel' | 'intro' | 'minigame' | 'payout' | 'bonus' | 'over' | 'library' | 'results' | 'practiced';
 
 export interface Bonus {
   title: 'Minigame star' | 'Marble finder' | 'Duelist';
@@ -236,8 +239,9 @@ export interface QuestData {
   ready: string[];
   /**
    * The room is practicing the intro's minigame: who started it, or null (missing in games
-   * from before). Each phone plays its own run (src/games/quest/Practice.tsx); nothing here
-   * changes but this, so practice never touches the real one. Start and Ready wait for it to end.
+   * from before). It's the minigame itself, on the phones and the TV (`minigame`, with a run of
+   * its own in `mg.data`), then its places (`practiced`), then the intro card again. It pays
+   * nothing and the real one rolls its own run. Start and Ready wait for it to end.
    */
   practice?: string | null;
   /** Minigames played, so none comes back until all have. */
@@ -251,7 +255,7 @@ export interface QuestData {
   satLast?: string[];
   bonus: Bonus[];
   box: { space: number; price: number };
-  /** The Library: the last minigame's places (seat keys, each list a tie), for its results. */
+  /** The Library's last minigame's places, or a practice run's (seat keys, each list a tie). */
   last?: { id: MinigameId; places: string[][]; players: string[] } | null;
   /**
    * The Library is open (the host's Go to the Library in the pick step): the pick step's teams
@@ -374,7 +378,9 @@ export function parseMessage(raw: unknown): QuestMessage | null {
  * replacement; one from when The Library was a setting (`mode: 'library'`) has that
  * setting, which goes, and if it's open, `library` instead (back to setup finds everyone on
  * their own piece, as it did then); and a minigame that's since been taken out (Dial),
- * which `dropGone` moves past. Returns the same object when there's nothing to change.
+ * which `dropGone` moves past; and one saved while practice was each phone's own, with the
+ * room still on the intro card, is just on the intro card. Returns the same object when
+ * there's nothing to change.
  */
 export function upgrade(d: QuestData): QuestData {
   const { mode, ...settings } = d.settings as QuestSettings & { mode?: unknown };
@@ -385,6 +391,7 @@ export function upgrade(d: QuestData): QuestData {
   if (!d.pieces.every((p) => p.token === null || isToken(p.token))) {
     d = { ...d, pieces: d.pieces.map((p) => (p.token === null || isToken(p.token) ? p : { ...p, token: tokenNow(p.token) })) };
   }
+  if (d.phase === 'intro' && d.practice) d = { ...d, practice: null };
   return dropGone(d);
 }
 
@@ -1197,7 +1204,7 @@ function startMinigame(d: QuestData, ctx: ActivityCtx): QuestData {
       mg.players.map((k) => ({ key: k, ...d.people[k]! })),
       ctx,
     );
-    return { ...d, phase: 'minigame', until: null, wheel: null, mg: { ...mg, data } };
+    return { ...d, phase: 'minigame', until: null, wheel: null, practice: null, mg: { ...mg, data } };
   }
   d = relineup(d, ctx);
   const mg = d.mg!;
@@ -1220,6 +1227,7 @@ function checkMinigame(d: QuestData, ctx: ActivityCtx): QuestData {
   if (d.phase !== 'minigame' || !mg) return d;
   const result = MINIGAMES[mg.id].result(mg.data);
   if (!result) return d;
+  if (d.practice) return practiceOver(d, result, ctx);
   if (isLibrary(d)) return libraryResults(d, result);
   return mg.duel ? endDuel(d, result, ctx) : endRound(d, ctx, result);
 }
@@ -1374,13 +1382,17 @@ function librarySpin(d: QuestData, ctx: ActivityCtx): ActivityChange<QuestData> 
   return { data: { ...d, phase: 'wheel', until: nowOf(ctx) + wheel.ms, wheel } };
 }
 
-/** A Library minigame is over: its places, and that's all (no marbles, no wins). */
-function libraryResults(d: QuestData, result: Result): QuestData {
-  const mg = d.mg!;
+/** A minigame's places by person, for `last`. */
+function lastOf(mg: Running, result: Result): NonNullable<QuestData['last']> {
   const places = placesOf(result, mg.players)
     .map((tie) => tie.filter((k) => mg.players.includes(k)))
     .filter((tie) => tie.length);
-  return { ...d, phase: 'results', until: null, mg: null, last: { id: mg.id, places, players: mg.players } };
+  return { id: mg.id, places, players: mg.players };
+}
+
+/** A Library minigame is over: its places, and that's all (no marbles, no wins). */
+function libraryResults(d: QuestData, result: Result): QuestData {
+  return { ...d, phase: 'results', until: null, mg: null, last: lastOf(d.mg!, result) };
 }
 
 /**
@@ -1406,7 +1418,7 @@ function libraryLineup(d: QuestData, ctx: ActivityCtx): QuestData {
 function applyLibrary(d: QuestData, host: boolean, msg: QuestMessage, ctx: ActivityCtx): ActivityChange<QuestData> | null {
   if (msg.t !== 'play' && msg.t !== 'spin' && msg.t !== 'again' && msg.t !== 'menu' && msg.t !== 'setup' && msg.t !== 'skip') return null;
   if (!host) return { error: 'Only the host picks the minigame.' };
-  // While the room practices, nothing leaves the intro card until practice ends.
+  // While the room practices, nothing leaves this minigame until practice ends.
   if (d.practice && (msg.t === 'skip' || msg.t === 'menu' || msg.t === 'setup')) return { error: PRACTICING };
   const choosing = d.phase === 'library' || d.phase === 'results';
   switch (msg.t) {
@@ -1448,20 +1460,41 @@ const PRACTICING = 'Everyone’s practicing: end practice first.';
 
 /**
  * Practice on the intro card: anyone playing the minigame starts it for the whole room, and
- * anyone in the game (or the host) ends it, back to the card with who's ready as it was. It
- * rolls nothing and changes nothing else, so the real minigame is the same either way. If
- * everyone left is ready when it ends (the last one who wasn't left meanwhile), it starts.
+ * anyone in the game (or the host) can end it early. It's the minigame as it always plays,
+ * on the phones and the TV, with a run of its own; the real one rolls a fresh run when it
+ * starts, so practice is never a preview of it.
  */
 function practice(d: QuestData, seat: string, host: boolean, on: boolean, ctx: ActivityCtx): ActivityChange<QuestData> {
-  if (d.phase !== 'intro' || !d.mg) return { error: 'There’s no minigame to practice.' };
+  const mg = d.mg;
+  if (!mg || (d.phase !== 'intro' && !d.practice)) return { error: 'There’s no minigame to practice.' };
   if (on) {
-    if (!d.mg.players.includes(seat)) return { error: 'Only those playing it can practice.' };
-    return { data: d.practice ? d : { ...d, practice: seat } };
+    if (!mg.players.includes(seat)) return { error: 'Only those playing it can practice.' };
+    if (d.practice) return { data: d };
+    const data = MINIGAMES[mg.id].start(
+      mg.players.map((k) => ({ key: k, ...d.people[k]! })),
+      ctx,
+    );
+    return { data: { ...d, phase: 'minigame', until: null, practice: seat, last: null, mg: { ...mg, data } } };
   }
   if (!host && pieceOf(d, seat) < 0) return { error: 'Only those in the game can end practice.' };
-  if (!d.practice) return { data: d };
-  const back = { ...d, practice: null };
-  return { data: allReady(back) ? startMinigame(back, ctx) : back };
+  return { data: d.practice ? practiceEnd(d, ctx) : d };
+}
+
+/** A practice run is over: its places for a moment, and nothing paid. */
+function practiceOver(d: QuestData, result: Result, ctx: ActivityCtx): QuestData {
+  const mg = d.mg!;
+  return { ...d, phase: 'practiced', until: nowOf(ctx) + PRACTICED_MS, mg: { ...mg, data: null }, last: lastOf(mg, result) };
+}
+
+/**
+ * Practice ends: back to the intro card, with who's ready as it was. People may have come or
+ * gone meanwhile, so the lineup is checked again; if everyone left is ready (the last one who
+ * wasn't left), the real minigame starts.
+ */
+function practiceEnd(d: QuestData, ctx: ActivityCtx): QuestData {
+  d = { ...d, phase: 'intro', until: null, practice: null, last: null, mg: { ...d.mg!, data: null } };
+  d = isLibrary(d) ? libraryLineup(d, ctx) : relineup(d, ctx);
+  return d.phase === 'intro' && allReady(d) ? startMinigame(d, ctx) : d;
 }
 
 /** A message from a seat. `tvs`: how many TVs are here, when the room says (Start needs one). */
@@ -1484,8 +1517,9 @@ export function apply(d: QuestData, seat: string, host: boolean, msg: QuestMessa
     return { data: checkMinigame({ ...d, mg: { ...mg, data: c.data } }, ctx) };
   }
   if (msg.t === 'ready') {
-    if (d.phase !== 'intro' || mine < 0 || d.ready.includes(seat)) return { data: d };
+    if (mine < 0 || d.ready.includes(seat)) return { data: d };
     if (d.practice) return { error: PRACTICING };
+    if (d.phase !== 'intro') return { data: d };
     // The Library's duel: only its two say Ready.
     if (isLibrary(d) && !d.mg?.players.includes(seat)) return { data: d };
     const next = { ...d, ready: [...d.ready, seat] };
@@ -1494,14 +1528,14 @@ export function apply(d: QuestData, seat: string, host: boolean, msg: QuestMessa
   if (msg.t === 'practice' || msg.t === 'endPractice') return practice(d, seat, host, msg.t === 'practice', ctx);
   if (msg.t === 'start') {
     if (!host) return { error: 'Only the host can start the minigame.' };
-    if (d.phase !== 'intro') return { error: 'There’s no minigame to start.' };
     if (d.practice) return { error: PRACTICING };
+    if (d.phase !== 'intro') return { error: 'There’s no minigame to start.' };
     return { data: startMinigame(d, ctx) };
   }
   if (msg.t === 'skip') {
     if (!host) return { error: 'Only the host can skip a minigame.' };
-    if (d.phase !== 'intro') return { error: 'There’s no minigame to skip.' };
     if (d.practice) return { error: PRACTICING };
+    if (d.phase !== 'intro') return { error: 'There’s no minigame to skip.' };
     return { data: pickMinigame(d, ctx, d.mg!.id) };
   }
   const t = d.turn;
@@ -1583,6 +1617,8 @@ export function timeout(d: QuestData, ctx: ActivityCtx): QuestData | null {
       return startDuel(d, ctx);
     case 'payout':
       return afterPayout(d, ctx);
+    case 'practiced':
+      return practiceEnd(d, ctx);
     case 'bonus':
       return { ...d, phase: 'over', until: null };
     default:
@@ -1636,9 +1672,11 @@ export function leave(d: QuestData, seat: string, ctx: ActivityCtx): QuestData {
   d = setPiece(d, i, { players, roller: players.length ? (p.roller > at ? p.roller - 1 : p.roller) % players.length : 0 });
   // The Library has no board: a piece nobody's on just goes.
   if (isLibrary(d) && !players.length) d = { ...d, pieces: d.pieces.filter((_, j) => j !== i) };
-  if (!everyone(d).length) return { ...d, phase: 'over', until: null, mg: null };
+  if (!everyone(d).length) return { ...d, phase: 'over', until: null, mg: null, practice: null };
   if (d.mg && d.phase === 'minigame') {
     const mg = { ...d.mg, data: MINIGAMES[d.mg.id].leave(d.mg.data, seat, ctx), players: d.mg.players.filter((k) => k !== seat) };
+    // Everyone practicing it left (a duel's two, or a lineup with teammates sitting out).
+    if (d.practice && !mg.players.length) return practiceEnd({ ...d, mg }, ctx);
     return checkMinigame({ ...d, mg }, ctx);
   }
   if (isLibrary(d) && (d.phase === 'wheel' || d.phase === 'intro')) {
@@ -1648,8 +1686,7 @@ export function leave(d: QuestData, seat: string, ctx: ActivityCtx): QuestData {
   if (d.phase === 'wheel') return relineup(d, ctx);
   if (d.phase === 'intro') {
     d = relineup(d, ctx);
-    // While practicing, it waits for End practice.
-    if (allReady(d) && !d.practice) return startMinigame(d, ctx);
+    if (allReady(d)) return startMinigame(d, ctx);
   }
   return d;
 }
@@ -1718,7 +1755,7 @@ export interface QuestView {
     out: string[];
     duel: Running['duel'];
     ready: string[];
-    /** On the intro card: the room is practicing it, started by this seat; or null. */
+    /** This is a practice run (`minigame`, then its places in `practiced`), started by this seat; or null. */
     practice: string | null;
     /** Its own view, while it runs. */
     view: unknown;
@@ -1732,7 +1769,7 @@ export interface QuestView {
    * joins it where it is. Phones get null, and no `minigame` either until it lands.
    */
   wheel: (Omit<Wheel, 'slices' | 'at'> & { slices: { id: MinigameId; name: string }[]; elapsed: number }) | null;
-  /** The Library: the last minigame's places (`results`), with everyone's name, someone who's since left too. */
+  /** The Library's last minigame's places (`results`), or a practice run's (`practiced`), with everyone's name, someone who's since left too. */
   last: { id: MinigameId; name: string; places: PersonView[][]; players: string[] } | null;
 }
 
@@ -1790,7 +1827,7 @@ export function view(d: QuestData, looking: Looking): QuestView {
             out: mg.duel ? [] : everyone(d).filter((k) => !mg.players.includes(k)),
             duel: mg.duel,
             ready: d.ready,
-            practice: d.phase === 'intro' ? (d.practice ?? null) : null,
+            practice: d.practice ?? null,
             view: d.phase === 'minigame' ? game.view(mg.data, looking) : null,
           }
         : null,

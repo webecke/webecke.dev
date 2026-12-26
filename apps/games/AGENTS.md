@@ -1034,8 +1034,7 @@ then marbles: they "won all the marbles".
     reveal can be longer, or follow the question (`answerMs`, `revealMs`); a show that
     counts itself in can shorten "Round 2 of 3" (`readyMs`) and drop its 3, 2, 1 on the TV
     (`readyCount: false`), and a `Show` that says who's answered itself drops the kit's list
-    beside it (`ownAnswered`). `Show` and `Answer` get the minigame's `stream` (in a practice
-    run, a loop on the phone from its `Answer` to the small TV). **Stop the
+    beside it (`ownAnswered`). `Show` and `Answer` get the minigame's `stream`. **Stop the
     Clock** (`stopclock`): each show opens with a get-ready on the show's own timeline
     (`clockStage`): "Hold your button!" for 3 seconds, then Ready and Set a second each, and
     the TV's stopwatch starts at 0.00 on Go (`goAt`, `CLOCK_LEAD_MS` into the show; the show
@@ -1071,30 +1070,22 @@ then marbles: they "won all the marbles".
     what would have got more. The reveal works the parts out from the taps and the points
     (`copycatSplit`), so the view carries no times. So far.
 
-  **Practice** (`src/games/quest/Practice.tsx`) is the whole room's: on a minigame's intro
-  card, anyone playing it taps **Practice** (`{ t: 'practice' }`; refused from anyone not in
-  its lineup and outside the intro) and the room goes into practice (`practice` in the
-  rules' data: who started it; `minigame.practice` in the view, so a phone that reloads
-  comes back into it). Every phone gets a **Practice** banner at the top with **End
-  practice** (`{ t: 'endPractice' }`, from anyone on a team or the host), which takes the
-  room back to the intro card with the ready marks as they were (and starts it if everyone
-  left is ready: the last one not ready left meanwhile). While it's on, `ready`, `start`
-  and `skip` are refused, someone leaving doesn't start it, and the host can still pause.
-  Practice rolls none of the room's dice and changes nothing else, so the real minigame is
-  the same either way (`tests/quest.test.ts` checks it). Each phone playing the minigame
-  plays its own run (`PracticeRun`, with **Play again**); those sitting it out see that the
-  room is practicing, and the TV's intro card puts a green Practice banner on top and says
-  who started it. Each kit
-  gives its screens a `Practice` (`MinigameScreens.Practice`, `kits/practice.tsx`): the
-  minigame's own rules run on the phone (`kits/practice-run.ts`), with the phone's own
-  dice (the real seed is only rolled when the minigame starts), and it gets no `send` and
-  no stream, so nothing reaches the room or the TV. A score race is your run alone after a
-  3, 2, 1, your score only on your phone; a puzzle race is the puzzle, checked by its rules
-  ("Solved!"); a speed duel is your board against the game's computer player on the same
-  3-second clock; a watch game puts the TV's screen, small (`TvFrame`), over your answer;
-  Quick Draw is its phone screen, and in Rock Paper Scissors you play a best of 3 against
-  the computer (`RPS_COMPUTER`, which picks at random). `tests/quest-practice.test.ts` plays every
-  minigame in practice.
+  **Practice** is the whole room's, and it's the minigame just as a real round plays it, on
+  the phones and the TV: on a minigame's intro card, anyone playing it taps **Practice**
+  (`{ t: 'practice' }`; refused from anyone not in its lineup and outside the intro) and it
+  starts (`practice` in the rules' data says who started it; the phase is `minigame`, with the
+  run in `mg.data`, so messages, streams, music and every screen work as ever). All that
+  shows it's practice is a **Practice mode** banner across the top (`Practice.tsx`): on every
+  phone (`RoomPractice`), with **End practice** (`{ t: 'endPractice' }`, from anyone on a team
+  or the host), and on the TV (`TvPracticeBanner`, where the round is said otherwise). When
+  the run is over its places show for `PRACTICED_MS` (phase `practiced`; `last`, drawn by
+  The Library's `TvResults` and `PracticeResults`), then the room is back on the intro card,
+  ready marks as they were (`practiceEnd`: the lineup is checked again, and if everyone left
+  is ready it starts), where they can practice again. No marbles, no minigame won, and the
+  real one rolls a run of its own when it starts. While it's on, `ready`, `start` and `skip`
+  are refused, and the host can still pause. `tests/quest.test.ts` practices every minigame.
+  Practice used to be each phone's own run, with the TV left on the intro card; a room saved
+  then reads as on the intro card (`upgrade`).
 
   **How to play** (`src/games/quest/howto.ts`): every minigame has `tips` (a few short,
   plain lines: how it ranks you and how to do well; `tests/quest-howto.test.ts` checks
@@ -1145,10 +1136,9 @@ then marbles: they "won all the marbles".
   The TV's list is the title, one line under it, the room's code in the corner (once, as on
   every TV screen) and every minigame in three rows that share the height left, with who's
   here along the bottom.
-  Practice there is full Quest's: the banner is `RoomPractice` and the TV's intro gets
-  `practiceOnTv` (both in `QuestPages.tsx`), and the host's Back to Quest setup waits for
-  End practice; `tests/quest-library-screens.test.ts` renders the phones and TV to check.
-  Every minigame takes one player (`players.min: 1`; practice checks it): a score race played alone
+  Practice there is full Quest's, with the same banners, and the host's Back to Quest setup
+  waits for it to end; `tests/quest-library-screens.test.ts` renders the phones and TV to check.
+  Every minigame takes one player (`players.min: 1`): a score race played alone
   runs until you're out or time's up (`alone` in `kits/race.ts`), a puzzle race until you've
   solved it, a speed duel against the computer.
 - **People coming and going**: in the pick step, newcomers pick and leavers free their
@@ -1209,7 +1199,7 @@ then marbles: they "won all the marbles".
   goes by the screens' clock (`screenTimeout`), so it's silent while paused. The choosing
   phone buzzes at 10 and 5 (`buzzCountdown` in `QuestPages.tsx`: `navigator.vibrate`, off with the games'
   haptics switch) and its seconds pulse red for the last 5; phones never beep. A goat nobody
-  holds, and a practice run, get none.
+  holds gets none.
   **The camera** follows whose turn it is: on a turn the board zooms in (1.8×) on that goat, a little
   ahead of it down the way, and follows it as it hops; at a fork it shows the goat and every way's
   arrow and badge; while the Box is delivered it shows the trip; with no turn it eases back out to
@@ -2098,7 +2088,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/dots/` | Dots and Boxes' pages (`DotsPages.tsx`; they load lazily), the paper (`Board.tsx`), its drawing (`draw.tsx`: lines, dots, boxes and marks, which Speed Dots shares) and icon |
 | `src/games/crowns/` | Four Crowns' pages (`CrownsPages.tsx`; they load lazily), the realm (`Realm.tsx`: the map, giving orders, the kingdoms, the chronicle) and the icon (`art.tsx`) |
 | `src/games/undertow/` | Undertow's pages (`UndertowPages.tsx`; they load lazily): the front page (`Home.tsx`: Host a game opens a party room with Undertow picked) and practice (`Practice.tsx`). Its screens in a party room (`Party.tsx`: the phone, the host's rules (`Rules.tsx`) and the TV), the dive (`Screen.tsx`: the reveal, play, meetings and the end), the map on a canvas (`Stage.tsx`: lamps, walking, who's near), its lighting (`light.ts`: fog, soft shadow edges, drifting specks), the buttons and stick over it (`PlayField.tsx`), the small map, the big one and the host's map picker (`MapView.tsx`), the job games (`Minigames.tsx`), meetings (`Meeting.tsx`), the TV's screen (`TvGame.tsx`), how a sabotage looks on both (`Emergency.tsx`: the alarm frame, the splash when one starts or is fixed, what to fix) and the art (`art.tsx`) |
-| `src/games/quest/` | Webecke Quest's pages (`QuestPages.tsx`: `/quest`, and its banner, settings, phone and TV in a party room, `src/party/screens/quest.tsx`), the TV's playback of the game's events (`usePlayback.ts`), the minigames' screens (`minigames/`: one file each, `index.tsx` lists them and loads them when picked, `types.tsx` what they all get) and the kits' (`kits/`), the board (`board/`, with how pieces move in `motion.ts` and `usePieces.ts`), each fork's way labels (`ways.ts`), the props (`box.tsx`, `marbles.tsx`, `dice.tsx`, `tokens.tsx`, `piece.tsx`, `art.tsx`, `props.ts`), the pick step on a phone (`Pick.tsx`), the room's practice in a minigame's intro and its ? (`Practice.tsx`, the how-to lines in `howto.ts`), the TV's big moments (`moments/`, the pick step's `Picking.tsx` too, laid out by `pickLayout.ts`) and sounds (`sound.ts`) |
+| `src/games/quest/` | Webecke Quest's pages (`QuestPages.tsx`: `/quest`, and its banner, settings, phone and TV in a party room, `src/party/screens/quest.tsx`), the TV's playback of the game's events (`usePlayback.ts`), the minigames' screens (`minigames/`: one file each, `index.tsx` lists them and loads them when picked, `types.tsx` what they all get) and the kits' (`kits/`), the board (`board/`, with how pieces move in `motion.ts` and `usePieces.ts`), each fork's way labels (`ways.ts`), the props (`box.tsx`, `marbles.tsx`, `dice.tsx`, `tokens.tsx`, `piece.tsx`, `art.tsx`, `props.ts`), the pick step on a phone (`Pick.tsx`), practice's banners and the intro card's ? (`Practice.tsx`, the how-to lines in `howto.ts`), the TV's big moments (`moments/`, the pick step's `Picking.tsx` too, laid out by `pickLayout.ts`) and sounds (`sound.ts`) |
 | `src/games/tuned/` | Tuned In's pages (`TunedPages.tsx`): the front page (it loads lazily; its Start a party opens a room with Tuned In picked), and the screens a party room shows (`src/party/screens/tuned.tsx`): the setup (`TunedSettings`), a game on a phone (`TunedPlay`: the clue, tuning, the reveal, the end, the room and the host's tools) and on the TV (`TunedTvScreen`). Also the dial (`Dial.tsx`: the signal, the bands, your needle, everyone's at the reveal; `geometry.ts` places them), the TV's sounds (`sound.ts`, `cues.ts`) and the icon (`art.tsx`) |
 | `src/party/` | Webecke Party's pages (`PartyPages.tsx`; they load lazily): `/party` (start one, join one, the shelf), a room on a phone (taking a seat, the lobby with Pick a game and the game picked, who's in, What next?, people and wins, tonight's games, and each game), and the room on a TV. Pausing (`Pause.tsx`: the host's button and the cover; `clock.ts`: the screens' clock, which holds while paused). Opening a room (`open.ts`: `useOpenParty(game?)`, for the party's page and a game's Host button, which opens it with that game picked). Each game's card (`shelf.ts`), its screens (`screens/<id>.tsx`, each its own download; `activities.tsx` loads them) the phone's own seat id and last room (`storage.ts`: when it was last there, kept fresh while seated) and Back to your party (`back.ts`: that room, if it was there in the last hour and the room is still going) |
 | `src/build.ts`, `shared/build.ts`, `worker/build.ts`, `src/components/ErrorScreen.tsx`, `src/components/BackToFullscreen.tsx` | Moving a page open across a deploy onto the new build, and the screen that shows instead of a blank page when something breaks |
