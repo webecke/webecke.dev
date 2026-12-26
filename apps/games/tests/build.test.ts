@@ -43,3 +43,13 @@ describe('the page', () => {
     expect(mayReload(old, now)).toEqual({ ok: true, times: [] });
   });
 });
+
+describe('with no page (tests that render screens to HTML)', () => {
+  it("doesn't throw: a minigame that fails to load there must not leave an error behind", async () => {
+    // The tests' tsconfig has no DOM, so the page's code loads by a path tsc doesn't follow.
+    const BUILD = '../src/build';
+    const page = (await import(/* @vite-ignore */ BUILD)) as { pageEntry(): string | null; checkBuild(urgent?: boolean): Promise<boolean> };
+    expect(page.pageEntry()).toBeNull();
+    await expect(page.checkBuild(true)).resolves.toBe(false);
+  });
+});
