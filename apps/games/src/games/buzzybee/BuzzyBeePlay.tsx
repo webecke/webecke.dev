@@ -47,7 +47,7 @@ export function BuzzyBeePlay() {
   const rerender = () => setTick((n) => n + 1);
   const s = sim.current;
 
-  function play(kind: 'flap' | 'score' | 'bonk') {
+  function play(kind: 'flap' | 'bonk') {
     if (!soundOn.current) return;
     sounds.current ??= beeSounds();
     sounds.current[kind]();
@@ -66,7 +66,7 @@ export function BuzzyBeePlay() {
       } else if (e.type === 'score') {
         puff(f, e.x + 4, cur.y, 16, 120, true);
         f.labels.push({ x: e.x + 10, y: cur.y - 26, life: 1 });
-        play('score');
+        // No sound for a trunk: a chime on every one was too much.
         haptic('tick');
       } else if (e.type === 'bonk') {
         f.shake = 1;

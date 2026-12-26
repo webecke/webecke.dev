@@ -1,7 +1,7 @@
 /**
  * Buzzy Bee's little sounds, made on the fly with Web Audio (no sound files): a soft
- * buzzy flap, a happy chime for each trunk, and a gentle bonk. The sound starts on the
- * first tap, as browsers ask.
+ * buzzy flap and a gentle bonk. Passing a trunk is quiet (a chime for every one got
+ * annoying); the puff and the +1 show it. The sound starts on the first tap, as browsers ask.
  */
 export function beeSounds() {
   let ctx: AudioContext | null = null;
@@ -38,10 +38,6 @@ export function beeSounds() {
   return {
     flap() {
       tone('sawtooth', 180, 320, 0.09, 0.05);
-    },
-    score() {
-      tone('sine', 880, 880, 0.12, 0.12);
-      tone('sine', 1318, 1318, 0.18, 0.1, 0.08);
     },
     bonk() {
       tone('triangle', 300, 90, 0.3, 0.18);
