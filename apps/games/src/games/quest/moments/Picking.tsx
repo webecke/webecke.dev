@@ -56,7 +56,6 @@ export function Picking({
   canMake,
   code,
   joinAt,
-  host,
   tools,
 }: {
   teams: PickTeam[];
@@ -71,8 +70,6 @@ export function Picking({
   /** The room's code, big, and where to type it. */
   code: string;
   joinAt: string;
-  /** Who starts it: the host's name. */
-  host: string;
   /** Buttons for the TV itself (full screen), top right. */
   tools?: ReactNode;
 }) {
@@ -112,13 +109,9 @@ export function Picking({
         </div>
 
         <footer className="mt-[1.4rem] flex h-[4rem] items-center justify-center">
-          {ready ? (
+          {ready && (
             <p role="status" className="quest-pop font-heading rounded-full bg-[#ffd36a] px-[2.4rem] py-[0.5rem] text-[2.4rem] font-bold text-[#2a1600] shadow-[0_0.4rem_0_rgb(80_40_0/0.45)]">
-              Everyone’s ready! {host} starts it.
-            </p>
-          ) : (
-            <p className="rounded-full bg-[#1b0f36]/70 px-[2rem] py-[0.4rem] text-[1.7rem] text-white/85 ring-1 ring-white/15">
-              {host} starts it when everyone’s in.
+              Everyone’s ready!
             </p>
           )}
         </footer>
