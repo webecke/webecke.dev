@@ -9,7 +9,8 @@
  * shop when passing the Shop, or to buy or skip the Box when passing or landing on it with
  * the marbles), then whatever the space does (a Box space pays first, Start pays when
  * landed on). On a line map the Box waits at the summit and every goat that reaches it goes
- * back to the start, then on with any steps left; on a loop or a grid it's delivered to
+ * back to the start, then on with any steps left (one that ended its move on the summit lands
+ * on Start, and Start pays it); on a loop or a grid it's delivered to
  * another spot once bought, and the buyer walks on.
  *
  * Before round 1 everyone picks (`pick`), while people are still arriving in the room (Quest
@@ -42,7 +43,7 @@ export const DOUBLE_ROUNDS = 3;
 export const SPACE_MARBLES = 3;
 /** Landing on a Box space (a Box spot, or Goat Mountain's summit) pays this many marbles, the Box there or not. */
 export const BOX_SPACE_MARBLES = 10;
-/** Landing on the Start space at the end of a move pays this many marbles. */
+/** Landing on the Start space at the end of a move pays this many marbles (so does ending one on Goat Mountain's summit, at the bottom of the slide back). */
 export const START_MARBLES = 8;
 export const THORNS = 3;
 /** Duel stakes in marbles: up to this many go from the loser to the winner. */
@@ -785,7 +786,7 @@ function payBoxSpace(d: QuestData): QuestData {
  * At the summit, which a climb always ends on: landing there exactly (no steps left) pays
  * `BOX_SPACE_MARBLES` first. Then the Box is offered if they can pay; either way it's back
  * to the start after, and on up the trail with whatever steps are left (a 6 with 4 to go at
- * the summit walks 4 from the start).
+ * the summit walks 4 from the start). With none left, that's a landing on Start, which pays.
  */
 function summit(d: QuestData, ctx: ActivityCtx): QuestData {
   d = flushMove(d);
@@ -796,8 +797,10 @@ function summit(d: QuestData, ctx: ActivityCtx): QuestData {
 }
 
 /**
- * Back down to the start, in one slide, then on with any steps left. The slide isn't a
- * landing: a goat that ends its move at the summit gets the summit's marbles, not Start's.
+ * Back down to the start, in one slide, then on with any steps left. A goat whose move ended
+ * right on the summit (no steps left) lands on Start at the bottom, so Start pays it too, after
+ * the slide (the TV shows the +8 once it's down). One that passed the summit with steps left
+ * gets nothing for the slide and walks on from the start.
  */
 function slideBack(d: QuestData, ctx: ActivityCtx): QuestData {
   const t = d.turn!;
@@ -806,7 +809,16 @@ function slideBack(d: QuestData, ctx: ActivityCtx): QuestData {
   d = addEvent(d, t.piece, { t: 'move', path: (wayBetween(mapOf(d), start, p.at) ?? [start, p.at]).reverse(), slide: true });
   d = setPiece(d, t.piece, { at: start });
   d = { ...d, turn: { ...d.turn!, path: [start] } };
-  return d.turn!.left > 0 ? advance(d, ctx) : moved(d, ctx);
+  if (d.turn!.left > 0) return advance(d, ctx);
+  return moved(payStart(d), ctx);
+}
+
+/** Landing on Start pays `START_MARBLES`. */
+function payStart(d: QuestData): QuestData {
+  const t = d.turn!;
+  const p = d.pieces[t.piece]!;
+  d = setPiece(d, t.piece, { marbles: p.marbles + START_MARBLES, found: p.found + START_MARBLES });
+  return addEvent(d, t.piece, { t: 'space', kind: 'start', marbles: START_MARBLES });
 }
 
 /** The steps ran out: the space does its thing. */
@@ -850,8 +862,7 @@ function land(d: QuestData, ctx: ActivityCtx): QuestData {
     case 'surprise':
       return surprise(d, ctx);
     case 'start':
-      d = setPiece(d, t.piece, { marbles: p.marbles + START_MARBLES, found: p.found + START_MARBLES });
-      return moved(addEvent(d, t.piece, { t: 'space', kind, marbles: START_MARBLES }), ctx);
+      return moved(payStart(d), ctx);
     default:
       return moved(d, ctx);
   }

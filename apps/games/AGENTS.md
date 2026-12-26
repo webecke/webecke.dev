@@ -825,13 +825,16 @@ then marbles: they "won all the marbles".
   not** (a `space` event of kind `boxspot`, or `summit`), first, so the offer comes after
   it with the 10 counted. **Landing on Start pays `START_MARBLES` (8)** (kind `start`;
   every map's first space, where the goats begin); passing it doesn't, and nor does a
-  slide or a Surprise putting a goat there.
+  rockslide or a gust putting a goat there. The one slide that pays is Goat Mountain's,
+  below, for a move that ended right on the summit.
   - **Goat Mountain** (a line): a trail with two forks, each a steep short way and a long
     easy way. The Box waits at the summit, its Box space; a climb always ends there. Landing
     right on it pays the 10, then the offer if they can pay; bought or not, every goat
-    slides back to the start after, then walks on with any steps left. The slide isn't a
-    landing, so it never pays Start's 8: on Goat Mountain nothing walks onto Start, so in
-    practice it never pays there.
+    slides back to the start after, then walks on with any steps left. A move that ended
+    right on the summit (no steps left) lands on Start at the bottom: `slideBack` pays Start's
+    8 (`payStart`, the same `space` event of kind `start`) after the slide's `move`, so the
+    TV's playback shows the +8 once the goat is down. A goat that passed the summit with steps
+    left gets nothing for the slide and walks on.
   - **Treasure Isles** (a loop, 34 spaces): round a lagoon, two forks over a reef or round
     an island. **Star Station** (a grid, 38 spaces): one-way corridors, five airlock forks.
     On both the Box sits on one of the map's few `boxspot` spaces (3 or 4, spread round
