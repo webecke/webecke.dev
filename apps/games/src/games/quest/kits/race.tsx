@@ -254,6 +254,7 @@ export function puzzleRaceScreens({
 }): MinigameScreens {
   function Phone(p: MinigameProps) {
     const r = useRace(p, "puzzle");
+    const solve = useSolve(p, r.v);
     if (!r.v.you)
       return (
         <p className="text-muted-foreground text-center text-lg">
@@ -271,11 +272,13 @@ export function puzzleRaceScreens({
           right={`${r.v.scores.filter((s) => s.finished !== null).length} solved`}
         />
         <div className="relative">
+          {/* A puzzle race's seed never changes (it's no run's dice), so a new one is a new puzzle. */}
           <Play
+            key={r.v.seed}
             seed={r.v.seed}
             playing={r.playing}
             onProgress={r.report}
-            onSolve={(answer) => p.send({ t: "solve", answer })}
+            onSolve={solve}
           />
           <Cover r={r} done="Solved!" p={p} />
         </div>
@@ -436,6 +439,30 @@ function PracticeCover({
   );
 }
 
+/** How often a solved puzzle's answer goes again while the race hasn't taken it. */
+const RESEND_MS = 3_000;
+
+/**
+ * A puzzle's answer, sent until the race has it: a message sent while the phone is
+ * reconnecting is lost, and a solved board never says so again. So it goes as soon as it's
+ * solved, again whenever the phone reconnects, and every few seconds until the view says
+ * you're done (or the race is).
+ */
+function useSolve(p: MinigameProps, v: RaceView) {
+  const [answer, setAnswer] = useState<{ answer: unknown } | null>(null);
+  const send = useRef(p.send);
+  send.current = p.send;
+  const waiting = answer !== null && v.phase === "play" && !!v.you && !v.you.finished && !p.disabled;
+  useEffect(() => {
+    if (!waiting) return;
+    const go = () => send.current({ t: "solve", answer: answer.answer });
+    go();
+    const id = setInterval(go, RESEND_MS);
+    return () => clearInterval(id);
+  }, [waiting, answer]);
+  return (a: unknown) => setAnswer({ answer: a });
+}
+
 /** Out at time's up (the phones' last word) is still in. */
 const outAt = (row: Row, runMs: number) =>
   row.finished === null || row.finished >= runMs ? null : row.finished;
@@ -506,7 +533,9 @@ function Cover({
       <span className="font-heading text-4xl font-bold">
         {unsolved
           ? r.v.endsIn > 0
-            ? "Everyone else is done"
+            ? r.v.scores.length === 2
+              ? `${nameOf(p, r.v.scores.find((s) => s.seat !== p.you)?.seat ?? "")} solved it first`
+              : "Everyone else is done"
             : "Time’s up"
           : done}
       </span>
@@ -572,10 +601,14 @@ function RaceTv({
   const still = v.scores.filter((row) =>
     lives ? !isOut(row) : row.finished === null,
   ).length;
+  // A puzzle race is won only by solving it (the rules' winners); nobody solved, nobody won,
+  // though the places still pay by how far along.
   const winner =
     over &&
     order[0] &&
-    (order[0].score > 0 || order[0].finished !== null || (lives && still < n))
+    (lives
+      ? order[0].score > 0 || order[0].finished !== null || still < n
+      : order[0].finished !== null)
       ? order[0].seat
       : null;
   const rowH = n <= 3 ? 6 : n <= 5 ? 4.5 : n <= 8 ? 3.4 : n <= 12 ? 2.4 : 1.7;
@@ -584,7 +617,9 @@ function RaceTv({
   const title = over
     ? winner
       ? `${nameOf(p, winner)} wins!`
-      : "Nobody scored!"
+      : lives
+        ? "Nobody scored!"
+        : "Nobody solved it!"
     : v.phase === "count"
       ? `${Math.max(1, Math.ceil((goAt - now) / 1000))}…`
       : !clock

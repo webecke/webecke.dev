@@ -3,6 +3,7 @@
  * grid in its own colors (`nf-look`), on the 6×6 made from the race's seed, relaxed: no
  * mistake limit, no notes or hints, and a wrong number just shows red until it's changed.
  * Tap a cell, then a number; with keys, arrows move, numbers fill and Backspace erases.
+ * The grid is kept on the phone while the race is on (kits/saved.ts), so a reload carries on.
  */
 import { Eraser } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -11,12 +12,21 @@ import { sudokuPuzzle } from '../../../../shared/quest/minigames/sudoku';
 import { Grid } from '../../ninefold/Grid';
 import { haptic } from '../../waddle/haptics';
 import { puzzleRaceScreens, type PuzzlePlayProps } from '../kits/race';
+import { loadPuzzle, useSavedPuzzle } from '../kits/saved';
+
+/** A grid saved on this phone, if it's a whole one for this puzzle with its givens in place. */
+function savedGrid(raw: unknown, givens: number[], n: number): number[] | null {
+  if (!Array.isArray(raw) || raw.length !== givens.length) return null;
+  const ok = raw.every((v, i) => Number.isInteger(v) && v >= 0 && v <= n && (!givens[i] || v === givens[i]));
+  return ok ? (raw as number[]) : null;
+}
 
 function Play({ seed, playing, onProgress, onSolve }: PuzzlePlayProps) {
   const puzzle = useMemo(() => sudokuPuzzle(seed), [seed]);
   const { shape, givens, solution } = puzzle;
   const n = shape.n;
-  const [values, setValuesState] = useState(() => givens.slice());
+  const [values, setValuesState] = useState(() => savedGrid(loadPuzzle('sudoku', seed), givens, n) ?? givens.slice());
+  useSavedPuzzle('sudoku', seed, values);
   const valuesRef = useRef(values);
   const setValues = (next: number[]) => {
     valuesRef.current = next;
@@ -32,7 +42,7 @@ function Play({ seed, playing, onProgress, onSolve }: PuzzlePlayProps) {
   };
   const [glow, setGlow] = useState<Set<number>>(() => new Set());
   const [shook, setShook] = useState<number | null>(null);
-  const unitsDone = useRef(new Set(doneUnits(givens, solution, shape)));
+  const unitsDone = useRef(new Set(doneUnits(values, solution, shape)));
   const toFill = givens.filter((v) => v === 0).length;
   const right = values.filter((v, i) => !givens[i] && v === solution[i]).length;
   const solved = right === toFill;

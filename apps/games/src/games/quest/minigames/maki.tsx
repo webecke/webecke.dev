@@ -4,13 +4,15 @@
  * at the first tap and runs a tick every 250 ms (the speed button makes it 2x); the race
  * counts ticks off the board's frames, and the taps that clear it are the answer. A jam
  * ends that go: Try again starts the same level over, with the race's clock still running.
+ * The taps and the belt's tick are kept on the phone while the race is on (kits/saved.ts),
+ * so a reload rebuilds the belt where it was (`replay`) and carries on.
  */
 import { Button } from '@webecke/ui';
 import { FastForward, RotateCcw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { cantTap, levelTrack, riding, start, step, tap, type State, type Tap } from '../../../../shared/maki';
-import { makiRaceLevel } from '../../../../shared/quest/minigames/maki';
+import { cantTap, levelTrack, replay, riding, start, step, tap, type Level, type State, type Tap } from '../../../../shared/maki';
+import { maki, makiRaceLevel } from '../../../../shared/quest/minigames/maki';
 import { BeltCount } from '../../maki/BeltCount';
 import { Board } from '../../maki/Board';
 import { tickMs } from '../../maki/speed';
@@ -18,6 +20,18 @@ import { geometry } from '../../maki/track';
 import type { Speed } from '../../maki/storage';
 import { haptic } from '../../waddle/haptics';
 import { puzzleRaceScreens, type PuzzlePlayProps } from '../kits/race';
+import { loadPuzzle, savePuzzle } from '../kits/saved';
+
+/** A go saved on this phone, rebuilt: its taps (checked as the race checks an answer's) replayed to its tick. */
+function savedGo(raw: unknown, level: Level): { state: State; taps: Tap[] } | null {
+  const g = raw as { taps?: unknown; tick?: unknown } | null;
+  const m = g && maki.parse({ t: 'solve', answer: g.taps });
+  const tick = g?.tick;
+  if (!m || m.t !== 'solve' || typeof tick !== 'number' || !Number.isInteger(tick)) return null;
+  const taps = m.answer;
+  if (taps.some(([t, box]) => t > tick || box >= level.boxes.length)) return null;
+  return { state: replay(level, taps, tick), taps: taps.slice() };
+}
 
 const WHY: Record<string, string> = {
   full: 'Every seat’s taken: wait for one to empty.',
@@ -29,10 +43,12 @@ function Play({ seed, playing, onProgress, onSolve }: PuzzlePlayProps) {
   const level = useMemo(() => makiRaceLevel(seed), [seed]);
   const track = useMemo(() => levelTrack(level), [level]);
   const g = useMemo(() => geometry(track), [track]);
-  const state = useRef<State>(start(level));
-  const taps = useRef<Tap[]>([]);
+  const restored = useMemo(() => savedGo(loadPuzzle('maki', seed), level), [seed, level]);
+  const state = useRef<State>(restored?.state ?? start(level));
+  const taps = useRef<Tap[]>(restored?.taps ?? []);
+  const save = useCallback(() => savePuzzle('maki', seed, { taps: taps.current, tick: state.current.tick }), [seed]);
   const [, render] = useReducer((n: number) => n + 1, 0);
-  const [started, setStarted] = useState(false);
+  const [started, setStarted] = useState(taps.current.length > 0);
   const [shake, setShake] = useState<{ box: number; n: number } | null>(null);
   const [message, setMessage] = useState('');
   const [speed, setSpeed] = useState<Speed>(1);
@@ -42,6 +58,10 @@ function Play({ seed, playing, onProgress, onSolve }: PuzzlePlayProps) {
   solveRef.current = onSolve;
   const progressRef = useRef(onProgress);
   progressRef.current = onProgress;
+  // A go that was already cleared before a reload: say so again (the race may not have heard).
+  useEffect(() => {
+    if (state.current.status === 'won') solveRef.current(taps.current.slice());
+  }, []);
 
   const s = state.current;
   const over = s.status !== 'playing';
@@ -74,10 +94,11 @@ function Play({ seed, playing, onProgress, onSolve }: PuzzlePlayProps) {
           advance();
         }
         if (state.current.status !== 'playing') elapsed.current = 0;
+        save();
         render();
       });
     },
-    [advance],
+    [advance, save],
   );
 
   const onTap = useCallback(
@@ -95,13 +116,14 @@ function Play({ seed, playing, onProgress, onSolve }: PuzzlePlayProps) {
       }
       tap(st, level, box);
       taps.current.push([st.tick, box]);
+      save();
       haptic('tick');
       setStarted(true);
       setMessage('');
       render();
       return true;
     },
-    [level, playing],
+    [level, playing, save],
   );
 
   // Keys: 1–9 tap boxes in reading order, as in Maki Loop.
@@ -122,6 +144,7 @@ function Play({ seed, playing, onProgress, onSolve }: PuzzlePlayProps) {
   function again() {
     state.current = start(level);
     taps.current = [];
+    save();
     elapsed.current = 0;
     setStarted(false);
     setMessage('');
