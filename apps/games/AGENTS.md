@@ -990,14 +990,16 @@ then marbles: they "won all the marbles".
     `buzzybee/draw.ts`, `turkeytrot/draw.ts`, Star Slice's `PlayField.tsx`). Tiles Race keeps Tiles' 3 hearts, shown over the keys. Its runs start
     when each player taps Start, so lasting longest says nothing: it sets `byScore`, which
     counts tiles hit (not Tiles' points) and places by them alone, in or out. The last one in
-    plays on until they've passed everyone else, and the TV and phones say how many they need. A race has no boon picks: going down
+    plays on until they've passed everyone else, and the TV and phones say how many they need. Dash Race sets
+    `byScore` too: its monsters move only when you do, so standing still is safe. It counts Dungeon Dash's
+    points (gold, and 100 a floor). A race has no boon picks: going down
     or clearing a wave gives a heart back, and Dash's floors come from the seed and the
     depth, so everyone gets the same ones. In Buzzy Bee every bee takes off at GO and a bump is
     out; it's trunks, not time (no clock, a 5 minute cap), and the TV shows everyone's bee in
     one meadow (`glide` in `shared/buzzybee.ts` moves only the meadow), drawn as wide as the stage so the trunks passed stay in view behind, each bee's name beside it and moved up or down where bees bunch up, never covering another (`placeTags`). One meadow rather than a lane each: the bees all fly the same course at the same height range, so lanes would only make each bee tiny. From trunk 25 the race's
     meadow speeds up and the trunks come closer, up to 1.35 times as fast and 0.8 as far apart
     by trunk 60 (`ramp`, `BUZZYBEE_OPTIONS`; by trunks passed, so every phone and the TV's
-    `glide` agree); Buzzy Bee's own page never ramps. In Dash Race the TV draws the floors people are on from the seed (`dashFloor`, at most 4, the deepest), in a row or in rows, whichever makes them biggest, never overlapping, with everyone's picture and name on their square. Star Slice Race is sudden death (one heart) with a
+    `glide` agree); Buzzy Bee's own page never ramps. In Dash Race the TV draws the floors people are on from the seed (`dashFloor`, at most 4, the deepest), in a row or in rows, whichever makes them biggest, never overlapping, with everyone's picture and name on their square, and the leader's floor in gold. Star Slice Race is sudden death (one heart) with a
     steady sky that starts like level 4 and speeds up as it goes (`ramp`): stars, not time, so no clock. In Turkey Trot
     Race Fred sets off by himself at GO and one hit is out; everyone runs the same farm at the same speed, so the last
     one running wins (metres, no clock). The TV draws the farm from the seed (`glide` in `shared/turkeytrot.ts`) in a lane for

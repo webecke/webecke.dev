@@ -114,7 +114,8 @@ const rem = () => (typeof document === 'undefined' ? 16 : parseFloat(getComputed
 
 /**
  * The race on the TV: the floors people are on, from the seed, as big as the stage allows
- * and never over one another (in a row, or in rows; the deepest last, its name in gold),
+ * and never over one another (in a row, or in rows; the deepest last, and the floor whoever's
+ * ahead on points is on in gold),
  * and everyone's picture on the square they stand on, ringed in their team's color, with
  * their name on the square under it. A hit flashes red; someone out stays where they fell,
  * in grey.
@@ -167,7 +168,10 @@ function Field({ view, stream, players, colors, people }: ScoreFieldProps) {
   const shown = live.slice(0, MAX_FLOORS);
   for (const d of [...new Set(everyone.filter((p) => p.out).map((p) => p.depth))].sort((a, b) => b - a)) if (shown.length < MAX_FLOORS && !shown.includes(d)) shown.push(d);
   shown.sort((a, b) => a - b);
-  const deepest = Math.max(...shown);
+  // The race goes by score, so gold is for the leader's floor, not the deepest.
+  const top = Math.max(0, ...view.scores.map((r) => r.score));
+  const leaders = new Set(view.scores.filter((r) => top > 0 && r.score === top).map((r) => r.seat));
+  const leading = new Set(everyone.filter((d) => leaders.has(d.key)).map((d) => d.depth));
   const left = everyone.filter((d) => !d.out && !shown.includes(d.depth));
 
   const n = Math.max(1, shown.length);
@@ -193,7 +197,7 @@ function Field({ view, stream, players, colors, people }: ScoreFieldProps) {
       {boardW > 0 && (
         <div className="grid" style={{ gridTemplateColumns: `repeat(${cols}, ${boardW}px)`, gap: `${gap}px` }}>
           {shown.map((depth) => {
-            const gold = depth === deepest && n > 1;
+            const gold = leading.has(depth) && n > 1;
             const here = everyone.filter((d) => d.depth === depth).sort((a, z) => Number(!a.out) - Number(!z.out));
             // Who's on each square: a few on one share it, their pictures smaller and around
             // its middle, and one name tag (those still in first).

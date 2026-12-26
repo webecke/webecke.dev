@@ -8,8 +8,8 @@
  *   ends as soon as one player is left. The last one in first, then everyone else by how
  *   long they lasted; those still in at time's up, by score. Played alone (The Library),
  *   it runs until you're out or time's up.
- *   With `byScore` (Tiles Race, where each player's run starts when they tap) places go by
- *   score alone, in or out: the last one in plays on until they've passed everyone else's
+ *   With `byScore` (Tiles Race, where each player's run starts when they tap, and Dash Race,
+ *   where standing still is safe) places go by score alone, in or out: the last one in plays on until they've passed everyone else's
  *   score, and how long anyone lasted doesn't matter.
  * - **Puzzle race** (`puzzleRace`): a small puzzle. Phones report how far along they are,
  *   then their answer, which the server checks against the puzzle it builds from the same
@@ -156,7 +156,8 @@ export interface ScoreRace extends Race {
   maxScore: number;
   /**
    * Places go by score alone, and the last one in plays on until they've passed everyone
-   * else. For a run that starts when each player does, where lasting longest says nothing.
+   * else. For a run where lasting longest says nothing: it starts when each player does, or
+   * nothing happens until they move.
    */
   byScore?: true;
 }

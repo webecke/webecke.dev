@@ -110,6 +110,27 @@ describe('Dash Race', () => {
     expect([down.player.atk, down.thorns, down.greed, down.leech]).toEqual([1, 0, 0, 0]);
   });
 
+  it('counts gold and floors: the score only goes up, and standing still scores nothing', () => {
+    for (const seed of SEEDS.slice(0, 10)) {
+      let s = dashRaceRun(seed);
+      let still = s;
+      for (let m = 0; m < 300 && s.phase !== 'dead'; m++) {
+        const next = dashDown(act(s, botMove(s)), seed);
+        expect(dashScore(next)).toBeGreaterThanOrEqual(dashScore(s));
+        expect(dashScore(next)).toBe(next.gold + 100 * (next.depth - 1));
+        s = next;
+        still = act(still, 'wait');
+      }
+      expect(dashScore(s)).toBeGreaterThan(0);
+      expect(dashScore(still)).toBe(0);
+    }
+  });
+
+  it('says the most points wins', () => {
+    expect(dash.how).toMatch(/most points wins/);
+    expect([dash.how, ...dash.tips!].join(' ')).not.toMatch(/last one standing/);
+  });
+
   it('caps the score above what a strong run reaches', () => {
     const best = Math.max(...SEEDS.map((seed) => dashScore(botRun(seed))));
     expect(best).toBeGreaterThan(300);

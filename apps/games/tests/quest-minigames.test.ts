@@ -11,6 +11,7 @@ import type { Minigame } from '../shared/quest/minigame';
 import { MINIGAMES } from '../shared/quest/minigames/index';
 import { DUEL_START_MS, speedDuel, type DuelData, type DuelView } from '../shared/quest/kits/duel';
 import { RACE_COUNT_MS, puzzleRace, scoreRace, type RaceData, type RaceView } from '../shared/quest/kits/race';
+import { dash } from '../shared/quest/minigames/dash';
 import { parry } from '../shared/quest/minigames/parry';
 import { tiles } from '../shared/quest/minigames/tiles';
 import { waddles, waddlesPuzzle } from '../shared/quest/minigames/waddles';
@@ -305,8 +306,59 @@ describe('a score race by score (Tiles Race)', () => {
     expect(d.phase).toBe('shown');
     expect(parry.result(runOut(parry, d))).toEqual({ winners: ['ben'], places: [['ben'], ['ann']] });
     expect(parry.view(d, looking(null))).not.toHaveProperty('byScore');
-    // Tiles alone goes by score.
-    expect(Object.values(MINIGAMES).filter((g) => (g.view(g.start(seats('Ann', 'Ben'), ctx()) as never, looking(null)) as { byScore?: true }).byScore).map((g) => g.id)).toEqual(['tiles']);
+    // Only Tiles and Dash go by score.
+    expect(Object.values(MINIGAMES).filter((g) => (g.view(g.start(seats('Ann', 'Ben'), ctx()) as never, looking(null)) as { byScore?: true }).byScore).map((g) => g.id).sort()).toEqual(['dash', 'tiles']);
+  });
+
+  describe('Dash Race, where monsters move only when you do', () => {
+    const dashPlaces = (d: RaceData) => dash.result(runOut(dash, d));
+    /** Ann dived and died on 312, Ben on 105; Cat has barely moved: alive, on 7. */
+    const idler = () => {
+      let d = hit(atGo(dash, 'Ann', 'Ben', 'Cat'), 'cat', 7, dash);
+      d = out(d, 'ben', 105, dash);
+      return out(d, 'ann', 312, dash);
+    };
+
+    it('someone who barely moved doesn’t win by being the last one alive', () => {
+      const d = idler();
+      expect(d.phase).toBe('play');
+      // They stand still: time's up ends it, with no last word from their phone needed.
+      expect(dash.deadline(d)).toBe(d.goAt + 45_000 + 1_500);
+      expect(dashPlaces(d)).toEqual({ winners: ['ann'], places: [['ann'], ['ben'], ['cat']] });
+      // The same with it, and it ends there, not after the wait.
+      t = d.endAt;
+      const last = out(d, 'cat', 7, dash);
+      expect(last.phase).toBe('shown');
+      expect(dashPlaces(last)).toEqual({ winners: ['ann'], places: [['ann'], ['ben'], ['cat']] });
+    });
+
+    it('the last one in wins the moment they pass everyone', () => {
+      const level = hit(idler(), 'cat', 312, dash);
+      expect(level.phase).toBe('play');
+      const d = hit(level, 'cat', 313, dash);
+      expect(d.phase).toBe('shown');
+      expect(dashPlaces(d)).toEqual({ winners: ['cat'], places: [['cat'], ['ann'], ['ben']] });
+    });
+
+    it('equal scores share the place, a win too', () => {
+      expect(dashPlaces(out(idler(), 'cat', 312, dash))).toEqual({ winners: ['ann', 'cat'], places: [['ann', 'cat'], ['ben']] });
+      expect(dashPlaces(out(idler(), 'cat', 105, dash))).toEqual({ winners: ['ann'], places: [['ann'], ['ben', 'cat']] });
+    });
+
+    it('at time’s up everyone goes by score, still in or out', () => {
+      let d = out(atGo(dash, 'Ann', 'Ben', 'Cat'), 'ann', 200, dash);
+      t = d.endAt;
+      d = out(d, 'ben', 150, dash);
+      d = out(d, 'cat', 240, dash);
+      expect(d.phase).toBe('shown');
+      expect(dashPlaces(d)).toEqual({ winners: ['cat'], places: [['cat'], ['ann'], ['ben']] });
+    });
+
+    it('alone, goes on until you’re out', () => {
+      const d = hit(atGo(dash, 'Ann'), 'ann', 400, dash);
+      expect(d.phase).toBe('play');
+      expect(dashPlaces(out(d, 'ann', 412, dash))).toEqual({ winners: ['ann'], places: [['ann']] });
+    });
   });
 });
 

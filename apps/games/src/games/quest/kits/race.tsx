@@ -245,7 +245,8 @@ export function scoreRaceScreens({
       <RaceTv
         p={p}
         show={(row) =>
-          (p.view as RaceView).byScore ? `${row.score} ${unit}` : `${row.score}`
+          // Beside a field the list has no room for the unit.
+          (p.view as RaceView).byScore && !Field ? `${row.score} ${unit}` : `${row.score}`
         }
         unit={unit}
         fraction={(row, top) => (top > 0 ? row.score / top : 0)}
@@ -768,7 +769,7 @@ function RaceTv({
           </p>
           {/* It ends when one is left (by score, once they've passed the rest), so the count is the race. */}
           {clock && !over && v.phase === "play" && n > 1 && (
-            <p className={cn("font-semibold tabular-nums opacity-85", field ? "text-2xl" : "text-3xl")}>
+            <p className={cn("text-center font-semibold text-balance tabular-nums opacity-85", field ? "text-2xl" : "text-3xl")}>
               {need ? `${nameOf(p, need.seat)} needs ${need.score} ${unit} to win` : lives ? `${still} still in` : `${n - still} of ${n} solved`}
             </p>
           )}
