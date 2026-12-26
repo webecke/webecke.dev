@@ -26,7 +26,6 @@ export type WheelSpin = Omit<Spin, 'slices'> & { slices: { id: MinigameId; name:
 
 /** Each minigame's slice color: its game's own, near enough, and all different. */
 const LOOK: Record<MinigameId, string> = {
-  dial: '#7c5cff',
   quickdraw: '#ffb703',
   connect4: '#e63946',
   dots: '#2a9d8f',

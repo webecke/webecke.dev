@@ -26,11 +26,13 @@ import {
   result,
   start,
   timeout,
+  upgrade,
   view,
   type QuestData,
   type QuestMessage,
   type QuestSettings,
 } from '../shared/quest/rules';
+import { questActivity } from '../shared/quest/activity';
 import { applyMessage, createRoom, type RoomCtx, type RoomData, type Who } from '../shared/party/room';
 import type { ClientMessage } from '../shared/party/online';
 
@@ -67,6 +69,17 @@ function runOut(d: QuestData, onStep?: (d: QuestData) => QuestData): QuestData {
     if (onStep) d = onStep(d);
   }
   return d;
+}
+
+/** Runs `fn` with a minigame made to need `min` or more players (every one plays with one now). */
+function needing<T>(id: MinigameId, min: number, fn: () => T): T {
+  const was = MINIGAMES[id];
+  (MINIGAMES as Record<string, Minigame>)[id] = { ...was, players: { ...was.players, min } };
+  try {
+    return fn();
+  } finally {
+    (MINIGAMES as Record<string, Minigame>)[id] = was;
+  }
 }
 
 /** Everyone in the intro's lineup says Ready, and it starts. */
@@ -114,12 +127,15 @@ describe('opening The Library', () => {
 
 describe('the list', () => {
   it('greys out what doesn’t fit how many are here, with why', () => {
-    expect(libraryFit('dial', 1)).toBe('Needs 3 or more players');
-    expect(libraryFit('dial', 2)).toBe('Needs 3 or more players');
-    expect(libraryFit('dial', 3)).toBeNull();
-    // Everything else plays with one.
-    expect(libraryFits(1)).toEqual(MINIGAME_IDS.filter((id) => id !== 'dial'));
-    expect(libraryFits(4)).toEqual(MINIGAME_IDS);
+    // Every minigame plays with one.
+    expect(libraryFits(1)).toEqual(MINIGAME_IDS);
+    needing('quickdraw', 3, () => {
+      expect(libraryFit('quickdraw', 1)).toBe('Needs 3 or more players');
+      expect(libraryFit('quickdraw', 2)).toBe('Needs 3 or more players');
+      expect(libraryFit('quickdraw', 3)).toBeNull();
+      expect(libraryFits(1)).toEqual(MINIGAME_IDS.filter((id) => id !== 'quickdraw'));
+      expect(libraryFits(4)).toEqual(MINIGAME_IDS);
+    });
     // A minigame that's only ever a duel needs two, and then any number can pick two of them.
     const duelOnly = 'quickdraw' as MinigameId;
     const was = MINIGAMES[duelOnly];
@@ -135,7 +151,7 @@ describe('the list', () => {
 
   it('refuses a minigame that doesn’t fit, and anyone but the host', () => {
     const d = library('Ann', 'Ben');
-    expect(apply(d, 'ann', true, { t: 'play', id: 'dial' }, ctx())).toEqual({ error: 'Dial: needs 3 or more players.' });
+    needing('quickdraw', 3, () => expect(apply(d, 'ann', true, { t: 'play', id: 'quickdraw' }, ctx())).toEqual({ error: 'Quick Draw: needs 3 or more players.' }));
     expect(apply(d, 'ben', false, { t: 'play', id: 'tiles' }, ctx())).toEqual({ error: 'Only the host picks the minigame.' });
     expect(apply(d, 'ben', false, { t: 'spin' }, ctx())).toEqual({ error: 'Only the host picks the minigame.' });
     expect(apply(d, 'ann', true, { t: 'again' }, ctx())).toEqual({ error: 'There’s no minigame to play again.' });
@@ -355,34 +371,38 @@ describe('the wheel', () => {
   });
 
   it('with one person, only ones that one can play', () => {
-    let d = library('Ann');
-    for (let i = 0; i < 25; i++) {
-      d = send(d, 'ann', { t: 'spin' });
-      expect(d.mg!.id).not.toBe('dial');
-      d = send(timeout({ ...d }, { ...ctx(), now: new Date(deadline(d)!) })!, 'ann', { t: 'skip' });
-    }
+    needing('quickdraw', 3, () => {
+      let d = library('Ann');
+      for (let i = 0; i < 25; i++) {
+        d = send(d, 'ann', { t: 'spin' });
+        expect(d.mg!.id).not.toBe('quickdraw');
+        d = send(timeout({ ...d }, { ...ctx(), now: new Date(deadline(d)!) })!, 'ann', { t: 'skip' });
+      }
+    });
   });
 });
 
 describe('people coming and going between minigames', () => {
   it('a newcomer gets a piece at once and plays the next one; the list fits whoever’s here', () => {
-    let d = library('Ann', 'Ben');
-    expect(libraryFit('dial', 2)).not.toBeNull();
-    d = ok(join(d, { key: 'cat', name: 'Cat', picture: null }, ctx()));
-    expect(d.pieces.map((p) => p.players)).toEqual([['ann'], ['ben'], ['cat']]);
-    expect(d.pieces[2]!.color).toBeTruthy();
-    d = send(d, 'ann', { t: 'play', id: 'dial' });
-    expect(d.mg!.players).toEqual(['ann', 'ben', 'cat']);
-    // Someone arriving at the intro card plays it too.
-    d = ok(join(d, { key: 'dan', name: 'Dan', picture: null }, ctx()));
-    expect(d.mg!.players).toEqual(['ann', 'ben', 'cat', 'dan']);
-    // Someone leaving it, as long as it still fits.
-    d = leave(d, 'dan', ctx());
-    expect(d.mg!.players).toEqual(['ann', 'ben', 'cat']);
-    expect(d.pieces).toHaveLength(3);
-    // Down to two, Dial doesn't fit: back to the list.
-    d = leave(d, 'cat', ctx());
-    expect(d.phase).toBe('library');
+    needing('quickdraw', 3, () => {
+      let d = library('Ann', 'Ben');
+      expect(libraryFit('quickdraw', 2)).not.toBeNull();
+      d = ok(join(d, { key: 'cat', name: 'Cat', picture: null }, ctx()));
+      expect(d.pieces.map((p) => p.players)).toEqual([['ann'], ['ben'], ['cat']]);
+      expect(d.pieces[2]!.color).toBeTruthy();
+      d = send(d, 'ann', { t: 'play', id: 'quickdraw' });
+      expect(d.mg!.players).toEqual(['ann', 'ben', 'cat']);
+      // Someone arriving at the intro card plays it too.
+      d = ok(join(d, { key: 'dan', name: 'Dan', picture: null }, ctx()));
+      expect(d.mg!.players).toEqual(['ann', 'ben', 'cat', 'dan']);
+      // Someone leaving it, as long as it still fits.
+      d = leave(d, 'dan', ctx());
+      expect(d.mg!.players).toEqual(['ann', 'ben', 'cat']);
+      expect(d.pieces).toHaveLength(3);
+      // Down to two, it doesn't fit: back to the list.
+      d = leave(d, 'cat', ctx());
+      expect(d.phase).toBe('library');
+    });
   });
 
   it('someone arriving mid-minigame watches it and plays the next', () => {
@@ -405,6 +425,30 @@ describe('people coming and going between minigames', () => {
     d = leave(d, 'ann', ctx());
     expect(d.phase).toBe('over');
     expect(result(d)).toEqual({ winners: [] });
+  });
+});
+
+describe('a Library saved in Dial, since taken out of Quest', () => {
+  // A Library saved with Dial picked, on, or in its results goes back to the list.
+  const gone = 'dial' as MinigameId;
+
+  it.each(['wheel', 'intro', 'minigame'] as const)('Dial in the %s: back to the list', (phase) => {
+    let d = send(library('Ann', 'Ben', 'Cat'), 'ann', { t: 'play', id: 'stopclock' });
+    d = { ...d, phase, until: phase === 'wheel' ? t + 5_000 : null, played: [gone, 'stopclock'], mg: { ...d.mg!, id: gone, data: phase === 'minigame' ? { phase: 'clue' } : null } };
+    expect(() => questActivity.view(d, looking(null))).not.toThrow();
+    expect(questActivity.runsNow!(d)).toBe('server');
+    const u = upgrade(d);
+    expect(u).toMatchObject({ phase: 'library', mg: null, wheel: null, played: ['stopclock'] });
+    // The host picks again from the list.
+    const c = questActivity.apply(d, { seat: 'ann', host: true }, { t: 'play', id: 'quickdraw' }, ctx());
+    expect('data' in c && c.data.phase).toBe('intro');
+  });
+
+  it('Dial’s results: back to the list, with nothing to play again', () => {
+    const d: QuestData = { ...library('Ann', 'Ben', 'Cat'), phase: 'results', played: [gone], last: { id: gone, places: [['ann'], ['ben', 'cat']], players: ['ann', 'ben', 'cat'] } };
+    expect(() => questActivity.view(d, looking('ann'))).not.toThrow();
+    expect(upgrade(d)).toMatchObject({ phase: 'library', last: null, played: [] });
+    expect(questActivity.apply(d, { seat: 'ann', host: true }, { t: 'again' }, ctx())).toEqual({ error: 'There’s no minigame to play again.' });
   });
 });
 

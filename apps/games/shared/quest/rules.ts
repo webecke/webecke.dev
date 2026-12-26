@@ -368,11 +368,44 @@ export function parseMessage(raw: unknown): QuestMessage | null {
 /**
  * Saved data as this code reads it: a Quest saved by an older version (still going in its
  * room) may have a piece that's since been taken out (the Box), which becomes its
- * replacement. Returns the same object when there's nothing to change.
+ * replacement, or a minigame that's since been taken out (Dial), which `dropGone` moves
+ * past. Returns the same object when there's nothing to change.
  */
 export function upgrade(d: QuestData): QuestData {
-  if (d.pieces.every((p) => p.token === null || isToken(p.token))) return d;
-  return { ...d, pieces: d.pieces.map((p) => (p.token === null || isToken(p.token) ? p : { ...p, token: tokenNow(p.token) })) };
+  if (!d.pieces.every((p) => p.token === null || isToken(p.token))) {
+    d = { ...d, pieces: d.pieces.map((p) => (p.token === null || isToken(p.token) ? p : { ...p, token: tokenNow(p.token) })) };
+  }
+  return dropGone(d);
+}
+
+/** A minigame this version still has. */
+const isMinigame = (id: string): id is MinigameId => Object.hasOwn(MINIGAMES, id);
+
+/**
+ * A minigame that's been taken out of Quest (Dial, which only Tuned In has now) leaves
+ * `played`, the wheel and The Library's last results. If it was the one picked or on, the
+ * room moves on: in The Library back to the list, and in Quest to the intro card of another
+ * minigame for the same lineup (one not played yet first, in the list's order, so every way
+ * in reads the same pick). A wheel with it on a slice skips to the intro card.
+ */
+function dropGone(d: QuestData): QuestData {
+  const gone = (id: string) => !isMinigame(id);
+  if (!d.played.some(gone) && !(d.mg && gone(d.mg.id)) && !d.wheel?.slices.some(gone) && !(d.last && gone(d.last.id))) return d;
+  d = { ...d, played: d.played.filter(isMinigame) };
+  if (d.last && gone(d.last.id)) d = d.phase === 'results' ? { ...toLibrary(d), last: null } : { ...d, last: null };
+  const mg = d.mg;
+  if (mg && gone(mg.id)) {
+    if (isLibrary(d)) return toLibrary(d);
+    // Only ever a round's minigame (Dial was never a duel): another one that fits.
+    const n = mg.players.length;
+    const fits = MINIGAME_IDS.filter((id) => MINIGAMES[id].round && n >= MINIGAMES[id].players.min && n <= MINIGAMES[id].players.max);
+    const pick = fits.find((id) => !d.played.includes(id)) ?? fits[0];
+    if (!pick) return { ...d, phase: 'payout', until: 0, wheel: null, mg: null, payout: { places: [], earned: d.pieces.map(() => 0), double: isDouble(d) } };
+    const played = d.played.includes(pick) ? d.played : [...d.played, pick];
+    return { ...d, phase: 'intro', until: null, wheel: null, ready: [], practice: null, played, mg: { id: pick, data: null, players: mg.players, duel: null } };
+  }
+  if (d.phase === 'wheel' && d.wheel?.slices.some(gone)) return { ...d, phase: 'intro', until: null, wheel: null };
+  return d.wheel?.slices.some(gone) ? { ...d, wheel: null } : d;
 }
 
 const mapOf = (d: QuestData): QuestMap => MAPS[d.settings.map];
