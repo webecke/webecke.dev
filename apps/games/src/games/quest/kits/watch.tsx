@@ -13,7 +13,7 @@ import { Check, Crown } from 'lucide-react';
 import { useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import type { WatchView } from '../../../../shared/quest/kits/watch';
 import { screenNow, useScreenNow } from '../../../party/clock';
-import { nameOf, type MinigameProps, type MinigameScreens } from '../minigames/types';
+import { nameOf, useClockBeeps, type MinigameProps, type MinigameScreens } from '../minigames/types';
 import { RulesPractice, useInPractice } from './practice';
 import { showStartOf, steadyStart, type ShowStart } from './watch-clock';
 
@@ -140,6 +140,9 @@ export function watchScreens<C, T, P = C>(g: WatchScreens<C, T, P>): MinigameScr
     const v = p.view as WatchView;
     const clock = useClock(v);
     const now = useNow(v.phase === 'ready' || v.phase === 'answer', 250);
+    // The answer time's alerts (useClockBeeps), on a real TV only: a practice run's "TV" is a phone.
+    const practice = useInPractice();
+    useClockBeeps(v.phase === 'answer' && !practice ? clock.answerEndAt : null, String(v.round));
     if (v.phase === 'ready')
       return (
         <Center p={p}>

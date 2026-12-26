@@ -204,7 +204,7 @@ export function TurkeyTrotPlay() {
         </div>
       }
       stage={
-        // Grows to fill full screen play, so the field gets the room above the Jump and Duck buttons.
+        // Grows to fill full screen play, so the field gets the room above the Duck and Jump buttons.
         <div className="flex min-h-0 w-full flex-1 flex-col gap-3">
           <Fit ratio={WORLD_W / WORLD_H} reserve="17rem" minWidth="14rem">
             <canvas

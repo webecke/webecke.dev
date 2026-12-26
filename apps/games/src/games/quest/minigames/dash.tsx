@@ -1,20 +1,20 @@
 /**
  * Dash Race on the phones (shared/quest/minigames/dash.ts): Dungeon Dash's own rules
  * (shared/dash.ts) and board (src/games/dash/Board.tsx), from the race's seed. Going down
- * takes no pick. Moves: the pad (on touch, not release), a tap on the board, the arrow keys
- * or WASD, and Space to wait.
+ * takes no pick. Moves: Dungeon Dash's D-pad (`dash/Pad.tsx`, on touch, not release), a
+ * swipe or a tap on the board, the arrow keys or WASD, and Space to wait.
  *
  * Each phone streams where its hero is after every move (`DashAt`). The TV (`Field`) draws
  * the floors people are on from the seed (`dashFloor`), as big as the stage allows and
  * never overlapping, with everyone's picture and name on the square they stand on.
  */
 import { cn } from '@webecke/ui';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Hourglass } from 'lucide-react';
-import { useEffect, useId, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useReducer, useRef, useState } from 'react';
 import { H, W, act, score, type DashState, type Dir } from '../../../../shared/dash';
 import { dashDown, dashFloor, dashRaceRun } from '../../../../shared/quest/minigames/dash';
 import { keyDirection, useKeys } from '../../arcade/Arcade';
 import { Board, DASH_CELL, Terrain } from '../../dash/Board';
+import { Pad } from '../../dash/Pad';
 import { haptic } from '../../waddle/haptics';
 import { scoreRaceScreens, useBoxSize, type ScoreFieldProps, type ScoreRunProps } from '../kits/race';
 import { inkOn } from '../props';
@@ -67,47 +67,27 @@ function Run({ seed, playing, onScore, onOut, stream }: ScoreRunProps) {
     }
   });
 
+  // The board takes what the screen leaves under the app's header, the race's bar, the
+  // hearts and the pad (smaller on short screens: dash/Pad.tsx), and the whole run comes into
+  // view as the race starts, so nothing needs scrolling while you play.
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // After the frame's own effects (Practice focuses its card, which scrolls too).
+    const id = requestAnimationFrame(() => box.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }));
+    return () => cancelAnimationFrame(id);
+  }, [playing]);
+
   return (
-    <div className="mx-auto flex flex-col gap-2" style={{ width: 'min(100%, calc((100svh - 22rem) * 7 / 9))' }}>
+    <div
+      ref={box}
+      className="mx-auto flex scroll-mt-28 scroll-mb-3 flex-col gap-2 [--dash-reserve:23rem] [@media(max-height:720px)]:[--dash-reserve:21.5rem]"
+      style={{ width: 'min(100%, max(12rem, calc((100svh - var(--dash-reserve)) * 7 / 9)))' }}
+    >
       <div className="aspect-[7/9] w-full">
         <Board state={state} facing={facing} onMove={move} />
       </div>
       <RunHud inline hearts={state.player.hp} max={state.player.maxHp} detail={`Floor ${state.depth}`} />
       <Pad onMove={move} disabled={!playing || state.phase !== 'play'} />
-    </div>
-  );
-}
-
-/** The arrows, with Wait in the middle: each moves the moment it's touched. */
-function Pad({ onMove, disabled }: { onMove: (a: Dir | 'wait') => void; disabled: boolean }) {
-  const button = (action: Dir | 'wait', label: string, icon: ReactNode) => (
-    <button
-      type="button"
-      aria-label={label}
-      disabled={disabled}
-      onPointerDown={(e) => {
-        e.preventDefault();
-        onMove(action);
-      }}
-      onKeyDown={(e) => {
-        // The page's keys move already; Enter or Space on a focused arrow presses it.
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          onMove(action);
-        }
-      }}
-      className="bg-card shadow-card focus-visible:ring-ring active:bg-muted flex h-12 touch-none items-center justify-center rounded-xl border disabled:opacity-50 focus-visible:ring-2 focus-visible:outline-none"
-    >
-      {icon}
-    </button>
-  );
-  return (
-    <div className="grid w-full touch-none grid-cols-5 gap-2 select-none" role="group" aria-label="Move">
-      {button(3, 'Left', <ArrowLeft className="size-6" />)}
-      {button(0, 'Up', <ArrowUp className="size-6" />)}
-      {button('wait', 'Wait a turn', <Hourglass className="size-5" />)}
-      {button(2, 'Down', <ArrowDown className="size-6" />)}
-      {button(1, 'Right', <ArrowRight className="size-6" />)}
     </div>
   );
 }

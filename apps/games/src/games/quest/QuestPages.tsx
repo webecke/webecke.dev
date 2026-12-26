@@ -12,6 +12,7 @@
  */
 import { Avatar, Button, ButtonLink, Container, cn } from '@webecke/ui';
 import {
+  BookOpen,
   ArrowDown,
   ArrowLeft,
   ArrowRight,
@@ -19,6 +20,7 @@ import {
   Check,
   Crown,
   Dices,
+  Dumbbell,
   Gift,
   Maximize,
   Map as MapGlyph,
@@ -39,7 +41,7 @@ import {
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { ClientMessage as RoomMessage, RoomView } from '../../../shared/party/online';
 import { MAX_POWER_UPS, POWER_UP_IDS, POWER_UPS, type PowerUpId } from '../../../shared/quest/items';
-import { MAP_H, MAP_IDS, MAP_W, stepsFrom, type QuestMap } from '../../../shared/quest/map';
+import { MAP_H, MAP_IDS, stepsFrom, type QuestMap } from '../../../shared/quest/map';
 import { MAPS } from '../../../shared/quest/maps/index';
 import { MINIGAMES, type MinigameId } from '../../../shared/quest/minigames/index';
 import {
@@ -67,15 +69,17 @@ import { useTimed } from '../../countUp';
 import { useFullscreen } from '../../tv';
 import { PowerUpIcon } from './art';
 import { ForkArrowBodies, ForkArrowHeads, QuestBoard, WayBadge } from './board/index';
-import { questShot } from './board/camera';
+import { BUBBLE_R, bubbleAt, questShot } from './board/camera';
 import { usePieces } from './board/usePieces';
 import { MAP_WORDS, wayDirection } from './maps';
 import { BoxReveal, TheBox } from './box';
 import { Die, type DieFace } from './dice';
 import { Marble } from './marbles';
+import { LibraryPhone, LibraryTv } from './Library';
 import { PickPhone } from './Pick';
-import { WithPractice } from './Practice';
-import { screenPerf, screensHeld } from '../../party/clock';
+import { howToLines } from './howto';
+import { HowToPlay, PracticeBanner, PracticeRun } from './Practice';
+import { screenNow, screenPerf, screensHeld } from '../../party/clock';
 import { colorFor } from './props';
 import { TOKEN_NAMES, Token, TokenChip } from './tokens';
 import {
@@ -101,7 +105,9 @@ import {
 import { Wheel as MomentWheel } from './moments/Wheel';
 import { loadMinigame, minigameIcon, useMinigameScreens } from './minigames/index';
 import { useSecondsLeft, type MinigameProps } from './minigames/types';
-import { useSound, type Cue } from './sound';
+import { playCountdown, useSound, type Cue } from './sound';
+import { PHONE_MARKS, useCountdownAlerts, type Mark } from './countdown';
+import { loadHaptics } from '../waddle/storage';
 import { usePlayback, type Playback } from './usePlayback';
 import { wayLabel } from './ways';
 
@@ -138,7 +144,7 @@ function TeamChip({ p, className }: { p: PieceView; className?: string }) {
 }
 
 /** Someone's own picture (minigames show people, not pieces), ringed in their team's color. */
-function Face({ name, picture, color, className }: { name: string; picture: string | null; color: string; className?: string }) {
+export function Face({ name, picture, color, className }: { name: string; picture: string | null; color: string; className?: string }) {
   return (
     <span className={cn('relative inline-flex shrink-0 rounded-full p-[3px]', className)} style={{ background: color }}>
       <Avatar name={name} src={picture} className="size-full" />
@@ -388,15 +394,10 @@ function Board({ v, play, className }: { v: QuestView; play: Playback; className
 
 /** The spaces a roll still has to walk, in a bubble over the walking goat, counting down a hop at a time. */
 function StepsLeft({ x, y, left, color }: { x: number; y: number; left: number; color: string }) {
-  const r = 34;
-  // Over the goat's head; near the map's top (which the camera never goes past) it eases
-  // round to its side instead, pointing at it, so it stays on the board.
-  const over = y - PIECE_FOOT - r - 10;
-  const top = r + 12;
-  const s = Math.min(1, Math.max(0, (top - over) / 80));
-  const side = x > MAP_W - 240 ? -1 : 1;
-  const cx = x + side * s * (PIECE / 2 + r + 8);
-  const cy = Math.max(over, top);
+  const r = BUBBLE_R;
+  // Over the goat's head; near the map's top (where the camera stops) it eases round to
+  // its side instead, pointing at it, so it stays clear of the header.
+  const { cx, cy, s, side } = bubbleAt(x, y, PIECE_FOOT, PIECE / 2);
   return (
     <g transform={`translate(${r1(cx)} ${r1(cy)})`} aria-label={`${left} to go`} role="img" className="pointer-events-none">
       <path
@@ -439,14 +440,17 @@ export function QuestBanner({ tv = false, children }: { tv?: boolean; children?:
   );
 }
 
-function Panel({ title, icon, children, className }: { title?: ReactNode; icon?: ReactNode; children: ReactNode; className?: string }) {
+function Panel({ title, icon, action, children, className }: { title?: ReactNode; icon?: ReactNode; action?: ReactNode; children: ReactNode; className?: string }) {
   return (
     <section className={cn('bg-card flex flex-col gap-3 rounded-3xl border p-4 sm:p-5', className)}>
       {title && (
-        <h3 className="flex items-center gap-2 font-bold">
-          {icon}
-          {title}
-        </h3>
+        <div className="flex items-center gap-2">
+          <h3 className="flex min-w-0 flex-1 items-center gap-2 font-bold">
+            {icon}
+            {title}
+          </h3>
+          {action}
+        </div>
       )}
       {children}
     </section>
@@ -586,9 +590,54 @@ function Segmented<T extends string | number>({
 
 const TEAM_NAMES: Record<Teams, string> = { solo: 'Solo', pairs: 'Up to 2', threes: 'Up to 3' };
 
+/** The full Quest or The Library: the choice above Quest's settings, and on the host's card in the pick step. */
+export function QuestMode({ settings, onChange, disabled }: { settings: QuestSettings; onChange: (s: QuestSettings) => void; disabled?: boolean }) {
+  const library = settings.mode === 'library';
+  return (
+    <div className="flex flex-col gap-2">
+      <Segmented
+        label="What to play"
+        value={library ? 'library' : 'quest'}
+        options={[
+          { value: 'quest', label: 'Full Quest' },
+          {
+            value: 'library',
+            label: (
+              <>
+                <BookOpen aria-hidden /> The Library
+              </>
+            ),
+          },
+        ]}
+        onChange={(m) => {
+          const { mode: _mode, ...quest } = settings;
+          onChange(m === 'library' ? { ...quest, teams: 'solo', mode: 'library' } : quest);
+        }}
+        disabled={disabled}
+      />
+      <span className="text-muted-foreground text-sm">
+        {library ? 'The Library: study up on the minigames. Pick any one, or spin the wheel. No board, and nothing counts. One person is enough.' : 'The board game: roll, collect marbles, buy Boxes. Two people or more.'}
+      </span>
+    </div>
+  );
+}
+
 export function QuestSettings({ settings, players, onChange, disabled }: { settings: QuestSettings; players: number; onChange: (s: QuestSettings) => void; disabled?: boolean }) {
   const size = TEAM_SIZES[settings.teams];
   const fewest = Math.ceil(players / size);
+  return (
+    <>
+      <div className="flex flex-col gap-2">
+        <span className="font-semibold">Play</span>
+        <QuestMode settings={settings} onChange={onChange} disabled={disabled} />
+      </div>
+      {settings.mode !== 'library' && <QuestBoardSettings settings={settings} players={players} size={size} fewest={fewest} onChange={onChange} disabled={disabled} />}
+    </>
+  );
+}
+
+/** The full Quest's own settings: the map, rounds, teams and Bonus Boxes. */
+function QuestBoardSettings({ settings, players, size, fewest, onChange, disabled }: { settings: QuestSettings; players: number; size: number; fewest: number; onChange: (s: QuestSettings) => void; disabled?: boolean }) {
   return (
     <>
       <div className="flex flex-col gap-2">
@@ -725,11 +774,18 @@ export function QuestPhone({ view, room, send, stream, disabled }: { view: unkno
   const mine = v.you === null ? null : v.pieces[v.you]!;
   const host = room.you !== null && room.you === room.host;
   if (v.phase === 'pick') return <PickPhone v={v} room={room} send={send} disabled={disabled} />;
+  if (v.settings.mode === 'library') return <LibraryPhone v={v} room={room} send={send} stream={stream} disabled={disabled} />;
   const playing = v.phase === 'minigame' && v.minigame && room.you !== null && v.minigame.players.includes(room.you);
+  // The room is practicing the intro's minigame: a banner across the top of every phone.
+  const practice = v.phase === 'intro' && v.minigame?.practice ? v.minigame : null;
+  const by = practice ? (practice.practice === room.you ? 'You' : (v.pieces.flatMap((p) => p.players).find((q) => q.key === practice.practice)?.name ?? null)) : null;
 
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <div className="flex min-w-0 flex-col gap-4">
+        {practice && (
+          <PracticeBanner name={practice.name} by={by} onEnd={mine || host ? () => act(send, { t: 'endPractice' }) : null} disabled={disabled} />
+        )}
         <div className="flex items-center justify-between gap-3">
           <p className="font-heading text-lg font-bold">
             {v.phase === 'over' || v.phase === 'bonus' ? 'The end' : `Round ${v.round} of ${v.rounds}`}
@@ -777,7 +833,7 @@ function useMinigameStream(stream: StreamPort | undefined, id: MinigameId): Stre
   );
 }
 
-function MinigamePhone({ v, room, send, stream, disabled }: { v: QuestView; room: RoomView; send: Send; stream?: StreamPort; disabled: boolean }) {
+export function MinigamePhone({ v, room, send, stream, disabled }: { v: QuestView; room: RoomView; send: Send; stream?: StreamPort; disabled: boolean }) {
   const mg = v.minigame!;
   const port = useMinigameStream(stream, mg.id);
   const Icon = minigameIcon(mg.id);
@@ -797,18 +853,40 @@ function MinigamePhone({ v, room, send, stream, disabled }: { v: QuestView; room
 }
 
 /** A minigame on the TV, once its screens are here. */
-function MinigameTv({ id, stream, ...props }: MinigameProps & { id: MinigameId }) {
+export function MinigameTv({ id, stream, ...props }: MinigameProps & { id: MinigameId }) {
   const S = useMinigameScreens(id);
   const port = useMinigameStream(stream, id);
   return S ? <S.Tv {...props} stream={port} /> : null;
 }
 
-function Countdown({ ms }: { ms: number | null }) {
-  const left = useSecondsLeft(ms);
-  return left === null ? null : <span className="text-muted-foreground tabular-nums">{left}s</span>;
+/**
+ * The phone's buzz, for whoever must choose: two short at 10 seconds, one long at 5. Only
+ * on phones that can (Android; iPhones have no `navigator.vibrate`), and not when buzzing
+ * is turned off (the games' haptics setting, on Waddles' page).
+ */
+function buzzCountdown(m: Mark) {
+  if (m !== 10 && m !== 5) return;
+  try {
+    if (!loadHaptics() || typeof navigator.vibrate !== 'function' || !window.matchMedia('(pointer: coarse)').matches) return;
+    navigator.vibrate(m === 10 ? [80, 60, 80] : 220);
+  } catch {
+    // Some browsers throw instead of ignoring it; a missed buzz doesn't matter.
+  }
 }
 
-function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; room: RoomView; send: Send; disabled: boolean; host: boolean }) {
+/**
+ * A choice's time left on a phone, red and pulsing for the last 5 seconds. `act`: this phone
+ * is the one that must choose, so it buzzes at 10 seconds and at 5 (the TV beeps).
+ */
+function Countdown({ ms, act = false }: { ms: number | null; act?: boolean }) {
+  const left = useSecondsLeft(ms);
+  useCountdownAlerts(useEndAt(act ? ms : null, ms), 'phone', buzzCountdown, PHONE_MARKS);
+  if (left === null) return null;
+  const close = left > 0 && left <= 5;
+  return <span className={cn('tabular-nums', close ? 'text-destructive font-semibold motion-safe:animate-pulse' : 'text-muted-foreground')}>{left}s</span>;
+}
+
+export function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; room: RoomView; send: Send; disabled: boolean; host: boolean }) {
   const t = v.turn;
   const turnName = t ? pieceName(v.pieces[t.piece], t.piece, v.you) : '';
   const myTurn = t !== null && t.piece === v.you;
@@ -841,7 +919,7 @@ function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; room: Room
               {myTurn ? `${v.pieces.flatMap((p) => p.players).find((q) => q.key === t!.roller)?.name ?? 'Your teammate'} rolls this time.` : 'Watch the TV.'}
             </p>
           )}
-          <Countdown ms={v.endsIn} />
+          <Countdown ms={v.endsIn} act={rolling} />
         </Panel>
       );
     case 'fork': {
@@ -906,7 +984,7 @@ function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; room: Room
           <p className="text-muted-foreground text-sm">
             {t!.left} {t!.left === 1 ? 'step' : 'steps'} left.
           </p>
-          <Countdown ms={v.endsIn} />
+          <Countdown ms={v.endsIn} act={myTurn} />
         </Panel>
       );
     }
@@ -976,34 +1054,46 @@ function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; room: Room
           {mg.ready.length} of {mg.players.length} ready · {host ? 'start when you like' : `waiting for ${room.hostName || 'the host'} to start`}
         </>
       );
-      // Practice: the minigame on this phone only, in place of this card (Practice.tsx).
       const people = Object.fromEntries(v.pieces.flatMap((p) => p.players.map((q) => [q.key, { name: q.name, picture: q.picture }])));
+      const help = <HowToPlay id={mg.id} double={v.double} teams={v.settings.teams !== 'solo'} />;
+      const takeHost = room.canTakeHost && (
+        // The host's phone has been away a while: someone else can take over and start it.
+        <Button variant="outline" onClick={() => send({ t: 'take-host' })} disabled={disabled} className="self-start">
+          <Crown /> {room.hostName ? `${room.hostName} is away. Take over as host` : 'Take over as host'}
+        </Button>
+      );
+      // The room is practicing (Practice.tsx): each phone playing it plays its own run; Start and Ready wait.
+      if (mg.practice) {
+        if (playing && room.you !== null) return <PracticeRun key={mg.id} id={mg.id} you={room.you} people={people} help={help} />;
+        return (
+          <Panel title={`Practice: ${mg.name}`} icon={<Icon className="text-primary size-5" />} action={help}>
+            {out && <p className="bg-muted rounded-lg px-3 py-2 font-medium">{out}</p>}
+            <p className="text-muted-foreground">Everyone playing is practicing on their phone. It doesn’t count.</p>
+            {takeHost}
+          </Panel>
+        );
+      }
       return (
-        <WithPractice key={mg.id} id={mg.id} you={room.you} people={people} ready={readyButton} status={status}>
-          {(practice) => (
-            <Panel title={`Next: ${mg.name}`} icon={<Icon className="text-primary size-5" />}>
-              {out && <p className="bg-muted rounded-lg px-3 py-2 font-medium">{out}</p>}
-              <p>{mg.how}</p>
-              <p className="text-muted-foreground text-sm">{mg.controls}</p>
-              {readyButton}
-              {practice}
-              <p className="text-muted-foreground text-sm" aria-live="polite">
-                {status}
-              </p>
-              {room.canTakeHost && (
-                // The host's phone has been away a while: someone else can take over and start it.
-                <Button variant="outline" onClick={() => send({ t: 'take-host' })} disabled={disabled} className="self-start">
-                  <Crown /> {room.hostName ? `${room.hostName} is away. Take over as host` : 'Take over as host'}
-                </Button>
-              )}
-              {host && (
-                <Button variant="outline" onClick={() => act(send, { t: 'skip' })} disabled={disabled} className="self-start">
-                  <SkipForward /> A different minigame
-                </Button>
-              )}
-            </Panel>
+        <Panel title={`Next: ${mg.name}`} icon={<Icon className="text-primary size-5" />} action={help}>
+          {out && <p className="bg-muted rounded-lg px-3 py-2 font-medium">{out}</p>}
+          <p>{mg.how}</p>
+          <p className="text-muted-foreground text-sm">{mg.controls}</p>
+          {readyButton}
+          {playing && (
+            <Button size="lg" variant="outline" onClick={() => act(send, { t: 'practice' })} disabled={disabled} className="self-start">
+              <Dumbbell /> Practice
+            </Button>
           )}
-        </WithPractice>
+          <p className="text-muted-foreground text-sm" aria-live="polite">
+            {status}
+          </p>
+          {takeHost}
+          {host && (
+            <Button variant="outline" onClick={() => act(send, { t: 'skip' })} disabled={disabled} className="self-start">
+              <SkipForward /> A different minigame
+            </Button>
+          )}
+        </Panel>
       );
     }
     case 'minigame':
@@ -1103,7 +1193,7 @@ function Shop({ v, myTurn, turnName, send, disabled }: { v: QuestView; myTurn: b
       <Button size="lg" onClick={() => act(send, { t: 'done' })} disabled={disabled}>
         {v.turn!.left > 0 ? 'Done: keep going' : 'Done'}
       </Button>
-      <Countdown ms={v.endsIn} />
+      <Countdown ms={v.endsIn} act />
     </Panel>
   );
 }
@@ -1141,7 +1231,7 @@ function BoxOffer({ v, myTurn, rolling, turnName, send, disabled }: { v: QuestVi
       <p className="text-muted-foreground text-sm">
         {t.left > 0 ? `Then ${t.left} ${t.left === 1 ? 'step' : 'steps'} more. ` : ''}Time’s up buys it.
       </p>
-      <Countdown ms={v.endsIn} />
+      <Countdown ms={v.endsIn} act />
     </Panel>
   );
 }
@@ -1188,7 +1278,7 @@ function DuelPick({ v, myTurn, turnName, send, disabled }: { v: QuestView; myTur
       <Button variant="ghost" onClick={() => act(send, { t: 'pass' })} disabled={disabled}>
         No duel
       </Button>
-      <Countdown ms={v.endsIn} />
+      <Countdown ms={v.endsIn} act />
     </Panel>
   );
 }
@@ -1613,12 +1703,10 @@ function useCueOn(key: string, cue: Cue | null, play: (c: Cue) => void) {
   }, [key, cue, play]);
 }
 
-/** Ticks through the last 5 seconds of a clock someone's waiting on. */
-function useTicks(ms: number | null, on: boolean, play: (c: Cue) => void) {
-  const left = useSecondsLeft(ms);
-  useEffect(() => {
-    if (on && left !== null && left > 0 && left <= 5) play('tick');
-  }, [left, on, play]);
+/** When the view's countdown ends on the screens' clock (null with none), fresh with each view. */
+function useEndAt(ms: number | null, view: unknown): number | null {
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => (ms === null ? null : screenNow() + ms), [ms, view]);
 }
 
 export function QuestTv({ view, room, connected, corner, stream }: { view: unknown; room: RoomView; connected: boolean; corner: ReactNode; stream?: StreamPort }) {
@@ -1637,7 +1725,9 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
   const draw = mg?.id === 'quickdraw' && v.phase === 'minigame' ? (mg.view as { phase?: string; taps?: unknown[] } | null) : null;
   useCueOn(`draw-${draw?.phase ?? ''}`, draw?.phase === 'go' ? 'go' : null, sound.play);
   useCueOn(`draw-taps-${draw?.taps?.length ?? 0}`, draw?.taps?.length ? 'land' : null, sound.play);
-  useTicks(v.endsIn, v.phase === 'roll' || v.phase === 'fork' || v.phase === 'box' || v.phase === 'duel', sound.play);
+  // A choice someone's phone is waiting on (not a goat nobody holds): alerts at 10 seconds, each of the last 5, and 0.
+  const choosing = (v.phase === 'roll' || v.phase === 'fork' || v.phase === 'shop' || v.phase === 'box' || v.phase === 'duel') && !!t && !!v.pieces[t.piece]?.players.length;
+  useCountdownAlerts(useEndAt(choosing ? v.endsIn : null, v), `${v.round}-${v.turnAt}-${v.phase}-${t?.left ?? ''}`, playCountdown);
 
   // A team as the big moments show it: its piece in its color, and its name.
   const who = (i: number): Who => ({ name: pieceName(v.pieces[i], i), token: v.pieces[i]?.token ?? null, color: colorOf(v.pieces[i]) });
@@ -1701,6 +1791,7 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
       </main>
     );
 
+  if (v.settings.mode === 'library') return <LibraryTv v={v} room={room} connected={connected} corner={corner} stream={stream} sound={sound} full={full} />;
   // A duel's screens come during the face-off, so they're here when it starts.
   if (v.phase === 'faceoff' && mg) void loadMinigame(mg.id).catch(() => {});
   // The big moments fill the whole TV; the minigame itself sits beside the standings.
@@ -1725,6 +1816,8 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
           return { name: people[k]?.name ?? '', picture: people[k]?.picture ?? null, color: i >= 0 ? colorOf(v.pieces[i]) : undefined, ready: mg.ready.includes(k) };
         })}
         host={hostWho()}
+        lines={howToLines(MINIGAMES[mg.id], { double: v.double, teams: v.settings.teams !== 'solo' })}
+        practice={mg.practice ? { name: people[mg.practice]?.name ?? '' } : null}
         teams={
           mg.out.length
             ? v.pieces

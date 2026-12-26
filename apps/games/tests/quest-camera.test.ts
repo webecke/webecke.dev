@@ -6,7 +6,8 @@
 import { describe, expect, it } from 'vitest';
 import { MAP_H, MAP_IDS, MAP_W } from '../shared/quest/map';
 import { MAPS } from '../shared/quest/maps/index';
-import { clampView, clearPart, frame, goatBox, inside, questShot, TURN_ZOOM, TV_CLEAR, WHOLE, type Rect } from '../src/games/quest/board/camera';
+import { BUBBLE_R, bubbleAt, clampView, clearPart, frame, goatBox, inside, questShot, TURN_ZOOM, TV_CLEAR, WHOLE, type Rect } from '../src/games/quest/board/camera';
+import { besideBox, ceilingAt, hopAlong, hopPose, wayPoint } from '../src/games/quest/board/motion';
 import { forkWays, mapForks } from '../src/games/quest/ways';
 
 const onMap = (r: Rect) => r.x >= -1e-6 && r.y >= -1e-6 && r.x + r.w <= MAP_W + 1e-6 && r.y + r.h <= MAP_H + 1e-6;
@@ -110,5 +111,51 @@ describe('the camera', () => {
     // Far away, it cuts.
     const far = questShot(map, { at: still(1, 0), piece: 0, fork: null, deliver: null });
     expect(frame(far, TV_CLEAR, a)).not.toBe(a);
+  });
+});
+
+describe("Goat Mountain's summit", () => {
+  const map = MAPS.mountain;
+  const summit = map.spaces.find((s) => s.kind === 'summit')!;
+  /** Where the header ends on the TV showing `v`: nothing may be drawn above it. */
+  const header = (v: Rect) => clearPart(v).y;
+  /** The Box on its space (QuestPages' `BoxOnSpot`): 104 units square, its foot 6 below the space's middle, 78% down the picture. */
+  const box: Rect = { x: summit.x - 54, y: summit.y + 6 - 81, w: 104, h: 81 };
+
+  it('keeps the Box and every goat beside it clear of the header, the whole map, in close, and on the slide down', () => {
+    for (let n = 1; n <= 8; n++) {
+      const spots = besideBox(n, summit).map((o) => ({ x: summit.x + o.x, y: summit.y + o.y }));
+      const here = still(n, summit.id);
+      const views: [string, Rect][] = [
+        ['the whole map', frame(questShot(map, { at: here, piece: null, fork: null, deliver: null }))],
+        ['the slide down', frame(questShot(map, { at: here, piece: 0, fork: null, deliver: null, trip: { from: summit.id, to: map.start } }))],
+        ...here.map((_, k): [string, Rect] => [`in close on goat ${k}`, frame(questShot(map, { at: here, piece: k, fork: null, deliver: null }))]),
+      ];
+      for (const [what, v] of views) {
+        expect(inside(box, clearPart(v)), `${n} goats, ${what}: the Box`).toBe(true);
+        spots.forEach((p, k) => expect(goatBox(p).y, `${n} goats, ${what}: goat ${k}`).toBeGreaterThanOrEqual(header(v)));
+      }
+    }
+    // With no turn the whole map shows, so the summit needs room under the header there.
+    expect(goatBox(summit).y).toBeGreaterThanOrEqual(header(WHOLE) + 20);
+  });
+
+  it('keeps a goat hopping up the last stretch, its hop and its step bubble clear of the header', () => {
+    // The ridge: the last few spaces before the summit, one way in.
+    const last = [summit.id];
+    while (last.length < 4) last.unshift(map.spaces.find((s) => s.next.includes(last[0]!))!.id);
+    for (let i = 1; i < last.length; i++) {
+      const a = map.spaces[last[i - 1]!]!;
+      const b = map.spaces[last[i]!]!;
+      for (let t = 0; t <= 1.0001; t += 0.05) {
+        const v = frame(questShot(map, { at: [{ from: a.id, to: b.id, t }], piece: 0, fork: null, deliver: null }));
+        const ground = wayPoint(map, a.id, b.id, hopAlong(t));
+        const pose = hopPose(t, Math.hypot(b.x - a.x, b.y - a.y), Math.sign(b.x - a.x), ceilingAt(a.y, b.y));
+        const lifted = { x: ground.x, y: ground.y - pose.lift };
+        expect(goatBox(lifted).y, `${a.id} to ${b.id} at ${t.toFixed(2)}`).toBeGreaterThanOrEqual(header(v));
+        const bubble = bubbleAt(lifted.x, lifted.y, 140, 48);
+        expect(bubble.cy - BUBBLE_R - 4, `bubble, ${a.id} to ${b.id} at ${t.toFixed(2)}`).toBeGreaterThanOrEqual(header(v));
+      }
+    }
   });
 });

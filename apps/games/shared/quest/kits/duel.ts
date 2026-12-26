@@ -63,6 +63,7 @@ export interface SpeedDuel {
   name: string;
   how: string;
   controls: string;
+  tips?: string[];
   rules: AnyRules;
   /** The game's options for Quest: its own clock off (the kit keeps the clock). */
   options: unknown;
@@ -109,7 +110,9 @@ export function speedDuel(game: SpeedDuel): Minigame<DuelData, unknown> {
     name: game.name,
     how: game.how,
     controls: game.controls,
-    players: { min: 2, max: 24 },
+    tips: game.tips,
+    // One is enough (The Library): a computer plays them, as it does the odd one out.
+    players: { min: 1, max: 24 },
     round: true,
     duel: rules.minSeats <= 2 && rules.maxSeats >= 2,
     runsOn: 'server',

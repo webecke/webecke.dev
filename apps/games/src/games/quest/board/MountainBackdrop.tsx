@@ -34,7 +34,7 @@ const SPOTS: XY[] = MOUNTAIN.spaces.map((s) => ({ x: s.x, y: s.y }));
 /** Places scenery mustn't cover, besides the trail: the water, the hut, the sign. */
 const KEEP_OUT: { x: number; y: number; rx: number; ry: number }[] = [
   { x: 880, y: 706, rx: 104, ry: 46 }, // the lake
-  { x: 250, y: 450, rx: 50, ry: 125 }, // the waterfall
+  { x: 250, y: 493, rx: 50, ry: 82 }, // the waterfall
   { x: 252, y: 562, rx: 70, ry: 24 }, // its pool
   { x: 46, y: 712, rx: 50, ry: 56 }, // the trailhead sign
   { x: 1196, y: 588, rx: 64, ry: 52 }, // the hut
@@ -63,26 +63,26 @@ interface Tree {
 /** Trees in groves: [x, y, spread, how many, share of bushes]. */
 const GROVES: [number, number, number, number, number][] = [
   [64, 610, 74, 10, 0.1],
-  [176, 470, 40, 4, 0],
+  [176, 503, 40, 4, 0],
   [330, 650, 86, 11, 0.25],
   [520, 612, 56, 6, 0.2],
-  [436, 548, 36, 3, 0],
-  [470, 360, 40, 3, 0],
-  [720, 392, 54, 4, 0],
-  [830, 404, 64, 5, 0],
-  [1000, 440, 64, 6, 0.1],
-  [1120, 500, 70, 7, 0.1],
-  [1250, 430, 80, 9, 0],
+  [436, 552, 36, 3, 0],
+  [470, 433, 40, 3, 0],
+  [720, 453, 54, 4, 0],
+  [830, 461, 64, 5, 0],
+  [1000, 484, 64, 6, 0.1],
+  [1120, 522, 70, 7, 0.1],
+  [1250, 478, 80, 9, 0],
   [1170, 680, 60, 5, 0.3],
   [1280, 760, 80, 8, 0.2],
   [1300, 600, 50, 4, 0],
-  [1470, 520, 120, 13, 0],
+  [1470, 535, 120, 13, 0],
   [1490, 760, 110, 11, 0.1],
   [600, 890, 110, 6, 0.4],
   [980, 890, 80, 4, 0.4],
-  [300, 400, 26, 2, 0],
-  [1060, 360, 40, 3, 0],
-  [900, 330, 30, 2, 0],
+  [300, 459, 26, 2, 0],
+  [1060, 433, 40, 3, 0],
+  [900, 414, 30, 2, 0],
 ];
 
 const TREES: Tree[] = (() => {
@@ -110,9 +110,9 @@ const TREES: Tree[] = (() => {
 const ROCKS: { x: number; y: number; s: number; flip: boolean }[] = (() => {
   const rnd = seeded(42);
   const at: [number, number][] = [
-    [520, 300], [860, 262], [1190, 262], [300, 452], [140, 560], [652, 574], [1040, 486],
-    [1110, 790], [760, 884], [404, 604], [1290, 340], [540, 236], [1002, 640], [1220, 880],
-    [182, 886], [742, 660], [540, 520], [300, 760], [1236, 520],
+    [520, 395], [860, 371], [1190, 371], [300, 492], [140, 560], [652, 574], [1040, 513],
+    [1110, 790], [760, 884], [404, 604], [1290, 420], [540, 355], [1002, 640], [1220, 880],
+    [182, 886], [742, 660], [540, 535], [300, 760], [1236, 535],
   ];
   const loose = at
     .map(([x, y]) => ({ x, y, s: 0.42 + (y / MAP_H) * 0.62 + rnd() * 0.2, flip: rnd() < 0.5 }))
@@ -178,11 +178,11 @@ const TUFTS: [number, number, number][] = (() => {
 
 /** The main mountain's outline, left foot to right foot, over the summit. */
 const MOUNTAIN_EDGE =
-  'M-40 600L40 548L104 508L160 446L206 370L254 318L300 252L346 190L392 128L420 92L446 112L470 136L500 150L534 138L568 154L606 140L650 132L700 118L748 108L800 92L850 84L898 66L948 50L986 34L1012 22L1040 44L1072 62L1106 92L1146 112L1186 140L1226 166L1274 196L1330 236L1396 274L1458 316L1530 350L1640 398V900H-40Z';
+  'M-40 600L40 552L104 527L160 488L206 440L254 407L300 365L346 325L392 278L420 242L446 262L470 286L500 300L534 288L568 303L606 290L650 282L700 268L748 258L800 242L850 234L898 216L948 200L986 184L1012 172L1040 194L1072 212L1106 242L1146 262L1186 290L1226 310L1274 329L1330 355L1396 379L1458 405L1530 427L1640 457V900H-40Z';
 
 /** Where the meadows start, across the mountain. */
 const GRASS_EDGE =
-  'M-40 572C10 552 60 560 112 548C160 536 180 552 204 540L222 548C250 520 290 486 330 470C380 450 420 444 470 426C510 412 530 430 556 438C566 410 640 404 700 398C760 392 800 380 850 372C900 364 940 380 1000 372C1060 364 1100 380 1150 392C1210 406 1250 414 1310 422C1380 430 1440 432 1500 442C1560 452 1600 458 1640 462V900H-40Z';
+  'M-40 572C10 555 60 560 112 552C160 545 180 555 204 547L222 552C250 535 290 513 330 503C380 490 420 486 470 475C510 466 530 478 556 483C566 465 640 461 700 457C760 453 800 446 850 441C900 436 940 446 1000 441C1060 436 1100 446 1150 453C1210 462 1250 467 1310 472C1380 478 1440 479 1500 485C1560 492 1600 495 1640 498V900H-40Z';
 
 /** Rolling knolls on the meadows, lit on top: [x, y, half-width, height]. */
 const KNOLLS: [number, number, number, number][] = [
@@ -431,55 +431,55 @@ export const MountainBackdrop = memo(function MountainBackdrop() {
       {/* The mountain: rock, its ridges and shadowed faces, then snow. */}
       <path d={MOUNTAIN_EDGE} fill={url('rock')} />
       <g fill="#3e3266" opacity="0.3">
-        <path d="M1012 22L1040 44L1072 62L1106 92L1146 112L1186 140L1226 166L1274 196L1330 236L1396 274L1458 316L1530 350L1640 398V560L1120 520L1070 330L1034 180Z" />
-        <path d="M420 92L446 112L470 136L500 150L470 250L430 330L404 220Z" />
-        <path d="M800 92L850 84L898 66L948 50L986 34L1012 22L966 130L910 210L884 150Z" opacity="0.45" />
-        <path d="M606 140L650 132L700 118L690 200L650 250L628 190Z" opacity="0.6" />
+        <path d="M1012 172L1040 194L1072 212L1106 242L1146 262L1186 290L1226 310L1274 329L1330 355L1396 379L1458 405L1530 427L1640 457V560L1120 535L1070 414L1034 319Z" />
+        <path d="M420 242L446 262L470 286L500 300L470 363L430 414L404 344Z" />
+        <path d="M800 242L850 234L898 216L948 200L986 184L1012 172L966 280L910 338L884 300Z" opacity="0.45" />
+        <path d="M606 290L650 282L700 268L690 332L650 363L628 325Z" opacity="0.6" />
       </g>
       <g stroke="#ffd9b0" strokeWidth="3" fill="none" opacity="0.6" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M1012 22L1034 180L1070 330" />
-        <path d="M420 92L404 220L430 330" />
-        <path d="M1012 22L966 130L910 210" />
-        <path d="M606 140L628 190L650 250" />
+        <path d="M1012 172L1034 319L1070 414" />
+        <path d="M420 242L404 344L430 414" />
+        <path d="M1012 172L966 280L910 338" />
+        <path d="M606 290L628 325L650 363" />
       </g>
       {/* Strata on the rock. */}
       <g stroke="#f3c6a4" strokeWidth="2.2" fill="none" opacity="0.4" strokeLinecap="round">
-        <path d="M760 160l40 -8l30 6M720 214l48 -10l22 4M860 190l40 -12M300 300l36 -8M340 250l30 -10M478 196l40 -6M560 260l34 -4l20 6M860 260l50 -10" />
+        <path d="M760 306l40 -5l30 4M720 341l48 -6l22 3M860 325l40 -8M300 395l36 -5M340 363l30 -6M478 329l40 -4M560 370l34 -3l20 4M860 370l50 -6" />
       </g>
       <g stroke="#4a3a66" strokeWidth="2.2" fill="none" opacity="0.32" strokeLinecap="round">
-        <path d="M1110 190l50 10M1150 250l60 14M1090 300l40 6M1200 320l50 14M1260 280l40 12" />
+        <path d="M1110 325l50 6M1150 363l60 9M1090 395l40 4M1200 408l50 9M1260 382l40 8" />
       </g>
       {/* Snow lingering in the gullies near the top. */}
       <g fill={url('snow')} opacity="0.9">
-        <path d="M934 112L944 104L930 150L916 196L910 192L922 150Z" />
-        <path d="M1088 98L1100 104L1120 150L1132 186L1124 188L1108 150Z" opacity="0.7" />
-        <path d="M868 90L878 88L862 120L846 150L842 146L856 118Z" />
-        <path d="M1150 118L1162 124L1190 160L1182 162L1164 140Z" opacity="0.7" />
-        <path d="M380 150L390 144L380 180L368 210L364 206L374 180Z" />
+        <path d="M934 262L944 254L930 300L916 329L910 327L922 300Z" />
+        <path d="M1088 248L1100 254L1120 300L1132 323L1124 324L1108 300Z" opacity="0.7" />
+        <path d="M868 240L878 238L862 270L846 300L842 296L856 268Z" />
+        <path d="M1150 268L1162 274L1190 306L1182 308L1164 290Z" opacity="0.7" />
+        <path d="M380 300L390 294L380 319L368 338L364 336L374 319Z" />
       </g>
-      <circle cx="1012" cy="100" r="180" fill={url('summit-glow')} />
+      <circle cx="1012" cy="250" r="180" fill={url('summit-glow')} />
       <g fill="#fffbe6">
         {[
-          [1092, 40, 1],
-          [930, 30, 0.8],
-          [1120, 120, 0.6],
-          [900, 96, 0.55],
+          [1092, 190, 1],
+          [930, 180, 0.8],
+          [1120, 270, 0.6],
+          [900, 246, 0.55],
         ].map(([x, y, k]) => (
           <path key={x} d="M0 -10C1 -3 3 -1 10 0C3 1 1 3 0 10C-1 3 -3 1 -10 0C-3 -1 -1 -3 0 -10Z" transform={`translate(${x} ${y}) scale(${k})`} />
         ))}
       </g>
       <path
-        d="M1012 22L1040 44L1072 62L1100 88L1084 96L1070 86L1056 110L1040 100L1026 132L1010 116L992 140L980 118L962 128L956 104L936 110L948 82L966 60L986 34Z"
+        d="M1012 172L1040 194L1072 212L1100 238L1084 246L1070 236L1056 260L1040 250L1026 282L1010 266L992 290L980 268L962 278L956 254L936 260L948 232L966 210L986 184Z"
         fill={url('snow')}
       />
-      <path d="M1012 22L1040 44L1072 62L1100 88L1084 96L1070 86L1056 110L1040 100L1026 132L1014 64Z" fill="#b6a2d8" opacity="0.55" />
-      <path d="M420 92L446 112L462 128L450 132L440 124L430 146L420 132L408 150L398 136L388 142L404 112Z" fill={url('snow')} />
-      <path d="M420 92L446 112L462 128L450 132L440 124L430 146L424 110Z" fill="#b6a2d8" opacity="0.5" />
+      <path d="M1012 172L1040 194L1072 212L1100 238L1084 246L1070 236L1056 260L1040 250L1026 282L1014 214Z" fill="#b6a2d8" opacity="0.55" />
+      <path d="M420 242L446 262L462 278L450 282L440 274L430 296L420 282L408 300L398 286L388 292L404 262Z" fill={url('snow')} />
+      <path d="M420 242L446 262L462 278L450 282L440 274L430 296L424 260Z" fill="#b6a2d8" opacity="0.5" />
 
       {/* The cliffs the steep ways climb. */}
-      <path d="M540 458L548 380L566 300L600 226L652 168L708 160L700 230L668 300L650 380L640 452Z" fill={url('cliff')} opacity="0.9" />
+      <path d="M540 495L548 446L566 395L600 348L652 311L708 306L700 351L668 395L650 446L640 492Z" fill={url('cliff')} opacity="0.9" />
       <g stroke="#4a3a5e" strokeWidth="2" opacity="0.35" strokeLinecap="round">
-        <path d="M570 440l6 -50M620 420l4 -60M600 320l10 -50M650 260l12 -50M680 200l6 -30" />
+        <path d="M570 484l6 -32M620 471l4 -38M600 408l10 -32M650 370l12 -32M680 332l6 -19" />
       </g>
 
       {/* The meadows, their knolls and the shade on the far side. */}
@@ -487,15 +487,15 @@ export const MountainBackdrop = memo(function MountainBackdrop() {
       {KNOLLS.map((k, i) => (
         <path key={i} d={knollPath(k)} fill={url('knoll')} />
       ))}
-      <path d="M1060 360C1090 460 1110 560 1180 680C1230 760 1260 840 1280 900H1640V440Z" fill={url('shade')} />
+      <path d="M1060 433C1090 497 1110 560 1180 680C1230 760 1260 840 1280 900H1640V484Z" fill={url('shade')} />
 
       {/* The waterfall's cliff, the fall and its pool, and the stream. */}
-      <path d="M204 380L276 336L296 420L294 524L210 546L194 452Z" fill="#6a5670" />
-      <path d="M204 380L240 360L236 546L210 546L194 452Z" fill="#b38c84" />
-      <path d="M204 380L276 336" stroke="#f0c6a4" strokeWidth="3" strokeLinecap="round" opacity="0.7" />
-      <path d="M234 352C238 420 234 480 240 552L262 552C256 480 262 420 258 348Z" fill={url('fall')} />
+      <path d="M204 446L276 418L296 471L294 537L210 551L194 492Z" fill="#6a5670" />
+      <path d="M204 446L240 433L236 551L210 551L194 492Z" fill="#b38c84" />
+      <path d="M204 446L276 418" stroke="#f0c6a4" strokeWidth="3" strokeLinecap="round" opacity="0.7" />
+      <path d="M234 428C238 471 234 509 240 555L262 555C256 509 262 471 258 426Z" fill={url('fall')} />
       <path
-        d="M240 356C244 420 240 480 246 550M250 354C252 420 248 480 254 550M256 352C258 420 256 480 260 548"
+        d="M240 431C244 471 240 509 246 554M250 429C252 471 248 509 254 554M256 428C258 471 256 509 260 552"
         stroke="#fff"
         strokeWidth="2.2"
         strokeDasharray="14 10"
@@ -509,11 +509,11 @@ export const MountainBackdrop = memo(function MountainBackdrop() {
       <path d={STREAM} stroke="#6fb0dc" strokeWidth="12" fill="none" strokeLinecap="round" />
       <path d={STREAM} stroke="#d4eef8" strokeWidth="3" fill="none" strokeDasharray="10 16" strokeLinecap="round" />
       <g fill="#fff" opacity="0.9">
-        <ellipse cx="238" cy="554" rx="17" ry="7" />
-        <ellipse cx="266" cy="553" rx="15" ry="6" />
-        <ellipse cx="252" cy="547" rx="11" ry="6" />
-        <circle cx="222" cy="546" r="4" opacity="0.6" />
-        <circle cx="282" cy="545" r="5" opacity="0.5" />
+        <ellipse cx="238" cy="556" rx="17" ry="7" />
+        <ellipse cx="266" cy="556" rx="15" ry="6" />
+        <ellipse cx="252" cy="552" rx="11" ry="6" />
+        <circle cx="222" cy="551" r="4" opacity="0.6" />
+        <circle cx="282" cy="550" r="5" opacity="0.5" />
       </g>
 
       {/* The lake in the first fork's loop, with the summit in it. */}

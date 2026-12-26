@@ -32,6 +32,7 @@ export interface WatchGame<Q, A> {
   name: string;
   how: string;
   controls: string;
+  tips?: string[];
   rounds: number;
   /** The round's question, from the minigame's seed and the round (0 first): the same on every page. */
   question(seed: number, round: number): Q;
@@ -141,7 +142,9 @@ export function watchGame<Q, A>(game: WatchGame<Q, A>): Minigame<WatchData, Watc
     name: game.name,
     how: game.how,
     controls: game.controls,
-    players: { min: 2, max: 24 },
+    tips: game.tips,
+    // One is enough (The Library); Quest's rounds take two at least.
+    players: { min: 1, max: 24 },
     round: true,
     duel: true,
     runsOn: 'server',

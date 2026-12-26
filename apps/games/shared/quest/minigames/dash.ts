@@ -38,7 +38,13 @@ export const dash = scoreRace({
   id: 'dash',
   name: 'Dash Race',
   how: 'Find the stairs, grab the gold, mind the monsters. Out of hearts and you’re out. The last one standing wins, or the most points at 45 seconds.',
-  controls: 'Tap the arrows, or tap the board where you want to go',
+  controls: 'Swipe or use the pad; tap the hourglass to wait',
+  tips: [
+    'Every floor down fills your hearts again, so the stairs are your best friend.',
+    'Gold scores, and so does every floor down: 100 each.',
+    'Everyone gets the same floors, so the quickest diver usually wins.',
+    'If time runs out, the most points wins.',
+  ],
   runMs: DASH_RUN_MS,
   maxScore: DASH_MAX_SCORE,
 });

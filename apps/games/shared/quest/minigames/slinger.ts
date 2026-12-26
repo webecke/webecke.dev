@@ -28,6 +28,12 @@ export const slinger = scoreRace({
   name: 'Slinger Race',
   how: 'Draw the runes the creatures carry to strip them off. Out of hearts and you’re out. The last one standing wins, or the top score at 45 seconds.',
   controls: 'Draw a line, a circle or a V on the field',
+  tips: [
+    'Creatures carry a stack of runes. Draw the one in front to strip it.',
+    'Clear a wave to get a lost heart back.',
+    'One rune strips every creature showing it, for more points. Big, clear shapes read best.',
+    'If time runs out, the top score wins.',
+  ],
   runMs: SLINGER_RUN_MS,
   maxScore: SLINGER_MAX_SCORE,
 });

@@ -121,14 +121,20 @@ picked, and opens once the host's Settings fit.
    then the die. Tap to stop it. The TV shows the roll and your piece moving. At a fork,
    your phone asks which way: each way is a letter in a colored badge (A, B), and the TV
    draws a big arrow down the start of each way with the same badge, so everyone can see
-   which is which. A turn has 20 seconds to roll, or the die rolls itself.
+   which is which. A turn has 30 seconds to roll, or the die rolls itself, and 30 seconds
+   to pick a way at a fork, or it takes the first way.
 3. **The space you land on does its thing** (see "Goat Mountain"). Passing a Shop stops
-   you there to decide. **Reaching the Box** (passing or landing on its space) with enough
-   marbles stops you there too: your phone shows **Buy the Box (20 marbles)** and **Skip**,
-   and the TV shows the offer (who, what it costs, what they have and what they'd have
-   left) so the room sees the moment. In a team, whoever is rolling decides. It has the
-   same 15 seconds as a fork or the Shop, and time's up buys it: Boxes win the game. Then
+   you there to decide (30 seconds). **Reaching the Box** (passing or landing on its
+   space) with enough marbles stops you there too: your phone shows **Buy the Box (20
+   marbles)** and **Skip**, and the TV shows the offer (who, what it costs, what they have
+   and what they'd have left) so the room sees the moment. In a team, whoever is rolling decides. It has the
+   same 30 seconds as a fork or the Shop, and time's up buys it: Boxes win the game. Then
    you walk on with the steps you had left. Without the marbles, nothing stops you.
+   **Every one of these clocks warns as it runs out** (`src/games/quest/countdown.ts`): the
+   TV gives a double beep at 10 seconds, a beep each second for the last 5 (each a little
+   higher) and a short buzz at 0 if nobody chose; the phone that must choose buzzes at 10
+   and at 5 (where phones can, and not with buzzing turned off), and its seconds go red and
+   pulse for the last 5. Phones make no sound. A goat nobody holds gets none of it.
 4. **The minigame.** The TV shows its name, a one-line how-to, the controls, who's ready
    and that it's waiting for the host; phones say Ready ("2 of 4 ready · waiting for Ann
    to start"). There's no clock: it starts once everyone playing is ready, or when the host
@@ -181,13 +187,14 @@ fork has a short, steep way (fewer spaces, more Thorns) and a long, easy one.
 offered a Box: buy it or skip it, then go back to the start. Arrive with less and you go
 back to the start anyway, with your marbles. Land right on the summit (no steps left) and
 it pays 10 marbles first, so 10 can be enough to buy. Steps left over keep going from the
-start: a 6 with 4 to go at the summit walks 4 more from the bottom. The slide down isn't a
-landing, so it doesn't pay Start's marbles. So a climb is only worth making if you saved up, and "two spaces from the top
+start: a 6 with 4 to go at the summit walks 4 more from the bottom, and gets nothing for the
+slide. A goat that ends its move right on the summit lands on Start at the bottom, so it gets
+Start's 8 marbles too, once it's down (after the summit's 10 and the Box offer). So a climb is only worth making if you saved up, and "two spaces from the top
 with 14 marbles" is a real worry. Buying one tears the Box open on the TV: inside, a Box.
 
 | Space | What it does |
 | --- | --- |
-| **Start** | +8 marbles for landing on it (not for passing it, or starting there) |
+| **Start** | +8 marbles for landing on it (not for passing it, or starting there). On Goat Mountain, ending a move right on the summit counts: you slide down and land on Start |
 | **Marbles** | +3 marbles |
 | **Thorns** | −3 marbles (never below 0) |
 | **Power-up** | A random power-up, free |
@@ -195,7 +202,7 @@ with 14 marbles" is a real worry. Buying one tears the Box open on the TV: insid
 | **Duel** | Pick another piece to duel (see "Duels") |
 | **Surprise** | A card from the Surprise deck, shown on the TV |
 | **Fork** | Pick a way |
-| **Box space** | The summit, a beach, a room: +10 marbles for landing on it, the Box there or not; the Box is offered here when it's here |
+| **Box space** | The summit, a beach, a room: +10 marbles for landing on it, the Box there or not; the Box is offered here when it's here. It looks the same on every map: a gold tile with a cardboard box on it |
 
 **Surprise cards** are short and happen to everyone or to you: a marble shower (everyone
 +2), a rockslide (back 3 spaces), a gust (swap places with a random goat), a gift (give 5
@@ -267,7 +274,8 @@ when we first play it.
 
 ## Duels
 
-**Land on a Duel space** and you pick another piece and the stakes:
+**Land on a Duel space** and you pick another piece and the stakes (30 seconds, the same
+as a fork or the Shop):
 
 - **Marbles:** 10 of theirs against 10 of yours.
 - **A Box:** only if you both have one. The loser gives one Box to the winner.
@@ -299,10 +307,22 @@ wheel of minigames on the TV spins and lands on it before its intro card; phones
 only once it lands. The intro card has no clock: the host starts the minigame (or it starts
 once everyone playing is ready), and can skip it for another, when the wheel spins again.
 
-**Practice.** On the intro card, anyone who doesn't know a minigame can tap Practice and
-play it on their own phone while the others get ready: the minigame's own rules, run on
-that phone with dice of its own, so it's never a preview of the real one. It doesn't count,
-nobody else sees it, and the TV doesn't change. It ends when the minigame starts.
+**Practice.** On the intro card, anyone playing the minigame can tap Practice, and the
+whole room goes into practice: a Practice banner across the top of every phone and the TV,
+and an End practice button for everyone in the game. Each phone playing it plays its own
+run, with Play again: the minigame's own rules, run on that phone with dice of its own, so
+it's never a preview of the real one, against the computer where it needs someone else.
+Nothing counts and nothing goes on the board; those sitting it out and the TV just see that
+the room is practicing. While it's on, Start, I'm ready and A different minigame wait (the
+host can still pause). Anyone tapping End practice takes everyone back to the intro card,
+with who's ready as it was (if the last one not ready left meanwhile, it starts then). A
+phone that reloads comes back into practice, and practice rolls nothing, so the real
+minigame is the same either way.
+
+**How to play.** The intro card's **?** opens how to play it: its line on how, the
+controls, how places pay in Quest and a few tips (each minigame's `tips`). The TV's intro
+has a box along the bottom that shows the same lines one at a time, a new one every 5
+seconds, and holds while the party is paused.
 
 | Kind | How it works | First ones |
 | --- | --- | --- |
@@ -312,6 +332,7 @@ nobody else sees it, and the TV doesn't change. It ends when the minigame starts
 | **Duels** | Two players, a timer on every turn, the board on the TV | Connect 4, Dots and Boxes (3×3), Filler (7×7) and Tack (classic; a tie is played again, up to 3 boards), with 3 seconds a move (run out and a careless move is played for you) |
 | **Watch** | The TV shows something, phones answer, three or so rounds. Closest or quickest scores most | Stop the Clock, Follow the Box, Count the Flock, Copycat |
 | **Two sides** | The room splits into two sides of whole teams | Sol & Nox (pairs race a short level) |
+| **Quest's own** | Made for Quest, with no game behind them | Quick Draw (tap on GO), Rock Paper Scissors (a knockout: pairs play a best of 3, all at once, and winners play winners until one is left; a bye for an odd one out; the rest place by the round they went out in, then games won) |
 
 Score races and puzzle races are where most minigames will come from cheaply: those games
 already build a run or a puzzle from a seed, so the same seed gives everyone the same game.
@@ -330,6 +351,40 @@ show). It's a family game.
 
 **While a minigame runs,** everyone in it sees its own screens. Anyone not in it (the
 others during a duel, or people watching) sees it on the TV.
+
+## The Library
+
+**The Library** is Quest's minigames on their own, to study up for a Quest or try one out:
+no board, no dice, no Shop or Box, no marbles and no wins. The host picks it at the top of
+Quest's settings (Full Quest, the default, or The Library) and opens it with Open The
+Library. It needs the TV, like Quest, but **one person is enough** (Full Quest needs two).
+The map, rounds, teams and Bonus Boxes don't apply, so they're hidden; everyone is their
+own piece, for a color, up to 8.
+
+- **The host's phone** has **Spin the wheel** and, under it, **every minigame**: its icon,
+  name and how to play. One that doesn't fit how many are here is greyed out, with why
+  (Dial needs 3). A duel-only minigame (none yet) with more than two here asks the host who
+  plays, or picks two at random. Everyone else's phone shows the same list to read while
+  the host picks.
+- **Spin the wheel** spins Quest's wheel on the TV, picking from every minigame that fits,
+  the ones not played yet first, so they all come up before any comes again. A minigame
+  picked from the list counts as played too.
+- **A minigame plays as in Quest:** its intro card (how to play, I'm ready, the host's
+  Start, Practice, and the host's A different minigame, which goes back to the list), the
+  minigame, then its places on the TV and every phone. The host gets **Play again** (the
+  same minigame, a fresh seed) or **Pick another**.
+- **The TV** shows "The Library", the room's code, every minigame (greyed where it doesn't
+  fit) and who's here, then the wheel, the intro, the minigame and its places.
+- **One player:** a score race runs until you're out (or time's up), and a puzzle race
+  until you've solved it (or time's up). Quick Draw, the speed duels (against the
+  computer) and the watch games play as they do with more. With two or more, everything
+  is as in Quest.
+- **Coming and going:** anyone who joins the room is in the list and plays the next
+  minigame (one who joins mid-minigame watches it); anyone who leaves is gone from it. If
+  the minigame in its intro no longer fits, it's back to the list; a duel whose player left
+  gets someone else. The host can go **Back to Quest setup** (to play the full Quest with
+  whoever's here) or **Leave The Library**.
+- **Nothing counts:** the room records no winner or history for it.
 
 ## People coming and going
 
@@ -438,7 +493,9 @@ Small changes inside `apps/games/` (`shared/party/`, `worker/party/`), each test
 
 - **TV:** first the pick step (above). Then the map with every piece, the Box, a scoreboard down the side (Boxes, marbles,
   power-ups) and the round. During a minigame, the minigame's TV screen with the Quest
-  strip.
+  strip. Its clocks beep as they run out: a score or puzzle race's time (not one with no
+  clock, like Buzzy Bee's), a watch game's answer time, and Dial's clue and tuning; a speed
+  duel's 3 seconds a move doesn't, or it would beep all game.
 - **Phone:** first the pick step. Then your piece's marbles, Boxes, power-ups and place; on your turn, power-ups,
   the die and the fork; the Shop, the Box (Buy or Skip) and the Duel when you reach them; Ready on the
   intro card (or that you're sitting it out), and the host's Start; then the minigame's

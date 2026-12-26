@@ -128,7 +128,7 @@ export function Picking({
 }
 
 /** The room's code, big, for anyone still to join. */
-function JoinCode({ code, joinAt }: { code: string; joinAt: string }) {
+export function JoinCode({ code, joinAt }: { code: string; joinAt: string }) {
   return (
     <div className="flex shrink-0 flex-col items-center rounded-[1.8rem] bg-[#1b0f36]/80 px-[2.2rem] pt-[0.8rem] pb-[1rem] text-center ring-1 ring-white/20">
       <span className="text-[1.4rem] text-white/80">Join at {joinAt}</span>

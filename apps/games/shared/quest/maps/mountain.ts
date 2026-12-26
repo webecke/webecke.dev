@@ -1,7 +1,9 @@
 /**
  * Goat Mountain, the first map (docs/quest.md, "Goat Mountain"): a line. The trail
  * zigzags up the mountain's face: right along the meadow, back left across the middle,
- * then right again to the summit, where the Box waits.
+ * then right again to the summit, where the Box waits. The summit sits on the slope
+ * under the peak, not at the map's top, so the goats there and the Box stay clear of the
+ * TV's header (`tests/quest-camera.test.ts`).
  *
  * Twenty steps from the start to the summit the long ways, sixteen the short ones. Each
  * fork's `next[0]` is the short, steep way (two spaces, more Thorns) and `next[1]` the
@@ -35,22 +37,22 @@ const SPACES: [SpaceKind, number, number, number[]][] = [
   ['marbles', 1066, 694, [11]], // 10
   // The middle traverse, heading back left.
   ['shop', 960, 566, [12]], // 11
-  ['duel', 836, 500, [13]], // 12
-  ['marbles', 706, 468, [14]], // 13
-  ['fork', 586, 436, [15, 17]], // 14: the second fork
+  ['duel', 836, 522, [13]], // 12
+  ['marbles', 706, 502, [14]], // 13
+  ['fork', 566, 505, [15, 17]], // 14: the second fork
   // Steep: up the cliff.
-  ['thorns', 594, 346, [16]], // 15
-  ['thorns', 630, 262, [21]], // 16
+  ['thorns', 630, 450, [16]], // 15
+  ['thorns', 630, 366, [21]], // 16
   // Easy: out around the waterfall.
-  ['marbles', 470, 470, [18]], // 17
-  ['surprise', 368, 404, [19]], // 18
-  ['marbles', 380, 300, [20]], // 19
-  ['powerup', 492, 230, [21]], // 20
+  ['marbles', 462, 525, [18]], // 17
+  ['surprise', 360, 466, [19]], // 18
+  ['marbles', 384, 388, [20]], // 19
+  ['powerup', 500, 346, [21]], // 20
   // The ridge to the top.
-  ['marbles', 676, 186, [22]], // 21
-  ['duel', 796, 178, [23]], // 22
-  ['thorns', 908, 146, [24]], // 23
-  ['summit', 1010, 100, []], // 24
+  ['marbles', 690, 312, [22]], // 21
+  ['duel', 800, 300, [23]], // 22
+  ['thorns', 906, 284, [24]], // 23
+  ['summit', 1010, 250, []], // 24
 ];
 
 const spaces: Space[] = SPACES.map(([kind, x, y, next], id) => ({ id, kind, x, y, next }));

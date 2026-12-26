@@ -70,6 +70,12 @@ export const dial: Minigame<DialData, DialMessage> = {
   name: 'Dial',
   how: 'One of you sees the signal and gives a clue. Everyone else tunes to it. Closest wins.',
   controls: 'Drag the needle, then lock it in',
+  tips: [
+    'The clue giver’s place depends on how close the room gets, so give a clue that helps.',
+    'Closest needle wins. Right on scores 5, then 3, 2 and 1 further out.',
+    'Clue giver: think about how far along the dial it is, not just which end.',
+    'You can unlock and move your needle again until time’s up.',
+  ],
   players: { min: 3, max: 24 },
   round: true,
   duel: false,
