@@ -441,4 +441,63 @@ describe('in a party room', () => {
     expect(d.seats.map((s) => s.wins)).toEqual([0]);
     expect(d.history).toEqual([]);
   });
+
+  // Quest opens early, so its pick step and The Library replace the lobby: the host ends the
+  // party from the room's menu there, with the room's own end-party, as from the lobby.
+  describe('the host ends the party', () => {
+    const benPhone: Who = { secret: 'phoneBensecret0000', user: null, tv: false };
+    /** A room with Ann (host) and Ben, Quest picked (its pick step), and `go` to open The Library. */
+    function room(library: boolean) {
+      let d: RoomData = createRoom({ code: 'BRKEND', opener: ann, secret: annPhone.secret! }, { now: T, rand: ctx().rand });
+      const rc = (): RoomCtx => ({ now: T, rand: ctx().rand, online: new Set(d.seats.map((s) => s.key)), tvs: 1 });
+      const say = (who: Who, msg: ClientMessage) => applyMessage(d, who, msg, rc());
+      const ok = (who: Who, msg: ClientMessage) => {
+        const c = say(who, msg);
+        if ('error' in c) throw new Error(c.error);
+        d = c.data;
+      };
+      ok(benPhone, { t: 'join', name: 'Ben' });
+      ok(annPhone, { t: 'choose', activity: 'quest', settings: library ? LIBRARY : DEFAULT_SETTINGS });
+      if (library) ok(annPhone, act({ t: 'go' }));
+      return { d: () => d, ok, say, quest: () => d.now!.data as QuestData };
+    }
+    const ended = (d: RoomData) => {
+      expect(d.endedAt).toBe(T.toISOString());
+      expect(d.now).toBeNull();
+      expect(d.seats.map((s) => s.wins)).toEqual([0, 0]);
+      expect(d.history).toEqual([]);
+    };
+
+    it('from Quest’s pick step: Ben can’t, Ann can', () => {
+      const r = room(false);
+      expect(r.quest().phase).toBe('pick');
+      expect(r.say(benPhone, { t: 'end-party' })).toEqual({ error: 'Only the host can end the party.' });
+      r.ok(annPhone, { t: 'end-party' });
+      ended(r.d());
+    });
+
+    it('from The Library’s list, the middle of a minigame, and its results', () => {
+      const list = room(true);
+      expect(list.quest().phase).toBe('library');
+      expect(list.say(benPhone, { t: 'end-party' })).toEqual({ error: 'Only the host can end the party.' });
+      list.ok(annPhone, { t: 'end-party' });
+      ended(list.d());
+
+      const playing = room(true);
+      playing.ok(annPhone, act({ t: 'play', id: 'quickdraw' }));
+      playing.ok(annPhone, act({ t: 'start' }));
+      expect(playing.quest().phase).toBe('minigame');
+      playing.ok(annPhone, { t: 'end-party' });
+      ended(playing.d());
+
+      const results = room(true);
+      results.ok(annPhone, act({ t: 'play', id: 'quickdraw' }));
+      results.ok(annPhone, act({ t: 'start' }));
+      const done = runOut(results.quest());
+      expect(done.phase).toBe('results');
+      const c = applyMessage({ ...results.d(), now: { ...results.d().now!, data: done } }, annPhone, { t: 'end-party' }, { now: T, rand: ctx().rand, online: new Set(['ann']), tvs: 1 });
+      if ('error' in c) throw new Error(c.error);
+      ended(c.data);
+    });
+  });
 });
