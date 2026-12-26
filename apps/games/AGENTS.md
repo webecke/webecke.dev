@@ -895,17 +895,20 @@ then marbles: they "won all the marbles".
   (`FACEOFF_MS`; the duel minigame's screens download meanwhile), then the two play a duel minigame. **Bonus Boxes** (an option) go to the
   minigame star, the marble finder and the duelist at the end.
 - **Minigames** (`shared/quest/minigames/`): each is a `Minigame` (`minigame.ts`: its rules
-  as plain functions, like an activity's, and its places). Quest's own are **Dial** (Tuned
-  In's one dial), **Quick Draw** (tap on GO; after it each phone says how you did, and
-  everyone's place) and **Rock Paper Scissors** (`rps`: a knockout. Each pair plays a best
+  as plain functions, like an activity's, and its places). Quest's own are **Quick Draw**
+  (tap on GO; after it each phone says how you did, and everyone's place) and **Rock Paper Scissors** (`rps`: a knockout. Each pair plays a best
   of 3, every pair at once, and winners play winners until one is left; an odd one out
   gets a bye, chosen from the seed and never the same person twice running when it can be
   helped. Both pick in secret within 5 seconds (out of time picks at random); a tie throws
   again, and after 3 tied throws in a game a coin toss settles it. No pick reaches anyone
   but its picker until both are in. The rest place by the round they went out in, then
   games won. The TV shows the round's matches, the stages to the final and who's still in;
-  the hands are `minigames/rps-art.tsx`). The rest are a game's rules fitted to a
-  **kit** (`shared/quest/kits/`, screens in `src/games/quest/kits/`), in a few lines each:
+  the hands are `minigames/rps-art.tsx`). Dial (Tuned In's one dial) was one too, until it
+  was taken out of Quest; Tuned In keeps its dial. A game saved with a minigame since taken
+  out still loads (`upgrade` in `rules.ts`): it leaves the minigames played and the wheel,
+  and if it was the round's, picked or on, the round goes to another one's intro card for
+  the same lineup, with no payout for it (The Library goes back to the list). The rest are a
+  game's rules fitted to a **kit** (`shared/quest/kits/`, screens in `src/games/quest/kits/`), in a few lines each:
   - **Speed duel** (`speedDuel`): a table game's own rules with 3 seconds a move (out of
     time, a careless computer move is played for you; a tap that comes after, or out of
     turn, is let go quietly, not refused with an error). A duel is one board; a round pairs
@@ -1023,9 +1026,8 @@ then marbles: they "won all the marbles".
   3, 2, 1, your score only on your phone; a puzzle race is the puzzle, checked by its rules
   ("Solved!"); a speed duel is your board against the game's computer player on the same
   3-second clock; a watch game puts the TV's screen, small (`TvFrame`), over your answer;
-  Quick Draw and Dial are their phone screens (in Dial you tune to the computer's clue,
-  `computerClue`), and in Rock Paper Scissors you play a best of 3 against the computer
-  (`RPS_COMPUTER`, which picks at random). `tests/quest-practice.test.ts` plays every
+  Quick Draw is its phone screen, and in Rock Paper Scissors you play a best of 3 against
+  the computer (`RPS_COMPUTER`, which picks at random). `tests/quest-practice.test.ts` plays every
   minigame in practice.
 
   **How to play** (`src/games/quest/howto.ts`): every minigame has `tips` (a few short,
@@ -1070,7 +1072,7 @@ then marbles: they "won all the marbles".
   people come and go. Full Quest's round minigames still need 2 (`ROUND_LEAST`). The
   screens are `src/games/quest/Library.tsx` (`LibraryPhone`, `LibraryTv`, reusing
   `PhaseCard`, `MinigamePhone`, `MinigameTv` and the moments); `tests/quest-library.test.ts`.
-  The kits and Quick Draw take one player (`players.min: 1`): a score race played alone
+  Every minigame takes one player (`players.min: 1`; practice checks it): a score race played alone
   runs until you're out or time's up (`alone` in `kits/race.ts`), a puzzle race until you've
   solved it, a speed duel against the computer.
 - **People coming and going**: in the pick step, newcomers pick and leavers free their
@@ -1112,7 +1114,7 @@ then marbles: they "won all the marbles".
   **Countdown alerts** (`countdown.ts`, `tests/quest-countdown.test.ts`): every clock
   someone's choosing against (rolling, a fork, the Shop, the Box offer, the duel's pick of
   a rival) and the minigames' clocks on the TV (a race's time where it shows one, a watch
-  game's answer time, Dial's clue and tuning; not a speed duel's 3-second move clock) beep
+  game's answer time; not a speed duel's 3-second move clock) beep
   on the TV: a double beep at 10 seconds (skipped by a clock that starts under 10), a beep
   a second from 5 to 1, rising, and a buzz at 0 (`playCountdown`; a minigame's TV screen
   calls `useClockBeeps` from `minigames/types.tsx`). Each mark sounds once,
