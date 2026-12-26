@@ -204,6 +204,8 @@ export interface TurnCamera {
   fork: number | null;
   /** A bought Box on its way between two spots, or null. */
   deliver: { from: number; to: number } | null;
+  /** A goat sliding from one space to another (back down the mountain, a rockslide, a gust): both ends show. */
+  trip?: { from: number; to: number } | null;
 }
 
 /** What the TV's camera shows on a Quest board now: null for the whole map. */
@@ -215,6 +217,11 @@ export function questShot(map: QuestMap, c: TurnCamera): Shot | null {
       return s ? { x: s.x - 180, y: s.y - 190, w: 360, h: 230 } : null;
     };
     const show = [spot(c.deliver.from), spot(c.deliver.to)].filter((r): r is Rect => !!r);
+    return show.length ? { show, zoom: TURN_ZOOM } : null;
+  }
+  if (c.trip) {
+    // A slide is quick and can cross the map: frame where it starts and where it ends, and all between.
+    const show = [c.trip.from, c.trip.to].filter((id) => map.spaces[id]).map((id) => goatBox(map.spaces[id]!, 60));
     return show.length ? { show, zoom: TURN_ZOOM } : null;
   }
   if (c.piece === null) return null;

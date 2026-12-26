@@ -84,3 +84,26 @@ export function stepsFrom(map: QuestMap, from: number, both = false): number[] {
   }
   return out;
 }
+
+/**
+ * The shortest way from `from` to `to` following `next`, both ends included (the first way
+ * at a fork when two are as short), or null if `to` can't be reached.
+ */
+export function wayBetween(map: QuestMap, from: number, to: number): number[] | null {
+  const came = map.spaces.map(() => -1);
+  came[from] = from;
+  const todo = [from];
+  for (let i = 0; i < todo.length; i++) {
+    const at = todo[i]!;
+    if (at === to) break;
+    for (const n of map.spaces[at]!.next) {
+      if (came[n] !== -1) continue;
+      came[n] = at;
+      todo.push(n);
+    }
+  }
+  if (came[to] === -1 || came[to] === undefined) return null;
+  const out = [to];
+  while (out[0] !== from) out.unshift(came[out[0]!]!);
+  return out;
+}

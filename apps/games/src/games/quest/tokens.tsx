@@ -7,7 +7,7 @@
  * the token in the 100 × 108 square at the top, the base at y 108 to 118, and room above for
  * the bounce and a hat. On each map a token wears the map's outfit where it fits (`HAT_AT`).
  */
-import { useId, type ReactNode } from 'react';
+import { memo, useId, type ReactNode } from 'react';
 import { cn } from '@webecke/ui';
 import type { TokenId } from '../../../shared/quest/tokens';
 import { TOKEN_IDS } from '../../../shared/quest/tokens';
@@ -355,10 +355,47 @@ function Gradients({ ids, color }: { ids: string; color: string }) {
 }
 
 /**
+ * How a token is drawn on top of where it stands (`board/motion.ts`' `Pose`): lifted off
+ * the ground in token units (its shadow stays down and shrinks), squashed or stretched and
+ * leaning, all about the bottom of its base.
+ */
+export interface TokenPose {
+  lift: number;
+  sx: number;
+  sy: number;
+  tilt: number;
+}
+
+/** Where the token stands in its frame: the middle of the bottom of its base. */
+const FOOT = { x: 50, y: 118 };
+
+/** The token itself (base, body, hat), drawn once: a pose only moves it. */
+const TokenArt = memo(function TokenArt({ token, color, ids, outfit, active }: { token: TokenId; color: string; ids: string; outfit?: PieceOutfit; active?: boolean }) {
+  const hat = outfit ? HAT_AT[token] : undefined;
+  return (
+    <>
+      {active && <circle className="quest-piece-glow" cx={50} cy={62} r={60} fill={`url(#${ids}-glow)`} />}
+      {/* The base: a round plinth in the team's color. */}
+      <path d="M22 110V115A28 7 0 0 0 78 115V110Z" fill={shade(color, -0.4)} stroke={OUTLINE} strokeWidth={2} />
+      <ellipse cx={50} cy={110} rx={28} ry={7} fill={`url(#${ids}-base)`} stroke={OUTLINE} strokeWidth={2} />
+      <ellipse cx={45} cy={108.4} rx={13} ry={2.2} fill="#fff" opacity={0.35} />
+      <TokenBody token={token} color={color} ids={ids} />
+      {hat && outfit && (
+        <g transform={`translate(${hat.x} ${hat.y}) rotate(${hat.r}) scale(${hat.s})`}>
+          <Outfit outfit={outfit} color={color} />
+        </g>
+      )}
+    </>
+  );
+});
+
+/**
  * A team's token, standing on its base. `color` is any CSS hex (`colorFor(id).hex`); `name`
  * says whose it is to screen readers (left out, it's decoration). `size` is its width in
  * pixels (it's 1.46 times as tall: room for the bounce and a hat). `outfit` dresses it for
  * the map; `active` gives it a glow and a bounce (just the glow for people who reduce motion).
+ * `pose` lifts, squashes and tilts it as it hops (the board's pieces); while it's posed off
+ * the ground it doesn't bounce.
  */
 export function Token({
   token,
@@ -367,6 +404,7 @@ export function Token({
   size = 72,
   outfit,
   active,
+  pose,
   className,
 }: {
   token: TokenId;
@@ -375,34 +413,44 @@ export function Token({
   size?: number;
   outfit?: PieceOutfit;
   active?: boolean;
+  pose?: TokenPose;
   className?: string;
 }) {
   const ids = useId().replace(/:/g, '');
-  const hat = outfit ? HAT_AT[token] : undefined;
+  const moving = !!pose && (pose.lift > 0.5 || Math.abs(pose.sy - 1) > 0.01 || Math.abs(pose.tilt) > 0.3);
+  const r = (n: number) => Math.round(n * 100) / 100;
+  // The shadow shrinks and fades as the token rises.
+  const shadow = pose ? Math.max(0.45, 1 - pose.lift / 220) : 1;
   return (
     <svg
       viewBox="0 -16 100 146"
       width={size}
       height={size * 1.46}
-      className={cn('quest-piece block overflow-visible', active && 'quest-piece-active', className)}
+      className={cn('quest-piece block overflow-visible', active && !moving && 'quest-piece-active', className)}
       role={name ? 'img' : undefined}
       aria-label={name}
       aria-hidden={name ? undefined : true}
     >
       <Gradients ids={ids} color={color} />
-      <ellipse className="quest-piece-shadow" cx={50} cy={120} rx={30} ry={5.5} fill="#000" opacity={0.3} />
-      <g className="quest-piece-bob">
-        {active && <circle className="quest-piece-glow" cx={50} cy={62} r={60} fill={`url(#${ids}-glow)`} />}
-        {/* The base: a round plinth in the team's color. */}
-        <path d="M22 110V115A28 7 0 0 0 78 115V110Z" fill={shade(color, -0.4)} stroke={OUTLINE} strokeWidth={2} />
-        <ellipse cx={50} cy={110} rx={28} ry={7} fill={`url(#${ids}-base)`} stroke={OUTLINE} strokeWidth={2} />
-        <ellipse cx={45} cy={108.4} rx={13} ry={2.2} fill="#fff" opacity={0.35} />
-        <TokenBody token={token} color={color} ids={ids} />
-        {hat && outfit && (
-          <g transform={`translate(${hat.x} ${hat.y}) rotate(${hat.r}) scale(${hat.s})`}>
-            <Outfit outfit={outfit} color={color} />
-          </g>
-        )}
+      <ellipse
+        className="quest-piece-shadow"
+        cx={50}
+        cy={120}
+        rx={30 * shadow * (pose?.sx ?? 1)}
+        ry={5.5 * shadow}
+        fill="#000"
+        opacity={0.3 * shadow}
+      />
+      <g
+        transform={
+          moving
+            ? `translate(${FOOT.x} ${r(FOOT.y - pose!.lift)}) rotate(${r(pose!.tilt)}) scale(${r(pose!.sx)} ${r(pose!.sy)}) translate(${-FOOT.x} ${-FOOT.y})`
+            : undefined
+        }
+      >
+        <g className="quest-piece-bob">
+          <TokenArt token={token} color={color} ids={ids} outfit={outfit} active={active} />
+        </g>
       </g>
     </svg>
   );

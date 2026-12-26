@@ -486,7 +486,8 @@ describe('the Box on Treasure Isles', () => {
     d = { ...d, deck: ['rockslide'] };
     d = rollA(d, 3);
     expect(me(d).at).toBe(33);
-    expect(d.events.at(-1)).toMatchObject({ t: 'move', path: [2, 33] });
+    // Back along the way, space by space, in one slide.
+    expect(d.events.at(-1)).toMatchObject({ t: 'move', path: [2, 1, 0, 33], slide: true });
   });
 
   it('sends a rockslide back down the long way to the fork', () => {
