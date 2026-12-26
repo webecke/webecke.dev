@@ -1,11 +1,29 @@
 /**
  * Stop the Clock (shared/quest/minigames/stopclock.ts): the targets, the points, what a
- * phone may send, and a game where each phone's own time counts, not when it arrived.
+ * phone may send, the get-ready before Go (Hold your button, Ready, Set, Go), and a game
+ * where each phone's own time from Go counts, not when it arrived.
  */
 import { describe, expect, it } from 'vitest';
 import type { ActivityCtx, ActivitySeat, Looking } from '../shared/party/activity';
 import type { WatchData, WatchView } from '../shared/quest/kits/watch';
-import { CLOCK_FADE_MS, CLOCK_LATE_MS, CLOCK_MAX_MS, CLOCK_TARGETS, clockGap, clockPoints, clockTarget, parseClockMs, stopclock } from '../shared/quest/minigames/stopclock';
+import {
+  CLOCK_BEAT_MS,
+  CLOCK_FADE_MS,
+  CLOCK_GO_MS,
+  CLOCK_HOLD_MS,
+  CLOCK_LATE_MS,
+  CLOCK_LEAD_MS,
+  CLOCK_MAX_MS,
+  CLOCK_READY_MS,
+  CLOCK_TARGETS,
+  clockGap,
+  clockLetGo,
+  clockPoints,
+  clockStage,
+  clockTarget,
+  parseClockMs,
+  stopclock,
+} from '../shared/quest/minigames/stopclock';
 
 let t = Date.parse('2026-12-25T19:00:00Z');
 const ctx = (): ActivityCtx => ({ now: new Date(t), rand: () => 0.25 });
@@ -64,18 +82,68 @@ describe('Stop the Clock', () => {
     expect(clockGap(8_000, 60_000)).toBe(CLOCK_LATE_MS);
   });
 
-  it('takes answers during the show, timed by the phone, and pays the closest', () => {
+  it('opens each show with Hold your button, then Ready, Set and Go, a beat each', () => {
+    expect(CLOCK_LEAD_MS).toBe(CLOCK_HOLD_MS + 2 * CLOCK_BEAT_MS);
+    const q = { goAt: CLOCK_LEAD_MS };
+    expect(clockStage(q, 0)).toBe('hold');
+    expect(clockStage(q, CLOCK_HOLD_MS - 1)).toBe('hold');
+    expect(clockStage(q, CLOCK_HOLD_MS)).toBe('ready');
+    expect(clockStage(q, CLOCK_HOLD_MS + CLOCK_BEAT_MS - 1)).toBe('ready');
+    expect(clockStage(q, CLOCK_HOLD_MS + CLOCK_BEAT_MS)).toBe('set');
+    expect(clockStage(q, CLOCK_LEAD_MS - 1)).toBe('set');
+    // The stopwatch starts on Go: 0.00 then.
+    expect(clockStage(q, CLOCK_LEAD_MS)).toBe('go');
+    expect(clockStage(q, CLOCK_LEAD_MS + CLOCK_GO_MS - 1)).toBe('go');
+    expect(clockStage(q, CLOCK_LEAD_MS + CLOCK_GO_MS)).toBe('run');
+    expect(clockStage(q, 60_000)).toBe('run');
+    // A page that's early (a view before the show) is still getting ready.
+    expect(clockStage(q, -500)).toBe('hold');
+  });
+
+  it('counts a hold from Go: letting go before it, or while the digits show, means hold again', () => {
+    const q = { fadeAt: CLOCK_FADE_MS };
+    expect(clockLetGo(q, -2_000)).toBe('wait');
+    expect(clockLetGo(q, -1)).toBe('wait');
+    expect(clockLetGo(q, 0)).toBe('soon');
+    expect(clockLetGo(q, CLOCK_FADE_MS - 1)).toBe('soon');
+    expect(clockLetGo(q, CLOCK_FADE_MS)).toBe(CLOCK_FADE_MS);
+    expect(clockLetGo(q, 9_876.6)).toBe(9_877);
+  });
+
+  it('puts the get-ready inside the show, so nothing is cut off', () => {
+    let d = stopclock.start(seats('Ann', 'Ben'), ctx());
+    // "Round 1 of 3", short: the show has its own get-ready.
+    expect(d.showAt - t).toBe(CLOCK_READY_MS);
+    d = step(d);
+    for (let r = 0; r < 3; r++) {
+      expect([d.phase, d.round]).toEqual(['show', r]);
+      const target = clockTarget(d.seed, r);
+      // The get-ready, the target, and the time to let go late, all within the show.
+      expect(d.showEnd - d.showAt).toBe(CLOCK_LEAD_MS + target + CLOCK_LATE_MS);
+      expect(view(d, 'ann').showMs).toBe(CLOCK_LEAD_MS + target + CLOCK_LATE_MS);
+      // The longest hold that counts fits the show after Go.
+      expect(d.showAt + CLOCK_LEAD_MS + CLOCK_MAX_MS).toBeGreaterThanOrEqual(d.showEnd);
+      // Answers stay open right to the end of the show (and a moment past it).
+      t = d.showEnd;
+      d = send(d, 'ann', target + CLOCK_LATE_MS);
+      expect(d.answers.ann).toBeDefined();
+      d = step(step(d));
+      if (r < 2) d = step(d);
+    }
+  });
+
+  it('takes answers during the show, timed by the phone from Go, and pays the closest', () => {
     let d = stopclock.start(seats('Ann', 'Ben', 'Cat'), ctx());
     expect(view(d).clue).toBeNull();
     d = step(d);
     expect(d.phase).toBe('show');
     const target = clockTarget(d.seed, 0);
-    expect(view(d, 'ann').clue).toEqual({ target, fadeAt: CLOCK_FADE_MS });
+    expect(view(d, 'ann').clue).toEqual({ target, fadeAt: CLOCK_FADE_MS, goAt: CLOCK_LEAD_MS });
     expect(view(d, 'ann').truth).toBeNull();
-    expect(d.showEnd - d.showAt).toBe(target + CLOCK_LATE_MS);
+    expect(d.showEnd - d.showAt).toBe(CLOCK_LEAD_MS + target + CLOCK_LATE_MS);
 
-    // Ann's phone says she let go right on time; it arrives half a second later.
-    t = d.showAt + target + 500;
+    // Ann's phone says she let go right on time, from Go; it arrives half a second later.
+    t = d.showAt + CLOCK_LEAD_MS + target + 500;
     d = send(d, 'ann', target);
     // Ben was 0.4 s early.
     d = send(d, 'ben', target - 400);
@@ -92,7 +160,7 @@ describe('Stop the Clock', () => {
 
   it('reveals as soon as everyone has let go', () => {
     let d = step(stopclock.start(seats('Ann', 'Ben'), ctx()));
-    t = d.showAt + 9_000;
+    t = d.showAt + CLOCK_LEAD_MS + 9_000;
     d = send(d, 'ann', 9_000);
     expect(d.phase).toBe('show');
     d = send(d, 'ben', 9_100);
@@ -105,7 +173,7 @@ describe('Stop the Clock', () => {
       d = step(d);
       expect([d.phase, d.round]).toEqual(['show', r]);
       const target = clockTarget(d.seed, r);
-      t = d.showAt + target;
+      t = d.showAt + CLOCK_LEAD_MS + target;
       d = send(d, 'ann', target + 50);
       d = send(d, 'ben', target + 700);
       d = step(d);

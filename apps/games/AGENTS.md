@@ -970,12 +970,23 @@ then marbles: they "won all the marbles".
     your phone at the reveal (`mine`; it and the points list's `label` get the answer's
     points too, for a game that says where they came from), and a game whose show the answer could be worked out from gives
     phones a `playerClue` instead (only TVs get the `clue`); the answer time and the
-    reveal can be longer, or follow the question (`answerMs`, `revealMs`). **Stop the
-    Clock** (`stopclock`): the TV's stopwatch counts up to a target (7 to 13 seconds,
-    longer each round), its digits vanish after 3 seconds, and everyone holds a button
-    and lets go on the target. Each phone times its own hold; within 0.1 seconds scores
-    5, then 3, 2 and 1 out to a second. At the reveal a timeline shows where everyone
-    let go. **Count the Flock** (`flock`): goats bound across a meadow on the TV for
+    reveal can be longer, or follow the question (`answerMs`, `revealMs`); a show that
+    counts itself in can shorten "Round 2 of 3" (`readyMs`) and drop its 3, 2, 1 on the TV
+    (`readyCount: false`), and a `Show` that says who's answered itself drops the kit's list
+    beside it (`ownAnswered`). `Show` and `Answer` get the minigame's `stream` (in a practice
+    run, a loop on the phone from its `Answer` to the small TV). **Stop the
+    Clock** (`stopclock`): each show opens with a get-ready on the show's own timeline
+    (`clockStage`): "Hold your button!" for 3 seconds, then Ready and Set a second each, and
+    the TV's stopwatch starts at 0.00 on Go (`goAt`, `CLOCK_LEAD_MS` into the show; the show
+    is the get-ready, the target and 3 seconds late), with a tick on Ready and Set and a
+    higher note on Go (Quest's `playNote`, a real TV only). It counts up to a target (7 to 13
+    seconds, longer each round), its digits vanish 3 seconds after Go, and everyone lets go
+    of their button on the target. Phones say "Hold the button now!" until it's held, and
+    stream it (`{ r: round, h: 1 }`, again every second) so the TV lights each face that's
+    holding, then a check once they've let go. Each phone times its own hold from Go; letting
+    go before Go or while the digits show asks you to hold again (`clockLetGo`), and pressing
+    late is fine, still counted from Go. Within 0.1 seconds scores 5, then 3, 2 and 1 out to
+    a second. At the reveal a timeline shows where everyone let go. **Count the Flock** (`flock`): goats bound across a meadow on the TV for
     about 6 seconds, and everyone types how many; 3 rounds of about 8, 15 and 25, with
     sheep (and a dog) that don't count from round 2. The flock (each runner's lane, way,
     speed and start) comes from the seed, every runner is wholly on screen for at least

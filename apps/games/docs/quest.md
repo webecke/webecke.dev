@@ -346,8 +346,16 @@ Filler and Speed Tack), Tiles Race and Waddles Race.
 
 **Trust:** a puzzle race's winner can't be faked, because the server rebuilds the puzzle
 from the seed and checks the answer. A score race takes each phone's score on its word, as
-a TV-run game's result is today, and Stop the Clock each phone's own time (within the
-show). It's a family game.
+a TV-run game's result is today, and Stop the Clock each phone's own time (from Go,
+within the show). It's a family game.
+
+**Stop the Clock** opens every round with a get-ready, so nobody is caught out: the TV says
+**Hold your button!** (each face lights up as that phone's button goes down), then
+**Ready… Set… Go!**, and the stopwatch starts at 0.00 on Go. Phones show the same, in step:
+"Hold the button now!" until it's held, then Ready, Set and Go. Every hold is timed from Go.
+Letting go before Go, or in the 3 seconds the digits still show, doesn't count: the phone
+asks you to hold again. Someone who wasn't holding at Go can still press and let go on the
+target; their time counts from Go all the same.
 
 **While a minigame runs,** everyone in it sees its own screens. Anyone not in it (the
 others during a duel, or people watching) sees it on the TV.
