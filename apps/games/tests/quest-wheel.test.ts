@@ -50,9 +50,9 @@ describe('the minigame wheel', () => {
   });
 
   it('is the same for every TV: the same round, pick and start make the same wheel', () => {
-    const a = makeWheel({ pick: 'dial', fits: MINIGAME_IDS, round: 3, at: T0 });
-    expect(makeWheel({ pick: 'dial', fits: MINIGAME_IDS, round: 3, at: T0 })).toEqual(a);
-    expect(makeWheel({ pick: 'dial', fits: MINIGAME_IDS, round: 3, at: T0 + 1 })).not.toEqual(a);
+    const a = makeWheel({ pick: 'copycat', fits: MINIGAME_IDS, round: 3, at: T0 });
+    expect(makeWheel({ pick: 'copycat', fits: MINIGAME_IDS, round: 3, at: T0 })).toEqual(a);
+    expect(makeWheel({ pick: 'copycat', fits: MINIGAME_IDS, round: 3, at: T0 + 1 })).not.toEqual(a);
   });
 
   it('spins, slowing all the way, and stops exactly on the pick', () => {

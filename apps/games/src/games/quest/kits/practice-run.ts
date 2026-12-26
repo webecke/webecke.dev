@@ -10,9 +10,6 @@
 import type { ActivityChange, ActivityCtx, ActivitySeat, Looking } from '../../../../shared/party/activity';
 import type { Minigame } from '../../../../shared/quest/minigame';
 
-/** The seat of the computer, for a practice that needs someone else (Dial's clue). */
-export const PRACTICE_COMPUTER = 'practice:computer';
-
 /** This phone's own dice for a practice run. */
 export const practiceRand = (): number => Math.random();
 

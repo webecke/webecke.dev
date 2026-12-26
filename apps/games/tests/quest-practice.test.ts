@@ -6,14 +6,10 @@
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import type { Minigame } from '../shared/quest/minigame';
 import { MINIGAMES } from '../shared/quest/minigames/index';
-import { computerClue } from '../shared/quest/minigames/dial';
 import { waddlesPuzzle } from '../shared/quest/minigames/waddles';
 import type { RaceView } from '../shared/quest/kits/race';
-import { CLUE_MAX, DIAL_MAX, tidyClue } from '../shared/tuned/online';
-import { CARDS } from '../shared/tuned/cards';
-import { PRACTICE_COMPUTER, practiceLooking, practiceSend, practiceStart, practiceTick } from '../src/games/quest/kits/practice-run';
+import { practiceLooking, practiceSend, practiceStart, practiceTick } from '../src/games/quest/kits/practice-run';
 
 const APP = resolve(__dirname, '..');
 const T0 = Date.parse('2026-12-25T19:00:00Z');
@@ -25,12 +21,12 @@ function roomRand(start: number) {
 }
 
 const seedOf = (d: unknown) => (d as { seed?: number }).seed;
-/** Who a practice run starts with: you, and for Dial the computer giving the clue. */
-const practicePlayers = (game: Minigame) => (game.players.min > 2 ? ['ann', PRACTICE_COMPUTER] : ['ann']);
 
 describe.each(Object.values(MINIGAMES).map((g) => [g.id, g] as const))('practice: %s', (_id, game) => {
   it('plays to the end on one phone, with its clock and nobody touching it', () => {
-    const players = practicePlayers(game);
+    // Practice is you alone, so every minigame takes one player.
+    expect(game.players.min).toBe(1);
+    const players = ['ann'];
     let d = practiceStart(game, players, T0);
     let now = T0;
     for (let i = 0; i < 2000 && !game.result(d); i++) {
@@ -82,18 +78,6 @@ describe('practice by the rules', () => {
     const z = waddlesPuzzle((d as { seed: number }).seed);
     const c = practiceSend(game, d, 'ann', { t: 'solve', answer: z.solution.map((col, row) => row * z.size + col) }, T0 + 4000);
     expect('data' in c && (game.view(c.data, practiceLooking('ann', ['ann'], T0 + 4000)) as RaceView).you).toEqual({ score: 1, finished: true });
-  });
-});
-
-describe('Dial’s computer clue', () => {
-  it('is a clue the rules take, for every card and signal', () => {
-    for (const card of CARDS)
-      for (let signal = 0; signal <= DIAL_MAX; signal++) {
-        const clue = computerClue(card, signal);
-        expect(tidyClue(clue)).toBe(clue);
-        expect(clue.length).toBeLessThanOrEqual(CLUE_MAX);
-        expect(clue).not.toMatch(/\d/);
-      }
   });
 });
 
