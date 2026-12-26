@@ -516,7 +516,7 @@ describe('in a party room', () => {
   // party from the room's menu there, with the room's own end-party, as from the lobby.
   describe('the host ends the party', () => {
     const benPhone: Who = { secret: 'phoneBensecret0000', user: null, tv: false };
-    /** A room with Ann (host) and Ben, Quest picked (its pick step), and `go` to open The Library. */
+    /** A room with Ann (host) and Ben, Quest picked (its pick step), and Go to the Library to open it. */
     function room(library: boolean) {
       let d: RoomData = createRoom({ code: 'BRKEND', opener: ann, secret: annPhone.secret! }, { now: T, rand: ctx().rand });
       const rc = (): RoomCtx => ({ now: T, rand: ctx().rand, online: new Set(d.seats.map((s) => s.key)), tvs: 1 });
@@ -527,8 +527,8 @@ describe('in a party room', () => {
         d = c.data;
       };
       ok(benPhone, { t: 'join', name: 'Ben' });
-      ok(annPhone, { t: 'choose', activity: 'quest', settings: library ? LIBRARY : DEFAULT_SETTINGS });
-      if (library) ok(annPhone, act({ t: 'go' }));
+      ok(annPhone, { t: 'choose', activity: 'quest', settings: DEFAULT_SETTINGS });
+      if (library) ok(annPhone, act({ t: 'library' }));
       return { d: () => d, ok, say, quest: () => d.now!.data as QuestData };
     }
     const ended = (d: RoomData) => {
@@ -569,5 +569,16 @@ describe('in a party room', () => {
       if ('error' in c) throw new Error(c.error);
       ended(c.data);
     });
+  });
+});
+
+describe('The Library’s lists', () => {
+  it('lists every minigame once, A to Z by name', async () => {
+    const { LIBRARY_ORDER } = await import('../src/games/quest/Library');
+    const { MINIGAMES, MINIGAME_IDS } = await import('../shared/quest/minigames/index');
+    expect([...LIBRARY_ORDER].sort()).toEqual([...MINIGAME_IDS].sort());
+    const names = LIBRARY_ORDER.map((id) => MINIGAMES[id].name);
+    expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)));
+    expect(names).toContain('Rock Paper Scissors');
   });
 });

@@ -164,11 +164,14 @@ function Picker({ v, send, disabled }: { v: QuestView; send: Send; disabled: boo
   );
 }
 
+/** The minigames in The Library's lists, A to Z by name. */
+export const LIBRARY_ORDER: readonly MinigameId[] = [...MINIGAME_IDS].sort((a, b) => MINIGAMES[a].name.localeCompare(MINIGAMES[b].name));
+
 /** Every minigame: its icon, name and how to play; greyed, with why, when it doesn't fit `n` people. */
 function MinigameList({ n, onPick, disabled }: { n: number; onPick?: (id: MinigameId) => void; disabled?: boolean }) {
   return (
     <ul className="grid gap-2 sm:grid-cols-2" aria-label="Minigames">
-      {MINIGAME_IDS.map((id) => {
+      {LIBRARY_ORDER.map((id) => {
         const g = MINIGAMES[id];
         const Icon = minigameIcon(id);
         const why = libraryFit(id, n);
@@ -427,7 +430,7 @@ function TvLineup({ v, host }: { v: QuestView; host: string }) {
     <>
       {/* Three rows, however many minigames there are. */}
       <ul className="mt-[1.6rem] grid min-h-0 flex-1 content-center gap-[1rem]" style={{ gridTemplateColumns: `repeat(${Math.ceil(MINIGAME_IDS.length / 3)}, minmax(0, 1fr))` }} aria-label="Minigames">
-        {MINIGAME_IDS.map((id) => {
+        {LIBRARY_ORDER.map((id) => {
           const Icon = minigameIcon(id);
           const why = libraryFit(id, people.length);
           return (
