@@ -1078,6 +1078,7 @@ export function LoadoutDialog({
     <Dialog
       open={open}
       onClose={onClose}
+      className="sm:max-w-4xl"
       title={title ? `Build ${title.toLowerCase()}` : 'Build your deck'}
       description={`Pick ${size} cards. In battle you hold ${Math.min(HAND_SIZE, size)} at a time; playing one brings up the next.`}
       footer={
@@ -1094,7 +1095,7 @@ export function LoadoutDialog({
         </div>
       }
     >
-      <div className="mb-3 grid grid-cols-6 gap-1.5" aria-label="Your deck">
+      <div className="mb-3 grid grid-cols-6 gap-1.5 sm:gap-2 md:mx-auto md:w-full md:max-w-xl" aria-label="Your deck">
         {Array.from({ length: size }, (_, i) => {
           const f = chosen[i];
           return f ? (
@@ -1115,7 +1116,7 @@ export function LoadoutDialog({
           );
         })}
       </div>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-2 md:grid-cols-3">
         {FIGHTERS.map((f) => {
           const on = chosen.includes(f);
           const can = have.includes(f);
