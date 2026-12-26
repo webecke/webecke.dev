@@ -378,7 +378,7 @@ function AnswerForm({ prompt, n, of, index, send, disabled }: { prompt: string; 
 /** Who's still writing, and who's done. Never what. */
 function Writers({ g, big }: { g: GameView; big?: boolean }) {
   return (
-    <ul className={cn('grid gap-2', big ? 'grid-cols-4 gap-4' : 'grid-cols-2 sm:grid-cols-3')}>
+    <ul className={cn('grid gap-2', big ? 'grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-4' : 'grid-cols-2 sm:grid-cols-3')}>
       {g.players
         .filter((p) => !p.gone)
         .map((p) => {

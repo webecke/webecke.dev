@@ -512,7 +512,9 @@ chat.
   everyone as a card in their seat (the dead stay put; votes
   fill the accused red), and a column with what's happening now, the news, the graveyard
   and the rules (the winner and the whole story at the end). The page grows with the screen (`data-tv` on
-  `<html>` sets the root font size), keeps the screen awake and can go full screen. Each
+  `<html>` sets the root font size: `min(1.1vw, 1.955vh)`, 12 to 48px, in `src/styles.css`, so
+  every 16:9 TV from 720p to 4K shows the same layout, about 91 × 51 rem, and a short or
+  4:3 screen goes by whichever side is shorter; anything on a TV page is sized in rem), keeps the screen awake and can go full screen. Each
   time the game moves on (roles dealt, night falls, dawn, the vote, the Hunter, the Mayor,
   the end), a full-screen card (`Curtain.tsx`) shows for 5 to 10 seconds what just happened:
   who died and how, who the Doctor saved, a small line if the Bartender poured a drink,
@@ -1101,7 +1103,11 @@ then marbles: they "won all the marbles".
   (`HowToBox` in `moments/MinigameIntro.tsx`) that goes through the same lines, a long
   `how` in parts (`inParts`), one every `HOWTO_STEP_MS` (5 seconds) with a fade, on the
   screens' clock so it holds while paused; with it there, the card's middle is smaller so
-  it all fits a 1280×720 TV. A new minigame brings its own `tips`.
+  it all fits a 1280×720 TV. The faces of who's ready wrap in even rows (12 is 6 and 6, not
+  11 and 1: `moments/rows.ts`, `tests/quest-tv-fit.test.ts`). A minigame's icon is given
+  `size-full` inside a box of the right size, never sized through its svgs, so icons made
+  of several parts (Copycat's marbles, the hands, Waddles) stay in their square, here and
+  in The Library. A new minigame brings its own `tips`.
 
   **The layers** (`tests/quest-structure.test.ts` checks them): the spec and the kits know
   no game; a minigame fits one game to a kit; `minigames/index.ts` lists them all (the ids
@@ -1135,6 +1141,9 @@ then marbles: they "won all the marbles".
   people come and go. Full Quest's round minigames still need 2 (`ROUND_LEAST`). The
   screens are `src/games/quest/Library.tsx` (`LibraryPhone`, `LibraryTv`, reusing
   `PhaseCard`, `MinigamePhone`, `MinigameTv` and the moments); `tests/quest-library.test.ts`.
+  The TV's list is the title, one line under it, the room's code in the corner (once, as on
+  every TV screen) and every minigame in three rows that share the height left, with who's
+  here along the bottom.
   Practice there is full Quest's: the banner is `RoomPractice` and the TV's intro gets
   `practiceOnTv` (both in `QuestPages.tsx`), and the host's Back to Quest setup waits for
   End practice; `tests/quest-library-screens.test.ts` renders the phones and TV to check.
@@ -1168,7 +1177,8 @@ then marbles: they "won all the marbles".
   motion get steps: no arcs, squash or shuffling. The big moments fill the screen (`moments/`): the round
   card, whose turn it is, the **minigame wheel** (`Wheel.tsx`; see below), a minigame's intro (who's ready), the duel's face-off, a Box
   bought (`BoxBought` with the Box opening, `box.tsx`), the payout (people who tie share a step, each with their own column and purse;
-  a podium too wide for the screen shrinks to fit), and the final standings with any bonus Boxes. The payout leaves the
+  a podium too wide for the screen shrinks to fit), and the final standings with any bonus Boxes (one card per award, everyone who tied for it
+  sharing it, `awardGroups`; a tie for the win of more than 4 goes in smaller, even rows). The payout leaves the
   standings showing beside it: each person's marbles fall into their purse one by one, last place first and the winner
   last, and the purse's "+7" and their total in the standings tick up together as each lands (`moments/payoutPlan.ts`
   says when, well within `PAYOUT_MS`; `tests/quest-payout.test.ts`), then the rows slide to their new order. The TV's
