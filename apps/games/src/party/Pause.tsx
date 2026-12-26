@@ -22,18 +22,21 @@ const ROUND = 'pointer-events-auto rounded-full border-white/30 bg-black/55 text
 export function HostButtons({ send, disabled, pause, audio }: { send: Send; disabled: boolean; pause: boolean; audio: AudioLevels }) {
   const [sound, setSound] = useState(false);
   return (
-    // Over the Paused cover too, so the host can turn the sound down while everyone talks.
-    <div className="party-pause pointer-events-none fixed inset-x-0 z-[75] flex justify-center gap-2">
-      {pause && (
-        <Button size="icon" variant="outline" className={ROUND} aria-label="Pause the game" title="Pause the game" disabled={disabled} onClick={() => send({ t: 'pause' })}>
-          <Pause />
+    <>
+      {/* Over the Paused cover too, so the host can turn the sound down while everyone talks. */}
+      <div className="party-pause pointer-events-none fixed inset-x-0 z-[75] flex justify-center gap-2">
+        {pause && (
+          <Button size="icon" variant="outline" className={ROUND} aria-label="Pause the game" title="Pause the game" disabled={disabled} onClick={() => send({ t: 'pause' })}>
+            <Pause />
+          </Button>
+        )}
+        <Button size="icon" variant="outline" className={ROUND} aria-label="Sound" title="Sound" onClick={() => setSound(true)}>
+          <LevelIcon level={audio.master} />
         </Button>
-      )}
-      <Button size="icon" variant="outline" className={ROUND} aria-label="Sound" title="Sound" onClick={() => setSound(true)}>
-        <LevelIcon level={audio.master} />
-      </Button>
+      </div>
+      {/* Outside the row: a <dialog> inside it would inherit pointer-events: none, and its sliders couldn't be dragged. */}
       <SoundLevelsDialog open={sound} onClose={() => setSound(false)} audio={audio} send={send} disabled={disabled} />
-    </div>
+    </>
   );
 }
 
