@@ -39,7 +39,7 @@ import {
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { ClientMessage as RoomMessage, RoomView } from '../../../shared/party/online';
 import { MAX_POWER_UPS, POWER_UP_IDS, POWER_UPS, type PowerUpId } from '../../../shared/quest/items';
-import { MAP_H, MAP_IDS, MAP_W, stepsFrom, type QuestMap } from '../../../shared/quest/map';
+import { MAP_H, MAP_IDS, stepsFrom, type QuestMap } from '../../../shared/quest/map';
 import { MAPS } from '../../../shared/quest/maps/index';
 import { MINIGAMES, type MinigameId } from '../../../shared/quest/minigames/index';
 import {
@@ -67,7 +67,7 @@ import { useTimed } from '../../countUp';
 import { useFullscreen } from '../../tv';
 import { PowerUpIcon } from './art';
 import { ForkArrowBodies, ForkArrowHeads, QuestBoard, WayBadge } from './board/index';
-import { questShot } from './board/camera';
+import { BUBBLE_R, bubbleAt, questShot } from './board/camera';
 import { usePieces } from './board/usePieces';
 import { MAP_WORDS, wayDirection } from './maps';
 import { BoxReveal, TheBox } from './box';
@@ -388,15 +388,10 @@ function Board({ v, play, className }: { v: QuestView; play: Playback; className
 
 /** The spaces a roll still has to walk, in a bubble over the walking goat, counting down a hop at a time. */
 function StepsLeft({ x, y, left, color }: { x: number; y: number; left: number; color: string }) {
-  const r = 34;
-  // Over the goat's head; near the map's top (which the camera never goes past) it eases
-  // round to its side instead, pointing at it, so it stays on the board.
-  const over = y - PIECE_FOOT - r - 10;
-  const top = r + 12;
-  const s = Math.min(1, Math.max(0, (top - over) / 80));
-  const side = x > MAP_W - 240 ? -1 : 1;
-  const cx = x + side * s * (PIECE / 2 + r + 8);
-  const cy = Math.max(over, top);
+  const r = BUBBLE_R;
+  // Over the goat's head; near the map's top (where the camera stops) it eases round to
+  // its side instead, pointing at it, so it stays clear of the header.
+  const { cx, cy, s, side } = bubbleAt(x, y, PIECE_FOOT, PIECE / 2);
   return (
     <g transform={`translate(${r1(cx)} ${r1(cy)})`} aria-label={`${left} to go`} role="img" className="pointer-events-none">
       <path
