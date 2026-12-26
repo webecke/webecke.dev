@@ -1132,6 +1132,9 @@ then marbles: they "won all the marbles".
   people come and go. Full Quest's round minigames still need 2 (`ROUND_LEAST`). The
   screens are `src/games/quest/Library.tsx` (`LibraryPhone`, `LibraryTv`, reusing
   `PhaseCard`, `MinigamePhone`, `MinigameTv` and the moments); `tests/quest-library.test.ts`.
+  Practice there is full Quest's: the banner is `RoomPractice` and the TV's intro gets
+  `practiceOnTv` (both in `QuestPages.tsx`), and the host's Back to Quest setup waits for
+  End practice; `tests/quest-library-screens.test.ts` renders the phones and TV to check.
   Every minigame takes one player (`players.min: 1`; practice checks it): a score race played alone
   runs until you're out or time's up (`alone` in `kits/race.ts`), a puzzle race until you've
   solved it, a speed duel against the computer.

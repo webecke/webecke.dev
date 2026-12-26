@@ -386,6 +386,11 @@ here; everyone is their own piece, for a color, up to 8, whatever the teams.
   Start, Practice, and the host's A different minigame, which goes back to the list), the
   minigame, then its places on the TV and every phone. The host gets **Play again** (the
   same minigame, a fresh seed) or **Pick another**; nobody else is told what's next.
+- **Practice** is the whole room's, as in Quest (above): anyone playing the minigame taps
+  it, every phone gets the Practice banner with End practice, each phone playing it plays
+  its own run, those sitting a duel out are told the room is practicing, and the TV's
+  intro card says Practice. Until someone ends it, the host can't go back to the list or
+  to setup.
 - **The TV** shows "The Library", the room's code, every minigame (greyed where it doesn't
   fit) and who's here, then the wheel, the intro, the minigame and its places.
 - **One player:** a score race runs until you're out (or time's up), and a puzzle race

@@ -211,6 +211,28 @@ describe('the list', () => {
     d = send(d, 'ann', { t: 'endPractice' });
     expect(send(d, 'ann', { t: 'skip' }).phase).toBe('library');
   });
+
+  it('practices for the whole room, as in Quest: everyone’s view says so, and ending it keeps who’s ready', () => {
+    let d = library('Ann', 'Ben', 'Cat');
+    d = send(d, 'ann', { t: 'play', id: 'stopclock' });
+    d = send(d, 'ben', { t: 'ready' });
+    // Cat, who isn't the host, starts it for everyone.
+    d = send(d, 'cat', { t: 'practice' });
+    expect(d.phase).toBe('intro');
+    for (const seat of ['ann', 'ben', 'cat', null]) expect(view(d, looking(seat)).minigame).toMatchObject({ id: 'stopclock', practice: 'cat', ready: ['ben'] });
+    // Nothing starts or leaves the card while it's on: not Ready, not Start, not the host's Library buttons.
+    for (const [seat, msg] of [['ann', { t: 'ready' }], ['ann', { t: 'start' }], ['ann', { t: 'skip' }], ['ann', { t: 'menu' }], ['ann', { t: 'setup' }]] as const)
+      expect(apply(d, seat, seat === 'ann', msg, ctx(), 1)).toEqual({ error: 'Everyone’s practicing: end practice first.' });
+    // A second Practice changes nothing; anyone in the game can end it.
+    expect(send(d, 'ann', { t: 'practice' })).toEqual(d);
+    d = send(d, 'ben', { t: 'endPractice' });
+    expect(d.phase).toBe('intro');
+    for (const seat of ['ann', 'ben', 'cat', null]) expect(view(d, looking(seat)).minigame).toMatchObject({ practice: null, ready: ['ben'] });
+    d = send(d, 'ann', { t: 'ready' });
+    d = send(d, 'cat', { t: 'ready' });
+    expect(d.phase).toBe('minigame');
+    expect(view(d, looking('ann')).minigame?.practice).toBeNull();
+  });
 });
 
 describe('every minigame that one can play, played alone', () => {
@@ -405,6 +427,20 @@ describe('a duel in The Library', () => {
       d = leave(d, 'cat', ctx());
       expect(d.phase).toBe('library');
       expect(d.mg).toBeNull();
+    }));
+
+  it('practice: only its two start it, the rest see the room practicing, and anyone here ends it', () =>
+    asDuel(() => {
+      let d = library('Ann', 'Ben', 'Cat');
+      d = send(d, 'ann', { t: 'play', id, two: ['ann', 'ben'] });
+      expect(apply(d, 'cat', false, { t: 'practice' }, ctx(), 1)).toEqual({ error: 'Only those playing it can practice.' });
+      d = send(d, 'ben', { t: 'practice' });
+      expect(view(d, looking('cat')).minigame).toMatchObject({ practice: 'ben', players: ['ann', 'ben'], out: ['cat'] });
+      expect(view(d, looking(null)).minigame).toMatchObject({ practice: 'ben' });
+      // Cat has a piece in The Library, so Cat can end it too.
+      d = send(d, 'cat', { t: 'endPractice' });
+      expect(d.practice).toBeNull();
+      expect(d.phase).toBe('intro');
     }));
 });
 
