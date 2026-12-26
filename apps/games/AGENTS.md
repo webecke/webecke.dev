@@ -777,7 +777,10 @@ with the shelf's games going by while none is picked (`.party-marquee` in
     (`HostButtons` in `src/party/Pause.tsx`, the dialog `src/party/SoundLevels.tsx`) sets
     Volume, Music and Sound effects for every TV (`audio` in the room, `{ t: 'audio' }`;
     `docs/party.md`). It's there in the lobby and during any game, over the Paused cover
-    too, and hidden with Pause in full-screen play.
+    too, and hidden with Pause in full-screen play. The dialog stays outside the buttons'
+    `pointer-events-none` row, or a mouse or finger can't drag its sliders. A slider shows
+    the host's value as it moves, sends at most every 250 ms and once more when let go
+    (`src/party/soundDraft.ts`, `tests/party-sound-levels.test.ts`).
   - **Each TV's mute.** On a party TV every game's Sound button is the TV's own switch
     (`games:party:v1:tv-sound`, kept on that device), top right beside full screen on the
     lobby, Quest (its pick step, The Library, the board, minigames and the big moments),

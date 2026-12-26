@@ -8,6 +8,7 @@ import { Dialog } from '@webecke/ui';
 import { Volume1, Volume2, VolumeX } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { AUDIO_KEYS, type AudioLevels, type ClientMessage } from '../../shared/party/online';
+import { caughtUp, moved, shown, type Draft, type Level } from './soundDraft';
 
 type Send = (m: ClientMessage) => void;
 
@@ -48,17 +49,34 @@ function useThrottledSend(send: Send) {
   return { put, flush };
 }
 
-/** The room's sound as the host sets it: what each slider shows (theirs while they move it, then the room's). */
+/**
+ * The room's sound as the host sets it. Each slider shows the host's own value at once while
+ * they move it (./soundDraft.ts), and the room's level once the room has caught up.
+ * HostButtons renders this outside its `pointer-events-none` row: a <dialog> inherits
+ * pointer-events, so inside it a mouse or finger couldn't drag the sliders (only the keys could).
+ */
 export function SoundLevelsDialog({ open, onClose, audio, send, disabled }: { open: boolean; onClose: () => void; audio: AudioLevels; send: Send; disabled?: boolean }) {
-  const [draft, setDraft] = useState<Partial<AudioLevels>>({});
+  const [draft, setDraft] = useState<Draft>({});
+  // The sliders under a mouse button or finger now: they keep their draft whatever the room echoes.
+  const [held, setHeld] = useState<ReadonlySet<Level>>(new Set());
   const { put, flush } = useThrottledSend(send);
-  // Once the room has caught up with a slider, it shows the room's level again.
-  useEffect(() => {
-    setDraft((d) => {
-      const left = Object.fromEntries(Object.entries(d).filter(([k, v]) => audio[k as keyof AudioLevels] !== v));
-      return Object.keys(left).length === Object.keys(d).length ? d : left;
-    });
-  }, [audio]);
+  useEffect(() => setDraft((d) => caughtUp(d, audio, held)), [audio, held]);
+  const hold = (k: Level) => {
+    setHeld((h) => new Set(h).add(k));
+    // The press can end anywhere on the page, off the slider too.
+    const end = () => {
+      removeEventListener('pointerup', end);
+      removeEventListener('pointercancel', end);
+      flush();
+      setHeld((h) => {
+        const left = new Set(h);
+        left.delete(k);
+        return left;
+      });
+    };
+    addEventListener('pointerup', end);
+    addEventListener('pointercancel', end);
+  };
   const close = () => {
     flush();
     onClose();
@@ -67,7 +85,7 @@ export function SoundLevelsDialog({ open, onClose, audio, send, disabled }: { op
     <Dialog open={open} onClose={close} title="Sound" description="For every TV in the room. A TV can still mute itself with its own Sound button.">
       <div className="flex flex-col gap-5 pt-1">
         {AUDIO_KEYS.map((k) => {
-          const value = draft[k] ?? audio[k];
+          const value = shown(draft, audio, k);
           const id = `party-sound-${k}`;
           return (
             <div key={k} className="flex flex-col gap-1">
@@ -90,13 +108,13 @@ export function SoundLevelsDialog({ open, onClose, audio, send, disabled }: { op
                 disabled={disabled}
                 onChange={(e) => {
                   const v = Number(e.currentTarget.value);
-                  setDraft((d) => ({ ...d, [k]: v }));
+                  setDraft((d) => moved(d, k, v));
                   put(k, v);
                 }}
-                onPointerUp={flush}
+                onPointerDown={() => hold(k)}
                 onKeyUp={flush}
                 onBlur={flush}
-                className="accent-primary h-11 w-full cursor-pointer"
+                className="accent-primary focus-visible:ring-ring/60 h-11 w-full cursor-pointer touch-pan-y rounded-md outline-none focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-50"
               />
             </div>
           );
