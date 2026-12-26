@@ -75,6 +75,7 @@ import { Die, type DieFace } from './dice';
 import { Marble } from './marbles';
 import { PickPhone } from './Pick';
 import { WithPractice } from './Practice';
+import { screenPerf, screensHeld } from '../../party/clock';
 import { colorFor } from './props';
 import { TOKEN_NAMES, Token, TokenChip } from './tokens';
 import {
@@ -268,7 +269,7 @@ function BoxOnSpot({ map, space }: { map: QuestMap; space: number }) {
   );
 }
 
-/** 0 to 1 over `ms`, from when `run` changes; 1 at once for people who reduce motion. */
+/** 0 to 1 over `ms`, from when `run` changes; 1 at once for people who reduce motion. It holds while paused. */
 function useProgress(run: number, ms: number): number {
   const [t, setT] = useState(0);
   useEffect(() => {
@@ -277,10 +278,10 @@ function useProgress(run: number, ms: number): number {
       return;
     }
     setT(0);
-    const t0 = performance.now();
+    const t0 = screenPerf();
     let raf = 0;
-    const frame = (now: number) => {
-      const p = Math.min(1, (now - t0) / ms);
+    const frame = () => {
+      const p = Math.min(1, (screenPerf() - t0) / ms);
       setT(p);
       if (p < 1) raf = requestAnimationFrame(frame);
     };
@@ -1420,7 +1421,7 @@ function BigDie({ die }: { die: NonNullable<Playback['die']> }) {
   const [face, setFace] = useState<DieFace>(pick);
   useEffect(() => {
     if (!die.rolling) return;
-    const id = setInterval(() => setFace(pick()), 110);
+    const id = setInterval(() => !screensHeld() && setFace(pick()), 110);
     return () => clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [die.rolling, e.n]);

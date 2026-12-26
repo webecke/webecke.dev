@@ -1,7 +1,8 @@
 /** Pieces Undertow's pages share: the page frame, a panel, the clock, and a helmet mark. */
 import { Container, cn } from '@webecke/ui';
 import { ArrowLeft, Timer } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
+import { screenNow, useScreenNow } from '../../party/clock';
 import { Link } from '../../router';
 
 /** An Undertow page: a back link, a title, and the page, wide on a desktop. */
@@ -35,22 +36,15 @@ export function Panel({ title, icon, children, className, action }: { title?: Re
   );
 }
 
-/** The time now, updated every `ms`. */
-export function useNow(ms = 250): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), ms);
-    return () => clearInterval(t);
-  }, [ms]);
-  return now;
-}
-
-/** Milliseconds left of something the game said had `timeLeft` left when `stamp` arrived. */
+/**
+ * Milliseconds left of something the game said had `timeLeft` left when `stamp` arrived, on
+ * the screens' clock: it holds while a party's host has the game paused.
+ */
 export function useLeft(timeLeft: number | null, stamp: number): number | null {
-  const got = useRef({ stamp, at: Date.now() });
-  if (got.current.stamp !== stamp) got.current = { stamp, at: Date.now() };
-  const now = useNow(250);
-  return timeLeft === null ? null : Math.max(0, got.current.at + timeLeft - now);
+  const got = useRef({ stamp, at: screenNow() });
+  if (got.current.stamp !== stamp) got.current = { stamp, at: screenNow() };
+  const now = useScreenNow(timeLeft !== null);
+  return timeLeft === null ? null : Math.max(0, got.current.at + timeLeft - Math.max(now, got.current.at));
 }
 
 /** A countdown in minutes and seconds. */

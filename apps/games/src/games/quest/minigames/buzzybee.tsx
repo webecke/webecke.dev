@@ -18,6 +18,7 @@ import { haptic } from '../../waddle/haptics';
 import { scoreRaceScreens, type ScoreFieldProps, type ScoreRunProps } from '../kits/race';
 import { inkOn } from '../props';
 import { paceOf, timeOf } from './pace';
+import { screenNow, screenPerf } from '../../../party/clock';
 
 /** What a phone streams, about 12 times a second: its bee's height, tilt and time into the run, and 1 once it's bumped. */
 type BeeAt = [y: number, angle: number, t: number, out?: 1];
@@ -178,7 +179,7 @@ interface Flier {
 function Field({ view, stream, players, colors, people }: ScoreFieldProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   // GO on this page's clock: time's up is the run's length after it.
-  const goAt = useMemo(() => Date.now() + view.endsIn - view.runMs, [view]);
+  const goAt = useMemo(() => screenNow() + view.endsIn - view.runMs, [view]);
   const live = useRef({ view, goAt, players, colors, people });
   live.current = { view, goAt, players, colors, people };
   const fliers = useRef(new Map<string, Flier>());
@@ -190,7 +191,7 @@ function Field({ view, stream, players, colors, people }: ScoreFieldProps) {
       const [y, angle, t, out] = raw as BeeAt;
       if (typeof y !== 'number' || typeof angle !== 'number' || typeof t !== 'number') return;
       const f = fliers.current.get(from);
-      const heard = performance.now();
+      const heard = screenPerf();
       if (!f) fliers.current.set(from, { y, angle, to: y, toAngle: angle, t, heard, outAt: null, outScrolled: null, vy: 0 });
       else if (f.outAt === null) Object.assign(f, { to: y, toAngle: angle, t, heard, quiet: false });
       if (out === 1) {
@@ -207,7 +208,9 @@ function Field({ view, stream, players, colors, people }: ScoreFieldProps) {
     // The seed the meadow was dealt from: the run's own `seed` is its dice, and moves on as trunks are dealt.
     let meadowSeed: number | null = null;
     let wing = 0;
-    const frame = (now: number) => {
+    const frame = () => {
+      // The screens' clock: the field holds while the party's host has the game paused.
+      const now = screenPerf();
       const { view: v, goAt: go, players: who, colors: tint, people: names } = live.current;
       const dt = prev === null ? 0 : Math.min(0.05, (now - prev) / 1000);
       prev = now;
@@ -221,7 +224,7 @@ function Field({ view, stream, players, colors, people }: ScoreFieldProps) {
       const m = meadow;
       // The meadow moves while anyone's flying, and stops when the race does. It keeps pace
       // with the phones (`paceOf`), the TV's own clock only until they're heard.
-      const sinceGo = Date.now() - go;
+      const sinceGo = screenNow() - go;
       const heard = [...fliers.current.values()].filter((f) => !f.quiet).map((f) => ({ t: f.t, heard: f.heard, out: f.outAt !== null }));
       const pace = paceOf(heard, now, sinceGo);
       if (v.phase === 'play' && sinceGo > 0 && pace !== null) glide(m, Math.min(pace, v.runMs));

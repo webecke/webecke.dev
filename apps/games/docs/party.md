@@ -127,6 +127,14 @@ people can rejoin from the lobby, as a new seat.
   - **A game on a page** (`runsOn` `'tv'` or `'page'`) stands still on its own: its
     screens get `paused` in the room's view and stop their loop. Sol & Nox's page counts
     the room's clock again after a pause, since it stood still.
+  - **What the screens show holds too.** Countdowns, bars, Quest's wheel, its TV's playback
+    and a race's field are worked out on each page from the view's times, on the
+    **screens' clock** (`src/party/clock.ts`): the page's own clock less the time it has
+    stood paused. The room's pages hold it from the view that says it's paused until its
+    Resume's 3, 2, 1 is done (`resumesIn`), so a countdown stays where it was under the
+    cover and carries on from there, with no jump. CSS animations under the cover hold
+    too, and a run on a phone (a race's game, Undertow's walking and jobs) stands still.
+    Outside a party it's the page's own clock.
 
 ### TVs
 

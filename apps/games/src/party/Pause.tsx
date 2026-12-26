@@ -2,7 +2,8 @@
  * Pausing a game in a party room: the host's Pause button, floating over any game (some
  * fill the phone), and the cover every phone and TV shows while it's paused, with the
  * host's Resume and then everyone's 3, 2, 1. The room stops the game's clock
- * (`pause` in shared/party/room.ts); a game running on a page stands still on its own.
+ * (`pause` in shared/party/room.ts); a game running on a page stands still on its own, and
+ * the screens' countdowns and animations hold too (`useHoldScreens` in ./clock.ts).
  */
 import { Button, cn } from '@webecke/ui';
 import { Pause, Play } from 'lucide-react';
@@ -59,7 +60,7 @@ export function PausedCover({
 }) {
   const count = useResumeCount(paused.resumesIn);
   return (
-    <div role="status" aria-live="polite" className="fixed inset-0 z-[70] flex flex-col items-center justify-center gap-6 bg-black/75 p-6 text-center text-white backdrop-blur-sm">
+    <div role="status" aria-live="polite" className="party-paused fixed inset-0 z-[70] flex flex-col items-center justify-center gap-6 bg-black/75 p-6 text-center text-white backdrop-blur-sm">
       {count !== null ? (
         <>
           <p className={cn('font-heading font-bold tabular-nums', tv ? 'text-[12rem] leading-none' : 'text-8xl')}>{count}</p>

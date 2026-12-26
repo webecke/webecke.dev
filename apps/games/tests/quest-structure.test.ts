@@ -47,7 +47,8 @@ describe('Webecke Quest’s layers', () => {
   });
 
   it('the kits know no game', () => {
-    const allowed = ['shared/quest/minigame', 'shared/quest/kits/', 'shared/party/activity', 'shared/table/rules', 'src/games/quest/kits/', 'src/games/quest/minigames/types'];
+    // The party's screens' clock (it holds while the host has the game paused) knows no game either.
+    const allowed = ['shared/quest/minigame', 'shared/quest/kits/', 'shared/party/activity', 'shared/table/rules', 'src/games/quest/kits/', 'src/games/quest/minigames/types', 'src/party/clock'];
     const kits = [...files('shared/quest/kits'), ...files('src/games/quest/kits')];
     expect(kits.length).toBeGreaterThan(0);
     const bad = kits.flatMap((f) => imports(f).filter((i) => !allowed.some((a) => i.startsWith(a))).map((i) => `${f} → ${i}`));

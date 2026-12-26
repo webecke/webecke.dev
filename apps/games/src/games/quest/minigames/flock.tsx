@@ -17,6 +17,7 @@ import { Minus, Plus } from 'lucide-react';
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { FLOCK_MAX, RUNNER_H, RUNNER_W, STAGE_H, STAGE_W, hopAt, runnerAt, type FlockClue, type FlockPlayerClue, type Runner, type RunnerKind } from '../../../../shared/quest/minigames/flock';
 import { watchScreens, type AnswerProps, type ShowProps } from '../kits/watch';
+import { screenNow, screenTimeout } from '../../../party/clock';
 import { Critter } from './flock-art';
 import { nameOf, type MinigameProps } from './types';
 
@@ -69,13 +70,12 @@ function Meadow({ clue, startAt, endAt }: { clue: FlockClue; startAt: number; en
   const [box, size] = useSize<HTMLDivElement>();
   const w = Math.floor(Math.min(size.w, size.h * (STAGE_W / STAGE_H)));
   const h = Math.floor((w * STAGE_H) / STAGE_W);
-  const [over, setOver] = useState(() => Date.now() >= endAt);
+  const [over, setOver] = useState(() => screenNow() >= endAt);
   useEffect(() => {
-    const left = endAt - Date.now();
+    const left = endAt - screenNow();
     if (left <= 0) return setOver(true);
     setOver(false);
-    const id = setTimeout(() => setOver(true), left);
-    return () => clearTimeout(id);
+    return screenTimeout(() => setOver(true), left);
   }, [endAt]);
   const line = decoyLine(new Set(clue.runners.map((r) => r.kind)));
   return (
@@ -116,7 +116,7 @@ const Flock = memo(function Flock({ runners, startAt, k }: { runners: Runner[]; 
     let raf = 0;
     const last = Math.max(...runners.map((r) => r.start + r.dur));
     const frame = () => {
-      const t = Date.now() - start.current;
+      const t = screenNow() - start.current;
       for (let i = 0; i < runners.length; i++) {
         const r = runners[i]!;
         const o = outer.current[i];

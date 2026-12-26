@@ -23,6 +23,7 @@ import {
   type ReactNode,
 } from "react";
 import type { RaceView } from "../../../../shared/quest/kits/race";
+import { screenNow, screenTimeout, useScreenNow, useScreensHeld } from "../../../party/clock";
 import type { StreamPort } from "../../../party/stream";
 import {
   nameOf,
@@ -72,10 +73,13 @@ export interface PuzzlePlayProps {
 /** How often a phone sends its score or progress while it changes. */
 const REPORT_MS = 1_000;
 
-/** GO and time's up on this phone's clock, from the last view. */
+/**
+ * GO and time's up on this phone's clock, from the last view: the screens' clock, which
+ * holds while the party's host has the game paused (src/party/clock.ts).
+ */
 function useRaceClock(v: RaceView) {
   return useMemo(() => {
-    const now = Date.now();
+    const now = screenNow();
     // Once GO has gone, it's in the past: not "now", which the page's clock (up to a tick
     // behind) would read as still to come, stopping play for a moment at every new view.
     return { goAt: v.goIn > 0 ? now + v.goIn : 0, endAt: now + v.endsIn };
@@ -83,15 +87,7 @@ function useRaceClock(v: RaceView) {
   }, [v]);
 }
 
-function useNow(on: boolean, every = 100) {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    if (!on) return;
-    const id = setInterval(() => setNow(Date.now()), every);
-    return () => clearInterval(id);
-  }, [on, every]);
-  return now;
-}
+const useNow = (on: boolean, every = 100) => useScreenNow(on, every);
 
 /** Plays a race on a phone: sends what the game reports, now and then and once more at the end. */
 function useRace(p: MinigameProps, kind: "score" | "puzzle") {
@@ -103,17 +99,18 @@ function useRace(p: MinigameProps, kind: "score" | "puzzle") {
   const [, wake] = useState(0);
   useEffect(() => {
     if (!goAt) return;
-    const id = setTimeout(() => wake((n) => n + 1), Math.max(0, goAt - Date.now()));
-    return () => clearTimeout(id);
+    return screenTimeout(() => wake((n) => n + 1), Math.max(0, goAt - screenNow()));
   }, [goAt]);
-  const now = Math.max(ticked, Date.now());
+  const now = Math.max(ticked, screenNow());
+  // Paused: the run stands still under the cover, and carries on from there after.
+  const held = useScreensHeld();
   const [out, setOut] = useState(false);
   const value = useRef(0);
   const sent = useRef(-1);
   const send = useRef(p.send);
   send.current = p.send;
   const done = out || !!v.you?.finished || !running;
-  const playing = !done && now >= goAt && now < endAt;
+  const playing = !done && !held && now >= goAt && now < endAt;
   const timeUp = running && now >= endAt;
 
   // Now and then while it changes…
@@ -155,7 +152,7 @@ function useRace(p: MinigameProps, kind: "score" | "puzzle") {
     timeUp,
     report: (n: number) => void (value.current = n),
     finish: () => setOut(true),
-    sinceGo: () => Date.now() - (endAt - v.runMs),
+    sinceGo: () => screenNow() - (endAt - v.runMs),
   };
 }
 
@@ -324,9 +321,10 @@ function ScorePractice({
   const { goAt, endAt } = useRaceClock(v);
   const [out, setOut] = useState(false);
   const [score, setScore] = useState(0);
-  const timeUp = Date.now() >= endAt && v.phase !== "count";
+  const timeUp = screenNow() >= endAt && v.phase !== "count";
   const now = useNow(!out && !timeUp);
-  const playing = !out && now >= goAt && now < endAt;
+  const held = useScreensHeld();
+  const playing = !out && !held && now >= goAt && now < endAt;
   const secondsToGo = Math.max(0, Math.ceil((goAt - now) / 1000));
   const secondsLeft = Math.max(0, Math.ceil((endAt - now) / 1000));
   return (
@@ -372,7 +370,8 @@ function PuzzlePractice({
   const { goAt, endAt } = useRaceClock(v);
   const solved = !!v.you?.finished;
   const now = useNow(!solved && v.phase !== "shown" && v.phase !== "done");
-  const playing = !solved && now >= goAt && now < endAt;
+  const held = useScreensHeld();
+  const playing = !solved && !held && now >= goAt && now < endAt;
   const [note, setNote] = useState<string | null>(null);
   const secondsToGo = Math.max(0, Math.ceil((goAt - now) / 1000));
   const took = v.scores[0]?.finished;

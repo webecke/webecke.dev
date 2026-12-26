@@ -7,12 +7,15 @@
  * last event shown left them, so the board never gives away what's coming.
  *
  * Events from before the page opened aren't played: it starts with every goat where it is.
- * If the TV falls behind (it was away a moment), it catches up faster.
+ * If the TV falls behind (it was away a moment), it catches up faster. It plays on the
+ * screens' clock (src/party/clock.ts), so it holds while the host has the game paused, as
+ * the game does.
  */
 import { useEffect, useRef, useState } from 'react';
 import { MAPS } from '../../../shared/quest/maps/index';
 import { BOX_PRICE, HOP_MS, showMs, type QuestEvent, type QuestView } from '../../../shared/quest/rules';
 import type { Cue } from './sound';
+import { screenPerf, screenSleep } from '../../party/clock';
 
 export interface Playback {
   /**
@@ -135,11 +138,11 @@ export function usePlayback(v: QuestView, cue: (c: Cue) => void = () => {}): Pla
         await sleep(ms);
         continue;
       }
-      const t0 = performance.now();
+      const t0 = screenPerf();
       await new Promise<void>((done) => {
-        const frame = (now: number) => {
+        const frame = () => {
           if (!alive.current) return done();
-          const t = Math.min(1, (now - t0) / ms);
+          const t = Math.min(1, (screenPerf() - t0) / ms);
           setAt(piece, { from, to, t: slide && t < 1 ? -t : t });
           if (t < 1) requestAnimationFrame(frame);
           else done();
@@ -181,4 +184,4 @@ function tally(counts: Playback['counts'], e: QuestEvent): Playback['counts'] {
   return c;
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const sleep = screenSleep;

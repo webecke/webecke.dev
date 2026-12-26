@@ -2569,6 +2569,14 @@ html.play-full body {
 html.play-full .party-pause {
   display: none;
 }
+/* While the host has the game paused, everything that moves by CSS holds where it is (a
+   move's clock bar, a card sliding in) and carries on after the Resume; the cover itself
+   keeps moving. Countdowns drawn by script hold on the screens' clock (src/party/clock.ts). */
+html.screens-held body *:not(.party-paused, .party-paused *),
+html.screens-held body *:not(.party-paused, .party-paused *)::before,
+html.screens-held body *:not(.party-paused, .party-paused *)::after {
+  animation-play-state: paused !important;
+}
 
 /* The tutorial card (src/tutorial/): each step's picture slides in, taps pulse, a few
    things bob or turn. All still for people who reduce motion. */
