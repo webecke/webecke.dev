@@ -1,5 +1,5 @@
 /**
- * Pen Pals' books in the database (migrations/0042). Everything that changes a book goes
+ * Pen Pals' books in the database (migrations/0042; 0043's `note` is unused). Everything that changes a book goes
  * through `save`: its first statement moves the book from the version that was read to the
  * next, marked with this change's own stamp, and every other statement writes only if the
  * book has that stamp. So when two changes race (a double tap, both people at once), one
@@ -87,7 +87,7 @@ function drawingRow(db: D1Database, book: Book, d: Drawing, stamp: string): D1Pr
     .prepare(
       `insert into penpals_drawings (book_id, n, artist_id, phase, words, pick, sketch, guesses, hints, created_at, done_at)
        select ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? where exists (select 1 from penpals_books where id = ? and stamp = ?)
-       on conflict (book_id, n) do update set phase = excluded.phase, pick = excluded.pick, sketch = excluded.sketch,
+       on conflict (book_id, n) do update set phase = excluded.phase, words = excluded.words, pick = excluded.pick, sketch = excluded.sketch,
          guesses = excluded.guesses, hints = excluded.hints, done_at = excluded.done_at`,
     )
     .bind(book.id, d.n, d.artist, d.phase, JSON.stringify(d.words), d.pick, JSON.stringify(d.sketch), JSON.stringify(d.guesses), d.hints, book.updatedAt, d.doneAt, book.id, stamp);

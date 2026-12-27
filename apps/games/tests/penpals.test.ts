@@ -5,7 +5,7 @@
  */
 import type { WebeckeUser } from '@webecke/sdk';
 import { describe, expect, it, vi } from 'vitest';
-import { LIVE_MAX, clue, isClose, isRight, maxHints, parseLive, plain, type BookView, type Page } from '../shared/penpals/game';
+import { LIVE_MAX, clue, isClose, isRight, maxHints, parseLive, plain, saysIt, type BookView, type Page } from '../shared/penpals/game';
 import { LEVELS, shown } from '../shared/penpals/levels';
 import { WORDS, offer } from '../shared/penpals/words';
 import { encodePath, type Sketch } from '../shared/sketch';
@@ -64,6 +64,7 @@ describe('hints', () => {
     expect(clue('ice cream', 99)).toBe('i_e _r_a_');
     expect(maxHints('ice cream')).toBe(5);
     expect(clue('sun', 9)).toBe('s__');
+    expect(clue('Café 24', 1)).toBe('____ __');
   });
 });
 
@@ -254,6 +255,71 @@ describe('a turn', () => {
     await w.draw(ann, id, 2);
     await Promise.all([w.call(ben, 'POST', `books/${id}/guess`, { n: 2, text: 'qq' }), w.call(ben, 'POST', `books/${id}/guess`, { n: 2, text: 'ww' })]);
     expect([...(await w.look(ben, id)).turn.guesses].sort()).toEqual(['qq', 'ww']);
+  });
+
+  it('gives three guesses: the last wrong one shows the word, ends the streak and swaps', async () => {
+    const w = world();
+    const id = await w.start();
+    const guess = (text: string, n = 1) => w.call<{ right: boolean; book: BookView }>(ann, 'POST', `books/${id}/guess`, { n, text });
+    await w.draw(ben, id, 1);
+    await guess(w.word(id));
+    await w.draw(ann, id, 2);
+    await w.call(ben, 'POST', `books/${id}/guess`, { n: 2, text: w.word(id) });
+    await w.draw(ben, id, 3);
+    const word = w.word(id);
+    expect((await w.look(ann, id)).turn.left).toBe(3);
+    expect((await guess('qqq', 3)).body.book).toMatchObject({ streak: 2, turn: { n: 3, left: 2 } });
+    // The same guess again costs nothing.
+    expect((await guess(' QQQ! ', 3)).status).toBe(409);
+    expect((await guess('www', 3)).body.book.turn).toMatchObject({ n: 3, left: 1, guesses: ['qqq', 'www'] });
+    const last = await guess('eee', 3);
+    expect(last.body).toMatchObject({ right: false, book: { streak: 0, best: 2, turn: { n: 4, yours: true }, last: { n: 3, solved: false, guesses: 3, word } } });
+    expect(w.sent.at(-1)).toMatchObject({ to: [ben.id], title: 'Ann ran out of guesses in Pen Pals' });
+    expect((await guess(word, 3)).status).toBe(409);
+  });
+
+  it('can be got on the third guess, and a drawing already past the limit gets one more', async () => {
+    const w = world();
+    const id = await w.start();
+    await w.draw(ben, id, 1);
+    w.raw.prepare('update penpals_drawings set guesses = ? where book_id = ?').run(JSON.stringify(['a1', 'b2']), id);
+    expect((await w.call<{ book: BookView }>(ann, 'POST', `books/${id}/guess`, { n: 1, text: w.word(id) })).body).toMatchObject({ right: true, book: { streak: 1 } });
+    await w.draw(ann, id, 2);
+    w.raw.prepare('update penpals_drawings set guesses = ? where book_id = ? and n = 2').run(JSON.stringify(['a1', 'b2', 'c3', 'd4', 'e5']), id);
+    expect((await w.look(ben, id)).turn.left).toBe(1);
+    expect((await w.call<{ book: BookView }>(ben, 'POST', `books/${id}/guess`, { n: 2, text: 'zzz' })).body.book.turn.n).toBe(3);
+  });
+
+  it('can be something the artist writes, which only they see until it’s guessed', async () => {
+    const w = world();
+    const id = await w.start();
+    const post = (who: WebeckeUser, what: string, body: object, n = 1) => w.call<{ right?: boolean; book: BookView }>(who, 'POST', `books/${id}/${what}`, { n, ...body });
+    expect((await post(ann, 'pick', { text: 'mine' })).status).toBe(409);
+    for (const text of ['', '  ', '!!', '|', '123']) expect((await post(ben, 'pick', { text })).status, text).toBe(409);
+    expect((await post(ben, 'pick', { text: 7 })).status).toBe(400);
+    expect((await post(ben, 'pick', { text: 'x'.repeat(401) })).status).toBe(400);
+    const wrote = await post(ben, 'pick', { text: '  Our trip | to the zqx beach ' });
+    expect(wrote.body.book.turn).toMatchObject({ phase: 'draw', pick: 3 });
+    expect(wrote.body.book.turn.words![3]).toBe('Our trip to the zqx beach');
+    // A change of mind either way, and it never piles up.
+    expect((await post(ben, 'pick', { i: 0 })).body.book.turn.pick).toBe(0);
+    expect((await post(ben, 'pick', { text: 'The zqx beach' })).body.book.turn.words).toHaveLength(4);
+    expect((await post(ben, 'pick', { i: 3 })).status).toBe(409);
+    await post(ben, 'send', { sketch: DRAWING });
+    const seen = await w.call<BookView>(ann, 'GET', `books/${id}`);
+    expect(seen.body.turn).toMatchObject({ own: true, level: 2, words: null });
+    expect(seen.text).not.toContain('zqx');
+    expect((await post(ann, 'guess', { text: 'beach' })).text).not.toContain('zqx');
+    expect((await post(ann, 'guess', { text: 'a beach at zqx' })).body).toMatchObject({ right: true, book: { points: 2, last: { word: 'The zqx beach', level: 2 } } });
+    // The next one starts with three words again.
+    expect((await w.look(ann, id)).turn.words).toHaveLength(3);
+  });
+
+  it('takes a guess at the artist’s own words in any order, but not a list', () => {
+    const own = 'A cat riding a skateboard';
+    for (const g of ['cat riding skateboard', 'skateboard riding cats', 'the cat is riding on its skateboard']) expect(saysIt(own, g), g).toBe(true);
+    for (const g of ['cat', 'dog riding a skateboard', 'cat dog cow riding skateboard', '']) expect(saysIt(own, g), g).toBe(false);
+    expect(saysIt('of', 'x')).toBe(false);
   });
 
   it('stops hints at half the letters', async () => {

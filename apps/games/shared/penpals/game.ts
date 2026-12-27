@@ -3,17 +3,22 @@
  * functions on a book (two people's score) and its drawing now, used by the Worker
  * (worker/penpals/). No React.
  *
- * The one drawing picks one of three words and draws it, with no clock. Once it's sent the
- * other guesses, as many times as they like, with hints, or gives up; then it's their turn
- * to draw. Guessed: the streak grows and both get the word's points (1 to 3). Given up:
- * the streak starts over, and the word is shown. It never ends.
+ * The one drawing picks one of three words, or writes their own, and draws it, with no
+ * clock. Once it's sent the other has three guesses, with hints, or gives up; then it's their turn to draw. Guessed: the streak grows and both get the word's points
+ * (1 to 3). Given up, or out of guesses: the streak starts over, and the word is shown. It
+ * never ends.
  */
-import { ERASER, type Sketch } from '../sketch';
+import { isDrawn, type Sketch } from '../sketch';
 import { shown, type Level } from './levels';
 
 export const GUESS_MAX = 60;
-/** The newest guesses kept on a drawing. */
-export const GUESSES_KEPT = 60;
+/** Wrong guesses a drawing takes: the last ends it. */
+export const GUESSES = 3;
+/** The longest thing to draw someone can write. */
+export const OWN_MAX = 40;
+/** Its place in a drawing's words, after the three offered, and what it's worth. */
+export const OWN = 3;
+const OWN_LEVEL: Level = 2;
 /** Books one person can have at once. */
 export const MAX_BOOKS = 50;
 /** Finished drawings in one page of the sketchbook. */
@@ -44,7 +49,7 @@ export interface Drawing {
   n: number;
   artist: string;
   phase: Phase;
-  /** The three words offered, easy to hard. */
+  /** The three words offered, easy to hard, then the artist's own if they wrote one. */
   words: string[];
   /** The one picked, by place, or null. */
   pick: number | null;
@@ -94,6 +99,16 @@ export const isRight = (word: string, guess: string) => {
   return g !== '' && answers(word).includes(g);
 };
 
+/** More words that don't matter in a guess at something the artist wrote, which may be a whole phrase. */
+const LINKS = new Set(['of', 'on', 'in', 'at', 'to', 'and', 'with', 'for', 'is', 'our', 'his', 'her', 'their']);
+const parts = (text: string) => text.split(/[^\p{L}\p{M}\p{N}'’&]+/u).filter((w) => w && !SMALL.has(w.toLowerCase()) && !LINKS.has(w.toLowerCase())).map(plain).filter(Boolean);
+
+/** Whether a guess at something the artist wrote has all its words that matter, in any order, with at most one other. */
+export function saysIt(own: string, guess: string): boolean {
+  const [want, got] = [new Set(parts(own)), new Set(parts(guess))];
+  return want.size > 0 && got.size <= want.size + 1 && [...want].every((w) => got.has(w));
+}
+
 /** One slip away: a letter wrong, missing, extra or swapped with the next, in a word long enough for that to mean something. */
 export function isClose(word: string, guess: string): boolean {
   const g = plain(guess);
@@ -108,13 +123,20 @@ function oneSlip(a: string, b: string): boolean {
   return x.slice(1) === y.slice(1) || x.slice(1) === y || x === y.slice(1) || (x[0] === y[1] && x[1] === y[0] && x.slice(2) === y.slice(2));
 }
 
-export function tidyGuess(raw: string): string {
-  return [...raw.replace(/[\p{Cc}\p{Cf}]/gu, '').replace(/\s+/g, ' ').trim()].slice(0, GUESS_MAX).join('').trim();
-}
+const tidy = (raw: string, max: number) =>
+  [...raw.replace(/[\p{Cc}\p{Cf}]/gu, '').replace(/\s+/g, ' ').trim()].slice(0, max).join('').trim();
+export const tidyGuess = (raw: string) => tidy(raw, GUESS_MAX);
+/** Something of their own to draw. A bar would mean another answer (words.ts), so it's a space. */
+export const tidyOwn = (raw: string) => tidy(raw.replace(/\|/g, ' '), OWN_MAX);
+
+/** Guesses left. A drawing from before there was a limit may be past it: it gets one more. */
+export const guessesLeft = (d: Drawing) => Math.max(1, GUESSES - d.guesses.length);
 
 // ---------- Hints ----------
 
-const letters = (word: string) => [...shown(word)].filter((c) => /[a-z]/i.test(c)).length;
+/** What a hint hides: letters and numbers, as someone's own words may have either. */
+const LETTER = /[\p{L}\p{N}]/u;
+const letters = (word: string) => [...shown(word)].filter((c) => LETTER.test(c)).length;
 
 /** The first hint shows how many letters; each after it one more letter, up to half of them. */
 export const maxHints = (word: string) => 1 + Math.floor(letters(word) / 2);
@@ -123,16 +145,16 @@ export const maxHints = (word: string) => 1 + Math.floor(letters(word) / 2);
 export function clue(word: string, hints: number): string | null {
   if (hints < 1) return null;
   const all = [...shown(word)];
-  const spots = all.flatMap((c, i) => (/[a-z]/i.test(c) ? [i] : []));
+  const spots = all.flatMap((c, i) => (LETTER.test(c) ? [i] : []));
   // Every other letter, from the first: spread out, and the same each time it's asked for.
   const order = [...spots.filter((_, i) => i % 2 === 0), ...spots.filter((_, i) => i % 2 === 1)];
   const open = new Set(order.slice(0, Math.min(hints, maxHints(word)) - 1));
-  return all.map((c, i) => (/[a-z]/i.test(c) && !open.has(i) ? '_' : c)).join('');
+  return all.map((c, i) => (LETTER.test(c) && !open.has(i) ? '_' : c)).join('');
 }
 
 // ---------- Moves ----------
 
-export type Move = { t: 'pick'; i: number } | { t: 'send'; sketch: Sketch } | { t: 'guess'; text: string } | { t: 'hint' } | { t: 'giveup' };
+export type Move = { t: 'pick'; i: number } | { t: 'own'; text: string } | { t: 'send'; sketch: Sketch } | { t: 'guess'; text: string } | { t: 'hint' } | { t: 'giveup' };
 /** The book and its drawing after a move. `right`: whether a guess was; `close`: nearly. */
 export interface Moved {
   book: Book;
@@ -146,12 +168,18 @@ export function move(b: Book, d: Drawing, userId: string, n: number, m: Move, no
   if (!isMember(b, userId)) return { error: 'This isn’t your book.' };
   // A double tap, or a page behind: that drawing is done with.
   if (n !== d.n) return { error: 'That drawing is finished.' };
-  if (m.t === 'pick' || m.t === 'send') {
+  if (m.t === 'pick' || m.t === 'own' || m.t === 'send') {
     if (d.artist !== userId) return { error: 'It isn’t your turn to draw.' };
     if (d.phase !== 'pick' && d.phase !== 'draw') return { error: 'You’ve sent this one already.' };
-    if (m.t === 'pick') return d.words[m.i] === undefined ? { error: 'Pick one of the three words.' } : { book: b, drawing: { ...d, phase: 'draw', pick: m.i } };
+    if (m.t === 'pick') return m.i >= OWN || d.words[m.i] === undefined ? { error: 'Pick one of the three words.' } : { book: b, drawing: { ...d, phase: 'draw', pick: m.i } };
+    if (m.t === 'own') {
+      const own = tidyOwn(m.text);
+      // Guesses are compared by plain letters and numbers, so it needs some.
+      if (!/[a-z]/.test(plain(own))) return { error: 'Write something with letters in it.' };
+      return { book: b, drawing: { ...d, phase: 'draw', words: [...d.words.slice(0, OWN), own], pick: OWN } };
+    }
     if (d.phase === 'pick') return { error: 'Pick a word first.' };
-    if (!m.sketch.some((s) => s[0] !== ERASER)) return { error: 'Draw something first.' };
+    if (!isDrawn(m.sketch)) return { error: 'Draw something first.' };
     return { book: b, drawing: { ...d, phase: 'guess', sketch: m.sketch } };
   }
   if (guesserOf(b, d) !== userId) return { error: 'You drew this one. They’re guessing.' };
@@ -161,8 +189,14 @@ export function move(b: Book, d: Drawing, userId: string, n: number, m: Move, no
   if (m.t === 'giveup') return { book: { ...b, streak: 0 }, drawing: { ...d, phase: 'gaveup', doneAt: now } };
   const text = tidyGuess(m.text);
   if (!text) return { error: 'Type a guess first.' };
-  const guesses = [...d.guesses, text].slice(-GUESSES_KEPT);
-  if (!isRight(word, text)) return { book: b, drawing: { ...d, guesses }, right: false, close: isClose(word, text) };
+  // Said twice (or tapped twice) costs nothing.
+  if (d.guesses.some((g) => plain(g) === plain(text))) return { error: 'You’ve tried that one already.' };
+  const guesses = [...d.guesses, text];
+  if (!isRight(word, text) && !(d.pick === OWN && saysIt(word, text))) {
+    const close = isClose(word, text);
+    if (guessesLeft(d) > 1) return { book: b, drawing: { ...d, guesses }, right: false, close };
+    return { book: { ...b, streak: 0 }, drawing: { ...d, guesses, phase: 'gaveup', doneAt: now }, right: false, close };
+  }
   const streak = b.streak + 1;
   return {
     book: { ...b, streak, best: Math.max(b.best, streak), points: b.points + levelOf(d)! },
@@ -172,7 +206,7 @@ export function move(b: Book, d: Drawing, userId: string, n: number, m: Move, no
 }
 
 export const wordOf = (d: Drawing): string | null => (d.pick === null ? null : (d.words[d.pick] ?? null));
-export const levelOf = (d: Drawing): Level | null => (d.pick === null ? null : ((d.pick + 1) as Level));
+export const levelOf = (d: Drawing): Level | null => (d.pick === null ? null : d.pick === OWN ? OWN_LEVEL : ((d.pick + 1) as Level));
 export const isDone = (d: Drawing) => d.phase === 'solved' || d.phase === 'gaveup';
 
 // ---------- What each page sees ----------
@@ -195,7 +229,7 @@ export interface TurnView {
   n: number;
   yours: boolean;
   phase: 'pick' | 'draw' | 'guess';
-  /** Only for whoever draws: the words to pick from. */
+  /** Only for whoever draws: the words to pick from, then their own if they wrote one. */
   words: string[] | null;
   /** Only for whoever draws: the word picked, by place. */
   pick: number | null;
@@ -203,6 +237,11 @@ export interface TurnView {
   level: Level | null;
   sketch: Sketch | null;
   guesses: string[];
+  /** How many guesses are left. */
+  left: number;
+  /** The artist wrote what it is themselves. Once it's sent. */
+  own: boolean;
+  /** What the hints show. */
   clue: string | null;
   /** Another hint can be had. */
   moreHints: boolean;
@@ -246,6 +285,8 @@ export function view(b: Book, d: Drawing, last: Drawing | null, userId: string):
       level: sent ? levelOf(d) : null,
       sketch: sent ? d.sketch : null,
       guesses: d.guesses,
+      left: guessesLeft(d),
+      own: sent && d.pick === OWN,
       clue: sent ? clue(word!, d.hints) : null,
       moreHints: sent && d.hints < maxHints(word!),
     },

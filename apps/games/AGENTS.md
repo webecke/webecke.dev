@@ -1450,10 +1450,13 @@ a tap picks a line and **Send** draws it (or Auto-send, as in Connect 4), and a 
 boxes replays line by line.
 
 **Pen Pals** (`/penpals`) is two people sharing a book: one picks a word of three (worth
-1, 2 or 3) and draws it, the other guesses as often as they like, then they swap. It never
-ends. A solved drawing grows the pair's streak; only giving up ends it. Hints cost nothing.
+1, 2 or 3) or writes their own (worth 2) and draws it, the other has three guesses (`GUESSES`), then they swap. It never
+ends. A solved drawing grows the pair's streak; giving up or running out of guesses ends it.
+Hints cost nothing, and the same guess twice counts once. An artist's own
+words go fourth in the drawing's `words`; a guess at them needs every word that matters, in
+any order (`saysIt`).
 It isn't a table game: the rules are `shared/penpals/game.ts` and everything goes through
-`/api/penpals/` (`worker/penpals/api.ts`), saved in D1 (migration `0042`).
+`/api/penpals/` (`worker/penpals/api.ts`), saved in D1 (migration `0042`; `0043` added a `note` column nothing uses now).
 
 - **The guesser's page never gets the word** (or the word list, or the drawing before it's
   sent): `view()` leaves them out, and tests check the API's answers. Notifications never
