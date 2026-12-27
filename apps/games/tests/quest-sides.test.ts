@@ -41,7 +41,9 @@ const ok = <D,>(c: { data: D } | { error: string }): D => {
   return c.data;
 };
 const send = (d: QuestData, seat: string, msg: QuestMessage, host = seat === 'a') => ok(apply(d, seat, host, msg, ctx(), 1));
+/** Only for one or two against everyone; and the one-on-ones, for half against half (tests/quest-halves.test.ts). */
 const SIDED = MINIGAME_IDS.filter((id) => MINIGAMES[id].sides);
+const HALVED = MINIGAME_IDS.filter((id) => MINIGAMES[id].halves);
 const everyone = (d: QuestData) => d.pieces.flatMap((p) => p.players);
 
 function begin(n: number, settings: Partial<QuestSettings> = {}): QuestData {
@@ -79,7 +81,8 @@ function takes(d: QuestData): QuestData {
 function win(d: QuestData, side: 'a' | 'b'): QuestData {
   const id = d.mg!.id;
   const was = MINIGAMES[id];
-  (MINIGAMES as Record<string, Minigame>)[id] = { ...was, result: () => sidePlaces(d.mg!.sides!, side), timeout: (x: unknown) => x } as Minigame;
+  const over = { result: () => sidePlaces(d.mg!.sides!, side), timeout: (x: unknown) => x };
+  (MINIGAMES as Record<string, Minigame>)[id] = { ...was, ...over, ...(was.halves && { halves: { ...was.halves, ...over } }) } as Minigame;
   try {
     return step(d);
   } finally {
@@ -153,14 +156,19 @@ describe('whole Quests', () => {
           expect(!!d.split).toBe(!!mg.sides);
           if (!mg.sides) {
             expect(MINIGAMES[mg.id].round).toBe(true);
+            // One on one is for halves.
+            expect(HALVED).not.toContain(mg.id);
             continue;
           }
           sided++;
           expect([...mg.sides.a, ...mg.sides.b].sort()).toEqual([...mg.players].sort());
           ids.push(mg.id);
         }
-        // None again till they've all been played.
-        for (let i = 0; i < ids.length; i += SIDED.length) expect(new Set(ids.slice(i, i + SIDED.length)).size).toBe(ids.slice(i, i + SIDED.length).length);
+        // None again till every one of its shape has been played.
+        for (const group of [SIDED, HALVED]) {
+          const its = ids.filter((id) => group.includes(id));
+          for (let i = 0; i < its.length; i += group.length) expect(new Set(its.slice(i, i + group.length)).size).toBe(its.slice(i, i + group.length).length);
+        }
       }
     }
     expect(sided / rounds).toBeGreaterThan(0.36);
@@ -205,25 +213,17 @@ describe('a round with two sides', () => {
     expect(d.played.filter((id) => SIDED.includes(id))).toEqual([d.mg!.id]);
   });
 
-  it('halves have no minigame yet, so they’re a free-for-all, with no reveal', () => {
-    expect(SIDED.every((id) => MINIGAMES[id].sides!.shape === 'few')).toBe(true);
-    const d = takes(ending(4, 'rrbb'));
-    expect(d.phase).toBe('wheel');
-    expect(d.split).toBeNull();
-  });
-
-  it('halves play and pay when a minigame has them', () => {
-    const was = MINIGAMES.trollbridge;
-    (MINIGAMES as Record<string, unknown>).trollbridge = { ...was, sides: { ...was.sides!, shape: 'half' } };
-    try {
-      let d = until(takes(ending(4, 'rrbb')), 'minigame');
-      expect(d.mg!.id).toBe('trollbridge');
-      const purse = d.pieces.map((p) => p.marbles);
-      d = win(d, 'b');
-      expect(d.pieces.map((p, i) => p.marbles - purse[i]!).sort()).toEqual([2, 2, 8, 8]);
-    } finally {
-      (MINIGAMES as Record<string, unknown>).trollbridge = was;
-    }
+  it('halves are red against blue, on a one-on-one, and pay 8 and 2', () => {
+    let d = takes(ending(4, 'brbr'));
+    expect(d.split).toMatchObject({ shape: 'half', a: 'red' });
+    d = until(d, 'intro');
+    expect(HALVED).toContain(d.mg!.id);
+    expect(d.played.filter((id) => HALVED.includes(id))).toEqual([d.mg!.id]);
+    expect(d.mg!.sides).toEqual({ shape: 'half', a: [d.pieces[1]!.players[0], d.pieces[3]!.players[0]], b: [d.pieces[0]!.players[0], d.pieces[2]!.players[0]] });
+    d = until(d, 'minigame');
+    const purse = d.pieces.map((p) => p.marbles);
+    d = win(d, 'b');
+    expect(d.pieces.map((p, i) => p.marbles - purse[i]!)).toEqual([8, 2, 8, 2]);
   });
 
   it.each([

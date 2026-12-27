@@ -12,6 +12,8 @@
  *   two rounds running when someone else could have it).
  * - **Places:** the winner first, then by the round each went out in (later is better),
  *   then by games won in the match they lost; the rest share.
+ * - **Half against half** there's no knockout: one best of 3 for everyone, each red against
+ *   blue (kits/pairs.ts). The computer plays the odd one out's match for the smaller side.
  * - **Leaving:** whoever's left in the match goes through.
  * - **Secrets:** no view carries a pick before both are in: only who has picked. Your
  *   own pick comes back to you alone, so your phone shows it.
@@ -19,7 +21,8 @@
  * A lone player (The Library) plays the computer (`RPS_COMPUTER`), who picks at random
  * the moment each throw opens. No React.
  */
-import { rankBy, type Minigame } from '../minigame';
+import { asHalves, rankBy, sidePlaces, type Minigame } from '../minigame';
+import { decide, leavePairs, pairOff, pairsView, settleMatch, sideGone, type Pairs, type PairsView } from '../kits/pairs';
 
 export const HANDS = ['rock', 'paper', 'scissors'] as const;
 export type Hand = (typeof HANDS)[number];
@@ -88,6 +91,8 @@ export interface RpsData {
   /** When 'round', 'through' or 'shown' ends. */
   until: number;
   champion: string | null;
+  /** Half against half: a match for each of the one round's, in order, red's player in seat 0. */
+  pairs?: Pairs;
 }
 
 export type RpsMessage = { t: 'pick'; hand: Hand };
@@ -130,6 +135,8 @@ export interface RpsView {
   champion: string | null;
   /** ms until 'round', 'through' or 'shown' ends. */
   endsIn: number;
+  /** Half against half: the sides, and the matches each has won. */
+  pairs?: PairsView;
 }
 
 /** What a round is called, by how many are in it. */
@@ -185,6 +192,8 @@ function afterReveal(m: RpsMatch, now: number, rand: () => number): RpsMatch {
   return open(m, now, rand);
 }
 
+const newMatch = (a: string, b: string): RpsMatch => ({ seats: [a, b], wins: [0, 0], phase: 'pick', picks: [null, null], throws: [], ties: 0, until: 0, winner: null, left: null });
+
 /** A round of these players: an odd one out gets a bye (not `lastBye` again if anyone else can), the rest pair off in order. */
 function pairUp(seats: string[], lastBye: string | null, rand: () => number): RpsRound {
   const keys = [...seats];
@@ -196,8 +205,7 @@ function pairUp(seats: string[], lastBye: string | null, rand: () => number): Rp
     keys.splice(keys.indexOf(bye), 1);
   }
   const matches: RpsMatch[] = [];
-  for (let i = 0; i < keys.length; i += 2)
-    matches.push({ seats: [keys[i]!, keys[i + 1]!], wins: [0, 0], phase: 'pick', picks: [null, null], throws: [], ties: 0, until: 0, winner: null, left: null });
+  for (let i = 0; i < keys.length; i += 2) matches.push(newMatch(keys[i]!, keys[i + 1]!));
   return { matches, bye };
 }
 
@@ -220,10 +228,12 @@ function knockOut(d: RpsData, m: RpsMatch): RpsData {
 }
 
 /** Every match done: the next round, or the winner. */
-function settle(d: RpsData, now: number): RpsData {
+function settle(d: RpsData, now: number, rand: () => number): RpsData {
+  if (d.pairs && !d.pairs.won && sideGone(d.pairs)) return { ...d, phase: 'shown', until: now + RPS_CHAMP_MS, pairs: decide(d.pairs, rand) };
   if (d.phase !== 'play') return d;
   const r = current(d);
   if (r.matches.some((m) => m.phase !== 'over')) return d;
+  if (d.pairs) return { ...d, phase: 'shown', until: now + RPS_CHAMP_MS, pairs: decide(d.pairs, rand) };
   const on = through(r, d.players);
   if (on.length <= 1) {
     const champion = on[0] ?? null;
@@ -236,6 +246,8 @@ function settle(d: RpsData, now: number): RpsData {
 function withMatch(d: RpsData, i: number, m: RpsMatch): RpsData {
   const r = current(d);
   const rounds = [...d.rounds.slice(0, -1), { ...r, matches: r.matches.map((x, j) => (j === i ? m : x)) }];
+  // Half against half, a match won is one for their side, and nobody's out.
+  if (d.pairs) return { ...d, rounds, ...(m.phase === 'over' && { pairs: settleMatch(d.pairs, i, m.winner === m.seats[0] ? 'a' : 'b', m.until) }) };
   return knockOut({ ...d, rounds }, m);
 }
 
@@ -243,7 +255,7 @@ function withMatch(d: RpsData, i: number, m: RpsMatch): RpsData {
 function play(d: RpsData, now: number, rand: () => number): RpsData {
   const r = current(d);
   const rounds = [...d.rounds.slice(0, -1), { ...r, matches: r.matches.map((m) => (m.phase === 'over' ? m : open(m, now, rand))) }];
-  return settle({ ...d, phase: 'play', rounds }, now);
+  return settle({ ...d, phase: 'play', rounds }, now, rand);
 }
 
 /** Ranks every player: the winner, then later rounds out, then games won. */
@@ -253,7 +265,7 @@ function standing(d: RpsData, k: string): [number, number] {
   return o ? [o.round, o.games] : [d.rounds.length, 0];
 }
 
-export const rps: Minigame<RpsData, RpsMessage> = {
+const game: Minigame<RpsData, RpsMessage> = {
   id: 'rps',
   name: 'Rock Paper Scissors',
   how: 'Best of 3, in pairs. Win and you play another winner, until one is left.',
@@ -271,7 +283,19 @@ export const rps: Minigame<RpsData, RpsMessage> = {
   duel: true,
   runsOn: 'server',
 
-  start(players, ctx) {
+  start(players, ctx, sides) {
+    if (sides) {
+      const pairs = pairOff(sides, ctx.rand);
+      return {
+        players: players.map((p) => p.key),
+        rounds: [{ matches: pairs.matches.map((m) => newMatch(m.a ?? RPS_COMPUTER, m.b ?? RPS_COMPUTER)), bye: null }],
+        out: {},
+        phase: 'round',
+        until: ctx.now.getTime() + RPS_ROUND_MS,
+        champion: null,
+        pairs,
+      };
+    }
     const keys = players.map((p) => p.key);
     // Shuffle, so who meets whom is down to chance.
     for (let i = keys.length - 1; i > 0; i--) {
@@ -316,6 +340,7 @@ export const rps: Minigame<RpsData, RpsMessage> = {
     let next: RpsData = { ...d, players: d.players.filter((k) => k !== seat) };
     const { [seat]: _, ...out } = next.out;
     next.out = out;
+    if (d.pairs) next.pairs = { ...leavePairs(d.pairs, seat), matches: d.pairs.matches };
     if (d.phase === 'shown' || d.phase === 'done') return { ...next, champion: next.champion === seat ? null : next.champion };
     const r = current(next);
     if (r.bye === seat) next = { ...next, rounds: [...next.rounds.slice(0, -1), { ...r, bye: null }] };
@@ -325,12 +350,12 @@ export const rps: Minigame<RpsData, RpsMessage> = {
       const other = m.seats.find((s) => s !== seat)!;
       // The other one goes through, unless they've gone too.
       const winner = other === RPS_COMPUTER || next.players.includes(other) ? other : null;
-      next = withMatch(next, i, { ...m, phase: 'over', picks: [null, null], winner, left: seat });
-    } else if (m && m.winner === seat) {
+      next = withMatch(next, i, { ...m, phase: 'over', picks: [null, null], winner, left: seat, ...(d.pairs && { until: now }) });
+    } else if (m && m.winner === seat && !d.pairs) {
       // Gone after winning: nobody goes on from this match.
       next = withMatch(next, i, { ...m, winner: null, left: seat });
     }
-    return settle(next, now);
+    return settle(next, now, ctx.rand);
   },
 
   deadline(d) {
@@ -359,7 +384,7 @@ export const rps: Minigame<RpsData, RpsMessage> = {
       if (m.phase === 'over' || now < m.until) return;
       next = withMatch(next, i, m.phase === 'pick' ? reveal(m, now, ctx.rand) : afterReveal(m, now, ctx.rand));
     });
-    return next === d ? null : settle(next, now);
+    return next === d ? null : settle(next, now, ctx.rand);
   },
 
   view(d, looking): RpsView {
@@ -398,11 +423,13 @@ export const rps: Minigame<RpsData, RpsMessage> = {
       pick: pick ?? null,
       champion: d.champion,
       endsIn: d.phase === 'play' ? 0 : Math.max(0, d.until - now),
+      ...(d.pairs && { pairs: pairsView(d.pairs) }),
     };
   },
 
   result(d) {
     if (d.phase !== 'done') return null;
+    if (d.pairs) return sidePlaces(d.pairs, d.pairs.won!.side);
     const places = rankBy(d.players, (a, b) => {
       const [ra, ga] = standing(d, a);
       const [rb, gb] = standing(d, b);
@@ -410,4 +437,17 @@ export const rps: Minigame<RpsData, RpsMessage> = {
     });
     return { winners: d.champion && d.players.includes(d.champion) ? [d.champion] : [], places };
   },
+};
+
+export const rps: Minigame<RpsData, RpsMessage> = {
+  ...game,
+  halves: asHalves(game, {
+    how: 'You play a best of 3 against someone on the other side. The side that wins the most matches wins.',
+    tips: [
+      'Rock beats Scissors, Scissors beats Paper, and Paper beats Rock.',
+      'You have 5 seconds to pick. Out of time, it picks for you at random.',
+      'With uneven sides, the computer plays the last match for the smaller side.',
+      'Level on matches? The side that got there first wins.',
+    ],
+  }),
 };

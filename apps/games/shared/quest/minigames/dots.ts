@@ -20,6 +20,15 @@ export const dots = speedDuel({
     'Close a box and you go again. Chain them!',
     'In a round, everyone pairs up at once. All the winners share first place.',
   ],
+  halves: {
+    how: 'You play someone on the other side: close a box and go again, and most of the 9 boxes wins. The side that wins the most boards wins.',
+    tips: [
+      'Run out of time and a careless move is played for you.',
+      'Never draw the third side of a box. You hand it to them.',
+      'With uneven sides, the computer plays the last board for the smaller side.',
+      'Level on boards? The side that got there first wins.',
+    ],
+  },
   rules,
   options: { size: DOTS_SIZE, clock: 0 },
   // 24 lines at 3 seconds each, and a little over.

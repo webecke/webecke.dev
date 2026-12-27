@@ -13,8 +13,8 @@ import { ArrowLeft, BookOpen, Check, Crown, Disc3, LayoutList, LogOut, Maximize,
 import { useState, type ReactNode } from 'react';
 import type { ClientMessage as RoomMessage, RoomView } from '../../../shared/party/online';
 import { MINIGAMES, MINIGAME_IDS, type MinigameId } from '../../../shared/quest/minigames/index';
-import { libraryFit, onlyDuel, type PieceView, type QuestMessage, type QuestView } from '../../../shared/quest/rules';
-import { mostFew } from '../../../shared/quest/sides';
+import { canHalve, gameFor, libraryFit, onlyDuel, type PieceView, type QuestMessage, type QuestView } from '../../../shared/quest/rules';
+import { HALVES_FROM, mostFew } from '../../../shared/quest/sides';
 import type { StreamPort } from '../../party/stream';
 import type { useFullscreen } from '../../tv';
 import { LIBRARY_ORDER } from './library-order';
@@ -163,8 +163,11 @@ function Waiting({ v }: { v: QuestView }) {
 function Picker({ v, send, disabled }: { v: QuestView; send: Send; disabled: boolean }) {
   const n = here(v).length;
   const [asking, setAsking] = useState<MinigameId | null>(null);
+  const [two, setTwo] = useState(false);
+  const halves = two && n >= HALVES_FROM;
   const play = (id: MinigameId) => {
-    if (asks(id, n)) setAsking(id);
+    if (halves) act(send, { t: 'play', id, halves: true });
+    else if (asks(id, n)) setAsking(id);
     else act(send, { t: 'play', id });
   };
   return (
@@ -174,7 +177,25 @@ function Picker({ v, send, disabled }: { v: QuestView; send: Send; disabled: boo
         <Disc3 /> Spin the wheel
       </Button>
       <p className="text-muted-foreground text-sm">The wheel picks one nobody’s played yet, till you’ve played them all. Or pick one below.</p>
-      <MinigameList n={n} onPick={play} disabled={disabled} />
+      {n >= HALVES_FROM && (
+        <div className="flex flex-col gap-2">
+          <div role="group" aria-label="How to play it" className="bg-muted grid grid-cols-2 gap-1 rounded-xl p-1">
+            {[false, true].map((on) => (
+              <button
+                key={String(on)}
+                type="button"
+                aria-pressed={halves === on}
+                onClick={() => setTwo(on)}
+                className={cn('focus-visible:ring-ring min-h-11 rounded-lg px-3 font-semibold transition-colors focus-visible:ring-2 focus-visible:outline-none', halves === on ? 'bg-primary text-primary-foreground' : 'hover:bg-background/60')}
+              >
+                {on ? 'Two sides' : 'As usual'}
+              </button>
+            ))}
+          </div>
+          {halves && <p className="text-muted-foreground text-sm">Red against Blue, split at random, for the minigames played one on one.</p>}
+        </div>
+      )}
+      <MinigameList n={n} halves={halves} onPick={play} disabled={disabled} />
       <WhoPicker v={v} id={asking} onClose={() => setAsking(null)} send={send} disabled={disabled} />
     </Card>
   );
@@ -182,13 +203,13 @@ function Picker({ v, send, disabled }: { v: QuestView; send: Send; disabled: boo
 
 
 /** Every minigame: its icon, name and how to play; greyed, with why, when it doesn't fit `n` people. */
-function MinigameList({ n, onPick, disabled }: { n: number; onPick?: (id: MinigameId) => void; disabled?: boolean }) {
+function MinigameList({ n, halves = false, onPick, disabled }: { n: number; /** Only those that can be played half against half, that way. */ halves?: boolean; onPick?: (id: MinigameId) => void; disabled?: boolean }) {
   return (
     <ul className="grid gap-2 sm:grid-cols-2" aria-label="Minigames">
-      {LIBRARY_ORDER.map((id) => {
-        const g = MINIGAMES[id];
+      {LIBRARY_ORDER.filter((id) => !halves || canHalve(id)).map((id) => {
+        const g = gameFor(id, halves);
         const Icon = minigameIcon(id);
-        const why = libraryFit(id, n);
+        const why = libraryFit(id, n, halves);
         const body = (
           <>
             <span className={cn('bg-muted flex size-12 shrink-0 items-center justify-center rounded-xl', why && 'grayscale')}>
@@ -196,7 +217,7 @@ function MinigameList({ n, onPick, disabled }: { n: number; onPick?: (id: Miniga
             </span>
             <span className="min-w-0 flex-1">
               <span className="block font-semibold">{g.name}</span>
-              <span className="text-muted-foreground line-clamp-2 text-sm">{why ?? `${sort(id)}${g.how}`}</span>
+              <span className="text-muted-foreground line-clamp-2 text-sm">{why ?? `${halves ? '' : sort(id)}${g.how}`}</span>
             </span>
           </>
         );

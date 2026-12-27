@@ -13,6 +13,15 @@ export const connect4 = speedDuel({
     'Middle columns make the most lines. Start there.',
     'Before you drop, check if they have three in a row.',
   ],
+  halves: {
+    how: 'You play someone on the other side: line up four before they do, 3 seconds a move. The side that wins the most boards wins.',
+    tips: [
+      'Run out of time and a careless move is played for you.',
+      'Before you drop, check if they have three in a row.',
+      'With uneven sides, the computer plays the last board for the smaller side.',
+      'Level on boards? The side that got there first wins. A drawn board counts for neither.',
+    ],
+  },
   rules,
   options: { clock: 0 },
   // 42 drops at 3 seconds each, and a little over.

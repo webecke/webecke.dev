@@ -1083,13 +1083,24 @@ then marbles: they "won all the marbles".
 
   **Two sides** (`docs/quest.md`, "Two sides"; `shared/quest/sides.ts`, `tests/quest-sides.test.ts`):
   some rounds the colors of the spaces the pieces end on split them, for a minigame of one or two
-  against everyone. `takeSides` in `rules.ts` decides (`FREE_FOR_ALL` of the rounds are a free-for-all
+  against everyone, or half against half. `takeSides` in `rules.ts` decides (`FREE_FOR_ALL` of the rounds are a free-for-all
   whatever the spaces say; sided minigames go round before one comes back), phase `sides` shows
   it on the TV, `split` keeps each piece's side and `mg.sides` who's on each by seat. A sided
   minigame has `sides` and neither `round` nor `duel`, gets its sides in `start`, and gives its
   places with `sidePlaces`. `paySides` pays by side (`SIDE_PAYOUT`). So far: **Troll Bridge**
-  (`trollbridge`), **Saucer Attack** (`saucer`) and **Hiding in the Herd** (`herd`), each with its rules
-  in its own file's header. There's none for `half` yet, so those splits are a free-for-all.
+  (`trollbridge`), **Saucer Attack** (`saucer`), **Hiding in the Herd** (`herd`), **Sleeping Giant**
+  (`giant`), **Big Billy** (`billy`), **Round-Up** (`roundup`) and **Marble Jar** (`marblejar`), each
+  with its rules in its own file's header.
+
+  **Half against half** (`kits/pairs.ts`, `tests/quest-halves.test.ts`): the one-on-ones, the
+  speed duels and Rock Paper Scissors, with each match red (always side `a`) against blue and the
+  most matches winning. Each has `halves`, a second `Minigame` with the same id and screens,
+  made by `asHalves` from its own words (a speed duel's `halves` in its options); `gameFor(id, sided)`
+  in `rules.ts` picks between them, so anything there that runs a minigame goes through it. Its
+  data and view have `pairs`, which is how the screens tell (`src/games/quest/kits/pairs.tsx` has
+  the sides' count). With 3 or more pieces they're never a free-for-all round (`freeForAlls`);
+  with 2, in duels and in The Library they play as before. Ties, uneven sides and leaving are in
+  `pairs.ts`'s header.
 
   **Practice** is the whole room's, and it's the minigame just as a real round plays it, on
   the phones and the TV: on a minigame's intro card, anyone playing it taps **Practice**
@@ -1144,7 +1155,8 @@ then marbles: they "won all the marbles".
   newcomer). The Library was once a setting, `mode: 'library'`: `parseSettings` drops it
   (the rest kept), and `upgrade` reads a Library saved then, still open, as one now. Its phases are `library` (the list), then `wheel`, `intro` and
   `minigame` as in Quest, then `results` (the places, in `last`). The host's messages:
-  `play` (an id, and `two` for a duel-only minigame, or two at random), `spin` (Quest's
+  `play` (an id, and `two` for a duel-only minigame, or two at random; `few` for who's against
+  everyone; `halves` for Two sides, red against blue at random, from 4 people), `spin` (Quest's
   wheel, picking from every minigame that fits, unplayed first, `played` cycling as in
   `pickMinigame`), `again`, `menu`, `skip` (in the intro, back to the list) and `setup`
   (back to the pick step, `closeLibrary`). `libraryFit` says why a minigame doesn't fit how many are here

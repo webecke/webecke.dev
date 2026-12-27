@@ -19,6 +19,8 @@ const BLUEPRINT = {
   '--dots-marker': 'rgb(255 226 110 / 0.3)',
 } as CSSProperties;
 const SEAT_COLORS = ['#7cc4ff', '#ffa36b'] as const;
+/** Half against half, blue's player has the blue ink, whoever draws first. */
+const inksFor = (sides?: DuelBoardProps['sides']): readonly string[] => (sides?.[0] === 'a' ? [SEAT_COLORS[1], SEAT_COLORS[0]] : SEAT_COLORS);
 
 /** Under the board: each player's mark and boxes. */
 const STRIP = 84;
@@ -29,8 +31,9 @@ function marksFor(names: string[]): [string, string] {
   return a === b ? ['1', '2'] : [a!, b!];
 }
 
-function Board({ view, you, toAct, names, onMove, disabled }: DuelBoardProps) {
+function Board({ view, you, toAct, names, onMove, disabled, sides }: DuelBoardProps) {
   const v = view as View;
+  const inks = inksFor(sides);
   const grid = gridOf(v.size);
   const marks = marksFor(names);
   const yours = you !== null && toAct.includes(you) && !disabled;
@@ -49,7 +52,7 @@ function Board({ view, you, toAct, names, onMove, disabled }: DuelBoardProps) {
     draw(e);
   };
   return (
-    <div className="dots-paper overflow-hidden rounded-2xl border border-white/10 shadow-lg" style={BLUEPRINT}>
+    <div className="dots-paper overflow-hidden rounded-2xl border border-white/10 shadow-lg" style={{ ...BLUEPRINT, '--dots-ink-0': inks[0], '--dots-ink-1': inks[1] } as CSSProperties}>
       <svg viewBox={`${-M} ${-M} ${side} ${side + STRIP}`} className="block w-full touch-manipulation select-none" role="group" aria-label={`The board, ${v.size} by ${v.size} boxes`}>
         {boxes.map((b, i) => b && <Box key={i} box={i} size={v.size} seat={b.seat} mark={marks[b.seat]} fresh={b.at === fresh} faded={winner >= 0 && b.seat !== winner} won={winner === b.seat} />)}
         {last && !over && <path d={sketch(grid, last.edge)} fill="none" stroke="var(--dots-marker)" strokeWidth={26} strokeLinecap="round" />}
@@ -109,4 +112,4 @@ function Score({ v, marks, y, width }: { v: View; marks: [string, string]; y: nu
 }
 
 // The board and the strip under it.
-export default speedDuelScreens({ Board, seatColors: SEAT_COLORS, aspect: (3 * U + 2 * M) / (3 * U + 2 * M + STRIP) });
+export default speedDuelScreens({ Board, seatColors: (_, sides) => inksFor(sides), aspect: (3 * U + 2 * M) / (3 * U + 2 * M + STRIP) });

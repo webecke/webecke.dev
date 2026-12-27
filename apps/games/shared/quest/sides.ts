@@ -42,6 +42,9 @@ export function shapeOf(small: number, n: number): SidesShape | null {
   return null;
 }
 
+/** The Library's halves are two against two at least, as Quest's always are. */
+export const HALVES_FROM = 4;
+
 /** The most who can be the few against `n` people, when they're picked by hand (The Library). */
 export const mostFew = (n: number): number => (n < 3 ? 0 : n < 5 ? 1 : 2);
 
@@ -56,7 +59,7 @@ export interface Split {
   shape: SidesShape;
   from: SpaceColor[];
   color: (SideColor | null)[];
-  /** The color of side `a`: the few, or one of the halves. */
+  /** The color of side `a`: the few, or red in halves (every minigame's halves call `a` red). */
   a: SideColor;
 }
 
@@ -96,5 +99,5 @@ export function splitUp(kinds: (SpaceKind | null)[], shapes: readonly SidesShape
     return turns ? 'red' : 'blue';
   });
   const reds = red + end.reds;
-  return { shape: end.shape, from, color, a: reds <= n - reds ? 'red' : 'blue' };
+  return { shape: end.shape, from, color, a: end.shape === 'half' || reds <= n - reds ? 'red' : 'blue' };
 }

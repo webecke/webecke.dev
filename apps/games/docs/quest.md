@@ -337,10 +337,10 @@ seconds, and holds while the party is paused.
 | **Party games, cut short** | An activity Party already has, with a short preset | Goat Royale (one life, up to 4), Rang Riot (one round, up to 6), Clash of Quips (one prompt: everyone answers and votes) |
 | **Score races** | Everyone plays the same arcade run on their own phone, from one seed, with one life: when your run's over you're out, no tries again. It ends as soon as one player is left, who wins; the rest place by how long they lasted. A run has a cap (40 seconds to a few minutes), and anyone still in then places by score. Tiles and Dash go by score instead, because lasting longest says nothing there: a Tiles run starts when its player taps Start, and Dash's monsters move only when you do. Their places go by tiles hit or by points, in or out, and the last one in plays on until they've passed everyone else, go out, or time's up (equal scores share a place). Where everyone plays one course (Buzzy Bee's meadow, Turkey Trot's farm, Dash's floors), the TV draws it with everyone on it, from what their phones stream. No boon picks: a run is pure play | Dash, Tiles, Slinger, Parry, Buzzy Bee, Turkey Trot, Star Slice |
 | **Puzzle races** | Everyone gets the same small puzzle from one seed. First to solve it wins; the server checks the answer. It ends once everyone but one has solved it, so nobody waits on the last | Waddles (a small board), Sudoku (a 6×6), Wordwood (a small grid), Maki Loop (a small loop) |
-| **Duels** | Two players, a timer on every turn, the board on the TV | Connect 4, Dots and Boxes (3×3), Filler (7×7) and Tack (classic; a tie is played again, up to 3 boards), with 3 seconds a move (run out and a careless move is played for you) |
+| **Duels** | Two players, a timer on every turn, the board on the TV | Connect 4, Dots and Boxes (3×3), Filler (7×7) and Tack (classic; a tie is played again, up to 3 boards), with 3 seconds a move (run out and a careless move is played for you). In a round they're half against half (see "Two sides") |
 | **Watch** | The TV shows something, phones answer, three or so rounds. Closest or quickest scores most | Stop the Clock, Follow the Box, Count the Flock, Copycat |
-| **Two sides** | One or two teams against everyone else, split by the spaces they're on (see "Two sides"). Half against half comes later | Troll Bridge, Saucer Attack, Hiding in the Herd |
-| **Quest's own** | Made for Quest, with no game behind them | Quick Draw (tap on GO), Rock Paper Scissors (a knockout: pairs play a best of 3, all at once, and winners play winners until one is left; a bye for an odd one out; the rest place by the round they went out in, then games won) |
+| **Two sides** | One or two teams against everyone else, split by the spaces they're on (see "Two sides") | Troll Bridge, Saucer Attack, Hiding in the Herd |
+| **Quest's own** | Made for Quest, with no game behind them | Quick Draw (tap on GO), Rock Paper Scissors (a knockout: pairs play a best of 3, all at once, and winners play winners until one is left; a bye for an odd one out; the rest place by the round they went out in, then games won). With 3 or more pieces, a round's Rock Paper Scissors is half against half instead |
 
 Score races and puzzle races are where most minigames will come from cheaply: those games
 already build a run or a puzzle from a seed, so the same seed gives everyone the same game.
@@ -348,8 +348,9 @@ already build a run or a puzzle from a seed, so the same seed gives everyone the
 **Built as kits.** Each kind is a kit (`shared/quest/kits/`): the clock, the reports, the
 places and the TV's screens, written once. A game joins by fitting its own rules to a kit in
 a few lines (`shared/quest/minigames/<id>.ts`), so Quest knows about games and no game knows
-about Quest. A speed duel also works as a round's minigame: everyone pairs off at once, and
-the winners share first place. The first of each: Speed Connect 4 (then Speed Dots, Speed
+about Quest. A speed duel also works as a round's minigame: everyone pairs off at once, red against
+blue (or, with only two pieces, and in The Library, everyone for themselves, the winners
+sharing first place). The first of each: Speed Connect 4 (then Speed Dots, Speed
 Filler and Speed Tack), Tiles Race and Waddles Race.
 
 **Trust:** a puzzle race's winner can't be faked, because the server rebuilds the puzzle
@@ -380,7 +381,7 @@ green (surprises, duels, the Shop), and a coin flip makes it blue or red. Then
 | Nobody | Free-for-all |
 | 1 piece, of 3 or more | One against everyone |
 | 2 pieces, of 6 or more | Two against everyone |
-| Even, or one apart | Half against half; a free-for-all until there are minigames for it |
+| Even, or one apart | Half against half |
 | Anything else (3 against 5) | Free-for-all |
 
 - **Half the rounds are a free-for-all** whatever the spaces say: a coin flip first
@@ -399,7 +400,26 @@ green (surprises, duels, the Shop), and a coin flip makes it blue or red. Then
   everyone else 6 each when they win, and losing pays 2. Half against half pays 8 and 2. The
   last three rounds double it, as always.
 - **In The Library** the host picks who's the few (one, or two with 5 or more people), or leaves
-  it to chance. Play again gives someone else a go.
+  it to chance. Play again gives someone else a go. For half against half there's **Two sides**
+  above the list, with 4 or more people (see The Library).
+
+**Half against half** (`shared/quest/kits/pairs.ts`) is for the one-on-ones: Speed Connect 4,
+Speed Dots, Speed Filler, Speed Tack and Rock Paper Scissors. Each match is one person from red
+against one from blue, all at once, and the side that wins the most matches wins.
+
+- **They're a round's only this way.** The free-for-all wheel leaves them out, unless there are
+  just two pieces: those never split, and it's one against one already. Duels on the board use
+  them as ever. Races, Quick Draw and the watch games are always free-for-alls.
+- **Uneven sides:** as many matches as people on the bigger side. A computer plays the last
+  one for the smaller side, and a match it wins counts for that side.
+- **A drawn board** counts for neither side. **Level on matches,** the side that got to that many
+  first wins; both at the same moment, or nobody won any, it's a coin toss.
+- **Every match is played out,** even once a side can't be caught.
+- **Rock Paper Scissors** is one best of 3 each, with no knockout.
+- **If someone leaves,** a computer finishes their board; in Rock Paper Scissors whoever they
+  were playing wins the match. A side that's all gone loses.
+- **The TV** has each side's count over the matches, with everyone's side by their name (red on
+  the left). Your phone has the count too, with who you're playing.
 
 **Live minigames** (`shared/quest/kits/live.ts`) run on the lead TV, as Goat Royale does: phones
 are a stick and a button, and what's on that TV is what happened. The rules keep the sides, the
@@ -412,15 +432,28 @@ game's `onTime` side wins.
   one, in secret, while the room talks and lies out loud. The goats walk out and the troll flings
   everyone on its bridge. Two trolls take turns, a ridge each. The goats win if enough of them
   cross the last ridge: one in five, rounded up.
-- **Saucer Attack** (live). UFOs fly over a field of goats and drop bombs, each landing about a
-  second later inside a ring that shows its blast. A goat in it is out. Bombs come faster and
-  bigger over the minute, and two UFOs drop half as often each. The goats win if a third of them
-  (at least one) are still standing at the end.
+- **Saucer Attack** (live). Seen from the side: UFOs fly along the sky and drop bombs on goats
+  running left and right on a strip of ground. A mark shows where each will land, about a second
+  ahead. Goats can jump the edge of a blast. Two UFOs drop half as often each. The goats win if a
+  third of them (at least one) last the minute.
 - **Hiding in the Herd** (live). A field of goats that all look and walk alike; a few are people,
   who find their own goat on their phone. Sneaks win when two in three have visited all three
   flags, or when the hunters run out of water balloons (three more than there are sneaks, shared).
   Hunters win when too few sneaks are left, or at time up (80 seconds). A flag rings a few seconds
   after it's reached, so it gives nobody away.
+- **Sleeping Giant** (live). Goats creep toward the giant's marbles and freeze when it opens its
+  eyes, after a short stir (which it can fake). Caught moving, a goat starts over. The goats win
+  if a third of them get there in 60 seconds.
+- **Big Billy** (live). One enormous goat (or two) and everyone else shove each other off a
+  crumbling mountaintop. Small goats climb back after 4 seconds; a Billy who falls is out. The
+  goats win when every Billy is off. A Billy still up at 60 seconds wins, or once every goat is off
+  at once.
+- **Round-Up** (live). Dogs chase goats round a hedge maze, and a touch sends one to the pen. A
+  goat that waits at a gate lets everyone out. The dogs win when enough are penned at once (the TV
+  says how many); at 60 seconds the goats do.
+- **Marble Jar.** The TV shows a pile of things for 4.5 seconds and everyone guesses how many. The
+  few get a longer look, on their phones. Each side's answer is its middle guess, and the closer one
+  takes the round. First to 3.
 
 ## The Library
 
@@ -437,6 +470,9 @@ here; everyone is their own piece, for a color, up to 8, whatever the teams.
   (Dial needs 3). A duel-only minigame (none yet) with more than two here asks the host who
   plays, or picks two at random. Everyone else's phone shows the same list ("Every
   minigame") to read up on, without saying the host is picking.
+- **Two sides** (with 4 or more here) switches the list to the minigames that can be half against
+  half: everyone's split at random into red and blue, as evenly as can be, and Play again splits
+  them again. The wheel and "As usual" play those the other way, everyone for themselves.
 - **Spin the wheel** spins Quest's wheel on the TV, picking from every minigame that fits,
   the ones not played yet first, so they all come up before any comes again. A minigame
   picked from the list counts as played too.
@@ -536,6 +572,7 @@ interface Minigame {
   settings: unknown;            // its short preset: one life, one round, 45 seconds
   players: { min: number; max: number };
   sides?: { shape: 'few' | 'half'; a: SideRole; b: SideRole }; // two sides of whole teams, only ever played that way
+  halves?: Minigame;            // the same one half against half, for a one-on-one
   duel?: true;                  // two players, for Duel spaces
   how: string;                  // one line for the intro card
   controls: string;             // "Tilt to steer, tap to jump"

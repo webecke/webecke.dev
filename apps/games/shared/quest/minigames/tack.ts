@@ -87,6 +87,15 @@ export const tack = speedDuel({
     'Take the middle if you can. Corners come next.',
     'Block any two in a row before you make your own.',
   ],
+  halves: {
+    how: 'You play someone on the other side: three in a row wins, 3 seconds a move. The side that wins the most boards wins.',
+    tips: [
+      'Run out of time and a careless move is played for you.',
+      'A tied board starts again, the other one going first. Three ties is a draw.',
+      'With uneven sides, the computer plays the last board for the smaller side.',
+      'Level on boards? The side that got there first wins. A drawn board counts for neither.',
+    ],
+  },
   rules: tackRules,
   options: null,
   // 3 boards of 9 moves at 3 seconds each, and a little over.
