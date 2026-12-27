@@ -1,5 +1,5 @@
 /**
- * Pen Pals' books in the database (migrations/0042). Everything that changes a book goes
+ * Pen Pals' books in the database (migrations/0042, 0043). Everything that changes a book goes
  * through `save`: its first statement moves the book from the version that was read to the
  * next, marked with this change's own stamp, and every other statement writes only if the
  * book has that stamp. So when two changes race (a double tap, both people at once), one
@@ -29,6 +29,7 @@ interface DrawingRow {
   sketch: string;
   guesses: string;
   hints: number;
+  note: string | null;
   done_at: string | null;
 }
 
@@ -52,6 +53,7 @@ export const toDrawing = (r: DrawingRow): Drawing => ({
   sketch: JSON.parse(r.sketch) as Sketch,
   guesses: JSON.parse(r.guesses) as string[],
   hints: r.hints,
+  note: r.note,
   doneAt: r.done_at,
 });
 
@@ -85,12 +87,12 @@ export async function recentWords(db: D1Database, id: string): Promise<Set<strin
 function drawingRow(db: D1Database, book: Book, d: Drawing, stamp: string): D1PreparedStatement {
   return db
     .prepare(
-      `insert into penpals_drawings (book_id, n, artist_id, phase, words, pick, sketch, guesses, hints, created_at, done_at)
-       select ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? where exists (select 1 from penpals_books where id = ? and stamp = ?)
+      `insert into penpals_drawings (book_id, n, artist_id, phase, words, pick, sketch, guesses, hints, note, created_at, done_at)
+       select ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? where exists (select 1 from penpals_books where id = ? and stamp = ?)
        on conflict (book_id, n) do update set phase = excluded.phase, pick = excluded.pick, sketch = excluded.sketch,
-         guesses = excluded.guesses, hints = excluded.hints, done_at = excluded.done_at`,
+         guesses = excluded.guesses, hints = excluded.hints, note = excluded.note, done_at = excluded.done_at`,
     )
-    .bind(book.id, d.n, d.artist, d.phase, JSON.stringify(d.words), d.pick, JSON.stringify(d.sketch), JSON.stringify(d.guesses), d.hints, book.updatedAt, d.doneAt, book.id, stamp);
+    .bind(book.id, d.n, d.artist, d.phase, JSON.stringify(d.words), d.pick, JSON.stringify(d.sketch), JSON.stringify(d.guesses), d.hints, d.note, book.updatedAt, d.doneAt, book.id, stamp);
 }
 
 /** Its seats, for Your games: the same rows every turn-based game writes. */
@@ -112,7 +114,7 @@ function seats(db: D1Database, book: Book, now: Drawing): D1PreparedStatement[] 
 export function nextDrawing(book: Book, done: Drawing, words: string[]): Drawing {
   return blank(done.n + 1, guesserOf(book, done)!, words);
 }
-export const blank = (n: number, artist: string, words: string[]): Drawing => ({ n, artist, phase: 'pick', words, pick: null, sketch: [], guesses: [], hints: 0, doneAt: null });
+export const blank = (n: number, artist: string, words: string[]): Drawing => ({ n, artist, phase: 'pick', words, pick: null, sketch: [], guesses: [], hints: 0, note: null, doneAt: null });
 
 /** Opens a new book. Throws if the pair has one already, or this person has a link waiting (the unique indexes). */
 export async function createBook(db: D1Database, book: Book, first: Drawing): Promise<void> {

@@ -1,5 +1,5 @@
 /**
- * The pad people draw on, with a finger, a pen or a mouse: 12 inks, three brushes, a
+ * The pad people draw on, with a finger, a pen or a mouse: 13 inks, three brushes, a
  * bucket, an eraser, undo and clear (which undo brings back). The game keeps the drawing
  * (`value`) and hears it after each stroke. It never scrolls the page while drawing.
  * Drawings are shared/sketch.ts; the colors are the paper's, the same in dark mode.
@@ -154,7 +154,7 @@ export function SketchPad({ value, onChange, disabled, label = 'Your drawing', c
           <Trash2 />
         </Button>
       </div>
-      <div className="grid grid-cols-6 gap-1 sm:grid-cols-12" role="group" aria-label="Colors">
+      <div className="grid grid-cols-7 gap-1 sm:grid-cols-13" role="group" aria-label="Colors">
         {INKS.map((c, i) =>
           i === ERASER ? null : (
             <button

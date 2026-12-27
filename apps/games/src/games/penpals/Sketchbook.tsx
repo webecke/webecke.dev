@@ -142,6 +142,12 @@ export function Sketchbook({ id }: { id: string }) {
             }
           >
             {open && <SketchView key={`${open.n}:${replay}`} sketch={open.sketch} playMs={replayMs(open.sketch)} label={`A drawing of ${open.word}`} className="mx-auto max-w-[min(100%,55svh)] border" />}
+            {open?.note && (
+              <p className="text-center break-words">
+                <span className="text-muted-foreground">Clue: </span>
+                {open.note}
+              </p>
+            )}
             {sure && <p role="alert">Delete this for both of you? It can’t be brought back.</p>}
             {error && open && <p className="text-destructive">{error}</p>}
           </Dialog>
