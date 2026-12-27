@@ -6,22 +6,17 @@
  *   again, with `truth`), everyone's answers and points, and the totals so far.
  * - **Phone:** "Watch the TV!" during the show (unless the game answers during it), the
  *   game's answer, then your points and place.
- * - **Practice:** the TV's screen, small, over the phone's, on this phone only. A game's
- *   `Answer` and `Show` can talk over a stream (Stop the Clock's who's holding): in a practice
- *   run that's a loop on this page (`PracticeLoop`), from your phone's screen to the small TV.
  */
 import { Avatar, cn } from '@webecke/ui';
 import { Check, Crown } from 'lucide-react';
-import { createContext, useContext, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import type { WatchView } from '../../../../shared/quest/kits/watch';
 import { screenNow, useScreenNow } from '../../../party/clock';
 import { nameOf, useClockBeeps, type MinigameProps, type MinigameScreens } from '../minigames/types';
-import { RulesPractice, useInPractice } from './practice';
 import { showStartOf, steadyStart, type ShowStart } from './watch-clock';
 
 /** The room's stream, as minigames get it (src/party/stream.ts). */
 type StreamPort = NonNullable<MinigameProps['stream']>;
-type Heard = Parameters<StreamPort['listen']>[0];
 
 /** When the show starts and ends, on this page's clock. */
 export interface ShowClock {
@@ -73,26 +68,6 @@ export interface WatchScreens<C, T, P = C> {
 }
 
 /**
- * A practice run's stream: what this phone's `Answer` sends, its `Show` above hears, as from
- * you. A loop on this page; nothing leaves it.
- */
-const PracticeStream = createContext<StreamPort | undefined>(undefined);
-
-function PracticeLoop({ you, children }: { you: string; children: ReactNode }) {
-  const port = useMemo<StreamPort>(() => {
-    const heard = new Set<Heard>();
-    return {
-      send: (m) => heard.forEach((fn) => fn(you, m)),
-      listen: (fn) => {
-        heard.add(fn);
-        return () => void heard.delete(fn);
-      },
-    };
-  }, [you]);
-  return <PracticeStream.Provider value={port}>{children}</PracticeStream.Provider>;
-}
-
-/**
  * The view's times, on this page's clock: the screens' clock, which holds while the party's
  * host has the game paused (src/party/clock.ts). A show's `Show` and `Answer` draw by it too.
  */
@@ -117,18 +92,14 @@ export function watchScreens<C, T, P = C>(g: WatchScreens<C, T, P>): MinigameScr
     const v = p.view as WatchView;
     const clock = useClock(v);
     const now = useNow(v.phase === 'answer' || v.phase === 'show', 250);
-    const loop = useContext(PracticeStream);
-    const stream = p.stream ?? loop;
     const [sent, setSent] = useState<number | null>(null);
     const answered = !!v.you?.answered || sent === v.round;
     const open = v.phase === 'answer' || (v.answerDuring && v.phase === 'show');
-    // In a practice run the show is the small screen just above.
-    const tv = useInPractice() ? 'the screen above' : 'the TV';
     if (!v.you) return <Big>Watch the TV!</Big>;
     if (v.phase === 'ready')
       return (
         <Big sub={`Round ${v.round + 1} of ${v.rounds}`}>
-          <span className="quest-qd-pop inline-block">Eyes on {tv}…</span>
+          <span className="quest-qd-pop inline-block">Eyes on the TV…</span>
         </Big>
       );
     if (v.phase === 'final' || v.phase === 'done') {
@@ -145,8 +116,8 @@ export function watchScreens<C, T, P = C>(g: WatchScreens<C, T, P>): MinigameScr
         </Big>
       );
     }
-    if (answered) return <Big sub={`Watch ${tv} for the answer`}>Locked in</Big>;
-    if (!open || v.clue === null) return <Big sub="You answer here after">{tv === 'the TV' ? 'Watch the TV!' : 'Watch the screen above!'}</Big>;
+    if (answered) return <Big sub="Watch the TV for the answer">Locked in</Big>;
+    if (!open || v.clue === null) return <Big sub="You answer here after">Watch the TV!</Big>;
     const left = Math.max(0, Math.ceil((clock.answerEndAt - now) / 1000));
     return (
       <div className="flex flex-col gap-3">
@@ -162,7 +133,7 @@ export function watchScreens<C, T, P = C>(g: WatchScreens<C, T, P>): MinigameScr
           startAt={clock.startAt}
           endAt={clock.endAt}
           answerEndAt={clock.answerEndAt}
-          stream={stream}
+          stream={p.stream}
           answer={(a) => {
             if (answered) return;
             setSent(v.round);
@@ -177,11 +148,8 @@ export function watchScreens<C, T, P = C>(g: WatchScreens<C, T, P>): MinigameScr
     const v = p.view as WatchView;
     const clock = useClock(v);
     const now = useNow(v.phase === 'ready' || v.phase === 'answer', 250);
-    // The answer time's alerts (useClockBeeps), on a real TV only: a practice run's "TV" is a phone.
-    const practice = useInPractice();
-    const loop = useContext(PracticeStream);
-    const stream = p.stream ?? loop;
-    useClockBeeps(v.phase === 'answer' && !practice ? clock.answerEndAt : null, String(v.round));
+    // The answer time's alerts.
+    useClockBeeps(v.phase === 'answer' ? clock.answerEndAt : null, String(v.round));
     if (v.phase === 'ready')
       return (
         <Center p={p}>
@@ -216,7 +184,7 @@ export function watchScreens<C, T, P = C>(g: WatchScreens<C, T, P>): MinigameScr
         </p>
         <div className="flex min-h-0 w-full flex-1 gap-8">
           <div className="relative min-h-0 min-w-0 flex-1">
-            {showing && <g.Show clue={v.clue as C} truth={revealed ? (v.truth as T) : null} round={v.round} answers={v.answers} startAt={clock.startAt} endAt={clock.endAt} phaseEndAt={clock.phaseEndAt} stream={stream} p={p} />}
+            {showing && <g.Show clue={v.clue as C} truth={revealed ? (v.truth as T) : null} round={v.round} answers={v.answers} startAt={clock.startAt} endAt={clock.endAt} phaseEndAt={clock.phaseEndAt} stream={p.stream} p={p} />}
           </div>
           {revealed ? <Reveal p={p} v={v} label={(a, pts) => g.label(a, v.truth as T, pts)} /> : v.phase === 'answer' || (v.answerDuring && !g.ownAnswered) ? <Answered p={p} v={v} side /> : null}
         </div>
@@ -224,16 +192,7 @@ export function watchScreens<C, T, P = C>(g: WatchScreens<C, T, P>): MinigameScr
     );
   }
 
-  // Practice: the show on a small TV above your phone's answer, all on this phone.
-  return {
-    Phone,
-    Tv,
-    Practice: (p) => (
-      <PracticeLoop you={p.you}>
-        <RulesPractice p={p} Phone={Phone} show={Tv} />
-      </PracticeLoop>
-    ),
-  };
+  return { Phone, Tv };
 }
 
 /** Competition rank: a tie shares the better place. */

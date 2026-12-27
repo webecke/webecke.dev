@@ -72,7 +72,7 @@ function Run({ seed, playing, onScore, onOut, stream }: ScoreRunProps) {
   // view as the race starts, so nothing needs scrolling while you play.
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    // After the frame's own effects (Practice focuses its card, which scrolls too).
+    // After the frame's own effects (it may scroll too).
     const id = requestAnimationFrame(() => box.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }));
     return () => cancelAnimationFrame(id);
   }, [playing]);

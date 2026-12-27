@@ -4,8 +4,8 @@
  * minigame that doesn't fit how many are here is greyed out, with why) and Spin the wheel;
  * the TV shows the lineup and who's here. A minigame plays as in Quest: its intro card
  * (Ready, Start, Practice; `PhaseCard`), the minigame, then its places, and the host's Play
- * again or Pick another. Practice is the whole room's, as in Quest: every phone gets its
- * banner (`RoomPractice`) and the TV's intro card says so. The rules are the `library`
+ * again or Pick another. Practice is the whole room's, as in Quest: the minigame plays with
+ * a banner on every phone (`RoomPractice`) and the TV (`TvPracticeBanner`). The rules are the `library`
  * phases in shared/quest/rules.ts.
  */
 import { Button, Dialog, cn } from '@webecke/ui';
@@ -21,7 +21,8 @@ import { loadMinigame, minigameIcon } from './minigames/index';
 import { MinigameIntro, MomentScene, Portrait, Wheel as MomentWheel } from './moments';
 import { MomentFrame, ordinal } from './moments/parts';
 import { colorFor } from './props';
-import { Face, MinigamePhone, MinigameTv, PhaseCard, RoomPractice, practiceOnTv, sitOutLine } from './QuestPages';
+import { Face, MinigamePhone, MinigameTv, PhaseCard, RoomPractice, sitOutLine } from './QuestPages';
+import { TvPracticeBanner } from './Practice';
 import type { Sound } from './sound';
 import { TvSoundButton } from '../../components/TvSoundButton';
 
@@ -64,6 +65,7 @@ export function LibraryPhone({ v, room, send, stream, disabled }: { v: QuestView
         <p className="text-muted-foreground">{sitOutLine(v, room.you) ?? 'Watch the TV. You’re in the next one.'}</p>
       </Card>
     );
+  else if (v.phase === 'practiced') main = <PracticeResults v={v} you={room.you} />;
   else if (v.phase === 'results') main = <Results v={v} room={room} send={send} disabled={disabled} host={host} />;
   else
     main = (
@@ -115,10 +117,10 @@ function Card({ children, className }: { children: ReactNode; className?: string
 
 /**
  * The host's way out: back to Quest's first step (to play the full Quest), or out of Quest
- * altogether. Not back to setup while a minigame is on, or while the room practices one.
+ * altogether. Not back to setup while a minigame is on, practice too.
  */
 function HostTools({ v, send, disabled }: { v: QuestView; send: Send; disabled: boolean }) {
-  const busy = v.phase === 'minigame' || !!v.minigame?.practice;
+  const busy = v.phase === 'minigame' || v.phase === 'practiced';
   return (
     <div className="flex flex-wrap gap-2">
       <Button variant="outline" onClick={() => act(send, { t: 'setup' })} disabled={disabled || busy}>
@@ -300,6 +302,20 @@ function Results({ v, room, send, disabled, host }: { v: QuestView; room: RoomVi
   );
 }
 
+/** A practice run's places on a phone, full Quest's too: the intro card comes back by itself. */
+export function PracticeResults({ v, you }: { v: QuestView; you: string | null }) {
+  const last = v.last;
+  if (!last) return null;
+  const color = (k: string) => here(v).find((q) => q.key === k)?.color ?? colorFor(null).hex;
+  return (
+    <Card>
+      <p className="font-heading text-2xl font-bold">{last.name}</p>
+      <Places last={last} you={you} color={color} />
+      <p className="text-muted-foreground text-sm">Just practice: nothing counts. Back to the start in a moment.</p>
+    </Card>
+  );
+}
+
 function Places({ last, you, color }: { last: NonNullable<QuestView['last']>; you: string | null; color: (k: string) => string }) {
   let place = 1;
   return (
@@ -354,6 +370,7 @@ export function LibraryTv({
   );
 
   const playing = v.phase === 'minigame' && mg ? mg : null;
+  const practice = !!mg?.practice;
   let screen: ReactNode;
   if (v.phase === 'wheel' && v.wheel) screen = <MomentWheel key={`wheel-${v.round}-${v.wheel.land}`} wheel={v.wheel} />;
   else if (v.phase === 'intro' && mg) {
@@ -367,7 +384,6 @@ export function LibraryTv({
         controls={mg.controls}
         icon={<Icon className="size-full" />}
         ready={mg.players.map((k) => ({ name: byKey[k]?.name ?? '', picture: byKey[k]?.picture ?? null, color: byKey[k]?.color, ready: mg.ready.includes(k) }))}
-        practice={practiceOnTv(v)}
       />
     );
   } else
@@ -376,7 +392,8 @@ export function LibraryTv({
         {/* During a minigame the header is a slim bar, so the minigame gets the screen, as in Quest. */}
         <div className={cn('absolute inset-0 z-10 flex flex-col', playing ? 'px-[1.6rem] pt-[1rem] pb-[1rem]' : 'px-[3rem] pt-[2.2rem] pb-[2rem]')}>
           <header className="flex items-start gap-[2rem]">
-            <div className="quest-title-in min-w-0 flex-1">
+            {practice && <TvPracticeBanner name={mg!.name} className="h-[3.4rem] flex-1 self-center" />}
+            <div className={cn('quest-title-in min-w-0 flex-1', practice && 'hidden')}>
               <h2 className={cn('font-heading flex items-center gap-[1.2rem] leading-none font-bold whitespace-nowrap text-white [text-shadow:0_0.3rem_0_rgb(20_10_50/0.5)]', playing ? 'text-[2.6rem]' : 'text-[4.6rem]')}>
                 <BookOpen className={cn('shrink-0 text-[#ffd36a]', playing ? 'size-[2.6rem]' : 'size-[4.4rem]')} aria-hidden /> The Library
                 {playing && <span className="truncate text-white/80">· {playing.name}</span>}
@@ -390,7 +407,7 @@ export function LibraryTv({
             <div className="quest-card relative mt-[0.8rem] min-h-0 flex-1 overflow-hidden rounded-[2rem] bg-slate-950/92 text-white">
               <MinigameTv id={playing.id} view={playing.view} people={byKey} players={playing.players} you={null} send={() => {}} stream={stream} disabled colors={Object.fromEntries(playing.players.map((k) => [k, byKey[k]?.color ?? colorFor(null).hex]))} />
             </div>
-          ) : v.phase === 'results' && v.last ? (
+          ) : (v.phase === 'results' || v.phase === 'practiced') && v.last ? (
             <TvResults v={v} />
           ) : v.phase === 'over' ? (
             <p className="m-auto text-[3rem] text-white/85">Everyone has left The Library.</p>
@@ -463,8 +480,8 @@ function shortWhy(id: MinigameId) {
   return isDuel(id) ? 'A duel: needs 2' : `${min}–${max} players`;
 }
 
-/** The TV after a minigame: its places. It doesn't say what the host does next. */
-function TvResults({ v }: { v: QuestView }) {
+/** The TV after a minigame that doesn't count (The Library's, or a practice run in full Quest): its places. It doesn't say what the host does next. */
+export function TvResults({ v, className }: { v: QuestView; className?: string }) {
   const last = v.last!;
   const Icon = minigameIcon(last.id);
   const color = (k: string) => here(v).find((q) => q.key === k)?.color;
@@ -475,19 +492,21 @@ function TvResults({ v }: { v: QuestView }) {
     return tie.map((q) => ({ ...q, at }));
   });
   const two = rows.length > 5;
+  // Full Quest's teams can be 24 people: smaller rows in three columns.
+  const many = rows.length > 10;
   return (
-    <div className="quest-card mx-auto mt-[1.6rem] flex min-h-0 w-full max-w-[90rem] flex-1 flex-col rounded-[2rem] bg-[#1b0f36]/80 px-[3rem] py-[2rem] ring-1 ring-white/20">
+    <div className={cn('quest-card mx-auto mt-[1.6rem] flex min-h-0 w-full max-w-[90rem] flex-1 flex-col rounded-[2rem] bg-[#1b0f36]/80 px-[3rem] py-[2rem] ring-1 ring-white/20', className)}>
       <p className="font-heading flex items-center gap-[1.4rem] text-[3rem] leading-none font-bold">
         <span className="quest-icon-tile flex size-[4.2rem] items-center justify-center rounded-[1.1rem]">
           <Icon className="size-[3rem]" />
         </span>
         {last.name}
       </p>
-      <ol className={cn('mt-[1.6rem] grid min-h-0 flex-1 content-start gap-[0.8rem]', two && 'grid-cols-2')}>
+      <ol className={cn('mt-[1.6rem] grid min-h-0 flex-1 content-start', many ? 'grid-cols-3 gap-[0.6rem]' : 'gap-[0.8rem]', two && !many && 'grid-cols-2')}>
         {rows.map((q) => (
-          <li key={q.key} className={cn('flex items-center gap-[1.2rem] rounded-[1.4rem] px-[1.4rem] py-[0.5rem] text-[2rem]', q.at === 1 ? 'bg-[#ffd36a]/25 font-bold' : 'bg-white/8')}>
-            <span className="w-[4.5rem] tabular-nums">{ordinal(q.at)}</span>
-            <Portrait name={q.name} picture={q.picture} color={color(q.key)} className="size-[3.4rem]" />
+          <li key={q.key} className={cn('flex items-center gap-[1.2rem] rounded-[1.4rem]', many ? 'px-[0.9rem] py-[0.3rem] text-[1.5rem]' : 'px-[1.4rem] py-[0.5rem] text-[2rem]', q.at === 1 ? 'bg-[#ffd36a]/25 font-bold' : 'bg-white/8')}>
+            <span className={cn('tabular-nums', many ? 'w-[3.2rem]' : 'w-[4.5rem]')}>{ordinal(q.at)}</span>
+            <Portrait name={q.name} picture={q.picture} color={color(q.key)} className={many ? 'size-[2.6rem] [--ring:0.18rem]' : 'size-[3.4rem]'} />
             <span className="min-w-0 flex-1 truncate">{q.name}</span>
             {q.at === 1 && <Trophy className="size-[2.6rem] text-[#ffd36a]" aria-hidden />}
           </li>

@@ -7,10 +7,9 @@
  *
  * Along the bottom, a how-to box goes through the minigame's lines (how, controls, scoring
  * and its tips: ../howto.ts), one every few seconds, on the screens' clock so it holds while
- * the party is paused. While the room practices (`practice`), a Practice banner tops it and
- * the ready line says so.
+ * the party is paused.
  */
-import { Check, Dumbbell, Smartphone } from 'lucide-react';
+import { Check, Smartphone } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { cn } from '@webecke/ui';
 import { screenNow, useScreenNow } from '../../../party/clock';
@@ -41,7 +40,6 @@ export function MinigameIntro({
   ready,
   teams,
   lines = [],
-  practice = null,
 }: {
   name: string;
   /** One line on how to play. */
@@ -55,8 +53,6 @@ export function MinigameIntro({
   teams?: LineupTeam[];
   /** What the how-to box goes through. */
   lines?: HowToLine[];
-  /** The room is practicing it, started by this person (or someone gone: an empty name). */
-  practice?: { name: string } | null;
 }) {
   const count = ready.filter((r) => r.ready).length;
   // Many teams' lineups take two rows: a smaller tile leaves them room.
@@ -75,16 +71,9 @@ export function MinigameIntro({
   return (
     <MomentFrame label={`Next minigame: ${name}`} dim>
       <div className={cn('absolute inset-0 flex flex-col items-center justify-between px-[5rem]', boxed ? 'gap-[0.8rem] pt-[2.2rem] pb-[1.6rem]' : roomy ? 'pt-[4rem] pb-[3.2rem]' : 'pt-[2.4rem] pb-[1.8rem]')}>
-        {practice ? (
-          <p className="quest-rise flex items-center gap-[1rem] rounded-full bg-[#2fbf6b] px-[2.2rem] py-[0.6rem] text-[2rem] font-bold tracking-[0.3em] text-white uppercase shadow-[0_0.4rem_1.4rem_rgb(0_0_0/0.35)] ring-[0.2rem] ring-white/40">
-            <Dumbbell className="size-[2.2rem]" aria-hidden />
-            Practice
-          </p>
-        ) : (
-          <p className="quest-rise flex items-center gap-[0.8rem] rounded-full bg-white/12 px-[1.6rem] py-[0.5rem] text-[1.4rem] font-semibold tracking-[0.3em] text-[#ffd36a] uppercase ring-1 ring-white/20 backdrop-blur-sm">
-            Minigame
-          </p>
-        )}
+        <p className="quest-rise flex items-center gap-[0.8rem] rounded-full bg-white/12 px-[1.6rem] py-[0.5rem] text-[1.4rem] font-semibold tracking-[0.3em] text-[#ffd36a] uppercase ring-1 ring-white/20 backdrop-blur-sm">
+          Minigame
+        </p>
 
         <div className="flex w-full max-w-[78rem] items-center justify-center gap-[3.5rem]">
           <div className="quest-tile-in shrink-0" style={{ animationDelay: '0.15s' }}>
@@ -121,11 +110,7 @@ export function MinigameIntro({
         <div className="quest-rise flex w-full max-w-[80rem] items-end justify-center gap-[3rem]" style={{ animationDelay: '0.9s' }}>
           <div className="min-w-0 flex-1">
             <p className="mb-[0.8rem] text-center text-[1.6rem] font-medium text-white/85" aria-live="polite">
-              {practice
-                ? `Practicing on phones${practice.name ? ` · ${practice.name} started it` : ''} · it doesn’t count`
-                : count === ready.length
-                  ? 'Everyone’s ready!'
-                  : `Tap Ready on your phone · ${count} of ${ready.length} ready`}
+              {count === ready.length ? 'Everyone’s ready!' : `Tap Ready on your phone · ${count} of ${ready.length} ready`}
             </p>
             {teams ? (
               <Lineup teams={teams} />

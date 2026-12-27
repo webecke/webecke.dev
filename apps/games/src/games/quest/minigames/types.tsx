@@ -3,8 +3,7 @@
  * minigame's own view, everyone's names and pictures, and `send` for its messages (Quest
  * wraps them as `{ t: 'mg', m }`).
  */
-import { useState, type ComponentType, type ReactNode } from 'react';
-import type { Minigame } from '../../../../shared/quest/minigame';
+import { useState, type ReactNode } from 'react';
 import { screenNow, useScreenNow } from '../../../party/clock';
 import { useCountdownAlerts } from '../countdown';
 import { playCountdown } from '../sound';
@@ -27,23 +26,9 @@ export interface MinigameProps {
   stream?: StreamPort;
 }
 
-/**
- * A practice run on one phone (src/games/quest/Practice.tsx): the minigame's own rules,
- * played right there with dice of its own, so it never sees the real one's. It gets no
- * `send` and no `stream`: nothing reaches the room, the TV or anyone else.
- */
-export interface PracticeProps {
-  /** The minigame's rules, to play by on this phone alone. */
-  game: Minigame;
-  you: string;
-  people: MinigameProps['people'];
-}
-
 export interface MinigameScreens {
   Phone(props: MinigameProps): ReactNode;
   Tv(props: MinigameProps): ReactNode;
-  /** A practice run, on this phone only (each kit has one: kits/practice.tsx). */
-  Practice: ComponentType<PracticeProps>;
 }
 
 export const nameOf = (p: MinigameProps, k: string) => p.people[k]?.name ?? 'Someone';
