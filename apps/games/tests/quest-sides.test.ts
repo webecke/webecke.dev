@@ -269,6 +269,16 @@ describe('people coming and going, with two sides', () => {
     expect(d.split).toBeNull();
   });
 
+  it('two never take on two or fewer: once too many leave, it’s a free-for-all', () => {
+    let d = card(6, 'rrbbbb');
+    expect(d.mg!.sides!.a).toHaveLength(2);
+    d = leave(d, d.pieces[5]!.players[0]!, ctx());
+    expect(d.phase).toBe('intro');
+    d = leave(d, d.pieces[4]!.players[0]!, ctx());
+    expect(d.phase).toBe('wheel');
+    expect(d.split).toBeNull();
+  });
+
   it('starting with someone gone since keeps the sides right, and the last one ready starts it', () => {
     let d = card();
     for (const i of [0, 1, 2]) d = send(d, d.pieces[i]!.players[0]!, { t: 'ready' });

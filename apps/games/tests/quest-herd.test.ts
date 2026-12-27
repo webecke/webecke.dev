@@ -299,6 +299,20 @@ describe('the TV and the rules', () => {
     expect(s.goats.filter((g) => g.hit !== null)).toHaveLength(2);
   });
 
+  it('puts a TV that opened mid-game right, so taking over changes nothing for the phones', () => {
+    const start = fresh(3);
+    const lead = herdSim.create(start, 0);
+    run(lead, 300, () => ({ x: 1, y: 0, n: 0 }));
+    const late = herdSim.create({ ...start, hud: herdSim.hud(lead) }, 300);
+    expect(goatOf(late, 's1').x).not.toBeCloseTo(goatOf(lead, 's1').x, 0);
+    herdSim.sync!(late, herdSim.hud(lead));
+    expect(herdSim.place!(late, herdSim.spots!(lead))).toBe(true);
+    for (const k of ['s1', 's2', 's3']) expect(Math.hypot(goatOf(late, k).x - goatOf(lead, k).x, goatOf(late, k).y - goatOf(lead, k).y)).toBeLessThanOrEqual(3);
+    expect(herdSim.hud(late).takes).toBe(0);
+    // Spots about other people are left alone.
+    expect(herdSim.place!(late, [1, 2])).toBe(false);
+  });
+
   it('takes the TV’s word only when it makes sense, and only about people here', () => {
     const { a, b } = fresh(3);
     const d = herd.start([...a, ...b].map((key) => ({ key, name: key, picture: null })), { now: new Date(0), rand: () => 0.3 }, { shape: 'few', a, b }) as LiveData<HerdHud>;

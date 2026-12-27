@@ -1157,7 +1157,7 @@ then marbles: they "won all the marbles".
   here along the bottom.
   Practice there is full Quest's, with the same banners, and the host's Back to Quest setup
   waits for it to end; `tests/quest-library-screens.test.ts` renders the phones and TV to check.
-  Every minigame takes one player (`players.min: 1`): a score race played alone
+  Every minigame but the sided ones (3 or more) takes one player (`players.min: 1`): a score race played alone
   runs until you're out or time's up (`alone` in `kits/race.ts`), a puzzle race until you've
   solved it, a speed duel against the computer.
 - **People coming and going**: in the pick step, newcomers pick and leavers free their
@@ -1213,7 +1213,7 @@ then marbles: they "won all the marbles".
   final version (`mountain-final`…) in the last 3 rounds; a minigame's song quietly
   (`INTRO_VOLUME`, 40%) on its intro or a duel's face-off and full once it starts: score
   races `arcade`, puzzle races `puzzle`, speed duels and Rock Paper Scissors `showdown`,
-  watch games `gameshow`. Tiles Race, Quick Draw, Copycat and Stop the Clock play by ear,
+  watch games `gameshow`, live ones `arcade`. Tiles Race, Quick Draw, Copycat and Stop the Clock play by ear,
   so they have none and keep the board's song quietly on their intro (`OWN`, where a
   minigame can get a song of its own). `questSoon` loads the next songs early.
   **Countdown alerts** (`countdown.ts`, `tests/quest-countdown.test.ts`): every clock

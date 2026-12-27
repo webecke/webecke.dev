@@ -7,7 +7,8 @@ import { describe, expect, it } from 'vitest';
 import type { ActivityCtx, ActivitySeat, Looking } from '../shared/party/activity';
 import type { RoomView, ServerMessage } from '../shared/party/online';
 import type { RoomData, Who } from '../shared/party/room';
-import { LIVE_COUNT_MS, LIVE_END_MS, LIVE_GRACE_MS, countPresses, liveGame, liveRandom, parsePad, type LiveData, type LiveView } from '../shared/quest/kits/live';
+import { LIVE_COUNT_MS, LIVE_END_MS, LIVE_GRACE_MS, countPresses, liveGame, liveRandom, parsePad, parseSpots, type LiveData, type LiveView } from '../shared/quest/kits/live';
+import { heardGo, shouldTell, type GoAt } from '../src/games/quest/kits/live-clock';
 import { DEFAULT_SETTINGS, type QuestData } from '../shared/quest/rules';
 import { PartyHost, type PartySocket } from '../worker/party/host';
 import { testDb } from './d1';
@@ -104,6 +105,31 @@ describe('a phone’s pad', () => {
     expect(countPresses(c, 700_000_001).presses).toBe(4);
   });
 
+  it('a view drawn again long after it came doesn’t move GO; only a new view can', () => {
+    const view = { goIn: 5_000 };
+    let go: GoAt = heardGo({ view: null, at: 0 }, view, 1_000);
+    expect(go.at).toBe(6_000);
+    go = heardGo(go, view, 26_000);
+    expect(go.at).toBe(6_000);
+    // A later view, a little late: still the same GO. Another game: its own.
+    expect((go = heardGo(go, { goIn: -20_300 }, 26_500)).at).toBe(6_000);
+    expect(heardGo(go, { goIn: 5_000 }, 90_000).at).toBe(95_000);
+  });
+
+  it('tells the rules what’s new at once, and again every second till they have it', () => {
+    const told = { says: 'x', at: 10_000 };
+    expect(shouldTell('y', false, told, 10_050)).toBe(false);
+    expect(shouldTell('y', false, told, 10_150)).toBe(true);
+    expect(shouldTell('x', false, told, 10_900)).toBe(false);
+    expect(shouldTell('x', false, told, 11_100)).toBe(true);
+    expect(shouldTell('x', true, told, 60_000)).toBe(false);
+  });
+
+  it('takes where everyone is only as a seed and a short list of numbers', () => {
+    expect(parseSpots({ seed: 3, at: [1, 2.5], more: 1 })).toEqual({ seed: 3, at: [1, 2.5] });
+    for (const junk of [null, 'x', { x: 1, y: 0, n: 1 }, { seed: 1, at: ['1'] }, { seed: 1, at: Array(61).fill(1) }, { at: [1] }]) expect(parseSpots(junk)).toBeNull();
+  });
+
   it('has dice that go by the seed', () => {
     const three = (seed: number) => [0, 0, 0].map(((r) => () => r())(liveRandom(seed)));
     expect(three(4)).toEqual(three(4));
@@ -164,6 +190,13 @@ describe('in a party room', () => {
     expect(streamed(lead)).toHaveLength(1);
     expect(streamed(lead)[0]).toMatchObject({ from: kb });
     expect(JSON.stringify(streamed(lead)[0])).toContain('"n":4');
+    expect(streamed(a)).toEqual([]);
+
+    // Where everyone is, from the lead TV, reaches the other TV alone, even with 24 people's spots.
+    const spots = { seed: 5, at: Array.from({ length: 48 }, () => 123.4) };
+    await say(lead, { t: 's', m: { mg: 'saucer', m: spots } });
+    expect(streamed(second).at(-1)).toEqual({ t: 's', from: null, m: { mg: 'saucer', m: spots } });
+    expect(streamed(lead)).toHaveLength(1);
     expect(streamed(a)).toEqual([]);
 
     // Before GO, and from anyone but the lead TV, nothing counts.

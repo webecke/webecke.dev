@@ -390,7 +390,7 @@ green (surprises, duels, the Shop), and a coin flip makes it blue or red. Then
   color, the coin flips, then the two sides. The wheel then has only minigames that fit. A
   round that ends up a free-for-all goes straight to the wheel. Sides have a symbol as well as a color.
 - **If someone leaves** before it starts and a side is empty, or there are too few people, the
-  wheel spins again for a free-for-all. The host's "A different minigame" picks another with
+  wheel spins again for a free-for-all. The same goes when two would no longer face more than two. The host's "A different minigame" picks another with
   sides if there's one left.
 - **It pays by side** (`SIDE_PAYOUT`), since a whole side wins together: the few win 12 each,
   everyone else 6 each when they win, and losing pays 2. Half against half pays 8 and 2. The
@@ -400,7 +400,8 @@ green (surprises, duels, the Shop), and a coin flip makes it blue or red. Then
 
 **Live minigames** (`shared/quest/kits/live.ts`) run on the lead TV, as Goat Royale does: phones
 are a stick and a button, and what's on that TV is what happened. The rules keep the sides, the
-seed and what the TV last said, so another TV can take over. If none does, time runs out and the
+seed and what the TV last said, and the lead TV tells any other where everyone is once a
+second, so another TV can take over. If none does, time runs out and the
 game's `onTime` side wins.
 
 - **Troll Bridge.** Goats cross one ridge after another, with 5 bridges, then 4, 3 and 2 (two
@@ -408,6 +409,15 @@ game's `onTime` side wins.
   one, in secret, while the room talks and lies out loud. The goats walk out and the troll flings
   everyone on its bridge. Two trolls take turns, a ridge each. The goats win if enough of them
   cross the last ridge: one in five, rounded up.
+- **Saucer Attack** (live). UFOs fly over a field of goats and drop bombs, each landing about a
+  second later inside a ring that shows its blast. A goat in it is out. Bombs come faster and
+  bigger over the minute, and two UFOs drop half as often each. The goats win if a third of them
+  (at least one) are still standing at the end.
+- **Hiding in the Herd** (live). A field of goats that all look and walk alike; a few are people,
+  who find their own goat on their phone. Sneaks win when two in three have visited all three
+  flags, or when the hunters run out of water balloons (three more than there are sneaks, shared).
+  Hunters win when too few sneaks are left, or at time up (80 seconds). A flag rings a few seconds
+  after it's reached, so it gives nobody away.
 
 ## The Library
 

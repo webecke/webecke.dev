@@ -78,6 +78,10 @@ export interface LiveSim<S, I, H> {
   drop(s: S, seat: string): void;
   /** On a TV that isn't running the game: what the running one says goes (who's out). */
   sync?(s: S, hud: H): void;
+  /** Where everyone is, for other TVs: x and y of each in turn, whole numbers or a decimal place. */
+  spots?(s: S): number[];
+  /** On a TV that isn't running it: puts those far from where the running one has them right. False if it's not about these people. */
+  place?(s: S, spots: number[]): boolean;
   hud(s: S): H;
   /** The side that's won, or null while it's going. It must say by the end of `runMs`. */
   winner(s: S): 'a' | 'b' | null;
@@ -168,6 +172,31 @@ export function liveGame<H>(g: LiveRules<H>): Minigame<LiveData<H>, never> {
 
     result: (d) => (d.phase === 'done' && d.winner ? sidePlaces(d, d.winner) : null),
   };
+}
+
+/** Where everyone is, as the lead TV streams it to the others. */
+export interface LiveSpots {
+  seed: number;
+  at: number[];
+}
+
+export function parseSpots(raw: unknown): LiveSpots | null {
+  const m = raw as Partial<LiveSpots> | null;
+  if (!m || typeof m !== 'object' || !Number.isInteger(m.seed) || !Array.isArray(m.at) || m.at.length > 60 || !m.at.every((n) => Number.isFinite(n))) return null;
+  return { seed: m.seed!, at: m.at };
+}
+
+/** `spots` for these, in turn. */
+export const spotsOf = (all: { x: number; y: number }[]): number[] => all.flatMap((o) => [Math.round(o.x * 10) / 10, Math.round(o.y * 10) / 10]);
+
+/** `place` for these: moves any more than `far` off (nearer is only the stream's delay). */
+export function placeAll(all: { x: number; y: number }[], spots: number[], far: number): boolean {
+  if (spots.length !== all.length * 2) return false;
+  all.forEach((o, i) => {
+    const [x, y] = [spots[i * 2]!, spots[i * 2 + 1]!];
+    if (Math.hypot(o.x - x, o.y - y) > far) (o.x = x), (o.y = y);
+  });
+  return true;
 }
 
 /** A small seeded random (mulberry32), for a sim. */

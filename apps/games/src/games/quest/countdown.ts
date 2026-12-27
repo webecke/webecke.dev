@@ -92,8 +92,10 @@ export function followCountdown(endAt: number, key: string, seen: Seen, alert: A
     if (wait !== null) stop = screenTimeout(look, wait);
   };
   // On the screens' clock: right now, or after the Resume if they're paused.
-  stop = screenTimeout(look, 0);
+  // This can look at once, which sets `stop` to the next look: so it's kept apart.
+  const first = screenTimeout(look, 0);
   return () => {
+    first();
     stop();
     takeBack();
   };

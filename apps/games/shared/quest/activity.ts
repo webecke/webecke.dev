@@ -41,14 +41,17 @@ export const questActivity: Activity<QuestData, QuestSettings, QuestMessage> = {
   result: (d) => result(upgrade(d)),
   // A minigame's live moves (where each bee is, ten times a second), from a player to the
   // TVs, tagged with the minigame's id: never saved, and the rules don't need them.
-  stream: { player: { parse: parseStream, to: 'tvs' } },
+  // From the lead TV running one (shared/quest/kits/live.ts), where everyone is, for the other TVs.
+  stream: { player: { parse: (raw) => parseStream(raw, STREAM_BYTES), to: 'tvs' }, runner: { parse: (raw) => parseStream(raw, RUNNER_BYTES), to: 'tvs' } },
 };
 
 /** How big one can be: a few numbers. */
 const STREAM_BYTES = 200;
+/** And the lead TV's: a spot each for 24 people. */
+const RUNNER_BYTES = 800;
 
-function parseStream(raw: unknown): unknown | null {
+function parseStream(raw: unknown, most: number): unknown | null {
   const o = raw as { mg?: unknown; m?: unknown };
   if (typeof o?.mg !== 'string' || !Object.hasOwn(MINIGAMES, o.mg) || o.m === undefined) return null;
-  return JSON.stringify(o).length <= STREAM_BYTES ? { mg: o.mg, m: o.m } : null;
+  return JSON.stringify(o).length <= most ? { mg: o.mg, m: o.m } : null;
 }

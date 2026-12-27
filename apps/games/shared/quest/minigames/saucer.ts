@@ -14,7 +14,7 @@
  * tests/quest-saucer.test.ts plays it with simple computer players and holds each side's
  * chances near even.
  */
-import { LIVE_HZ, liveGame, liveRandom, type LiveSim, type PadInput } from '../kits/live';
+import { LIVE_HZ, liveGame, liveRandom, placeAll, spotsOf, type LiveSim, type PadInput } from '../kits/live';
 
 export const SAUCER_RUN_MS = 60_000;
 /** The field, in its own units. */
@@ -213,6 +213,9 @@ export const saucerSim: LiveSim<SaucerState, PadInput, SaucerHud> = {
       g.out = out;
     }
   },
+
+  spots: (s) => spotsOf([...herd(s), ...s.ufos.filter((u) => !u.gone)]),
+  place: (s, spots) => placeAll([...herd(s), ...s.ufos.filter((u) => !u.gone)], spots, 8),
 
   winner(s) {
     if (standing(s).length < goatsToLast(herd(s).length)) return 'a';

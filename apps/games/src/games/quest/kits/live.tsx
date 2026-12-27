@@ -5,19 +5,22 @@
  * - **The TV** starts the game from the view's seed at GO and steps it to the screens' clock,
  *   so it holds while the party's paused. Phones' sticks come on the stream. The lead TV
  *   (`run`) tells the rules what happened: the hud when it changes, and who won. Any other TV
- *   plays along from the same seed and sticks, and shows who the rules say won.
+ *   plays along from the same seed and sticks, puts right by the lead's word on where everyone
+ *   is (once a second, on the stream), and shows who the rules say won.
  * - **A phone** is `LivePad` (kits/live-pad.tsx), or what the game says for someone who's out.
  */
 import { cn } from '@webecke/ui';
 import { useEffect, useRef, type ReactNode } from 'react';
-import { LIVE_HZ, countPresses, parsePad, type LiveSim, type LiveView, type PadInput, type PressCount } from '../../../../shared/quest/kits/live';
-import { screenNow } from '../../../party/clock';
-import { useClockBeeps, useSecondsLeft, type MinigameProps, type MinigameScreens } from '../minigames/types';
-import { steadyGo } from './live-clock';
+import { LIVE_HZ, countPresses, parsePad, parseSpots, type LiveSim, type LiveSpots, type LiveView, type PadInput, type PressCount } from '../../../../shared/quest/kits/live';
+import { screenNow, useScreenNow } from '../../../party/clock';
+import { useClockBeeps, type MinigameProps, type MinigameScreens } from '../minigames/types';
+import { heardGo, shouldTell, type GoAt } from './live-clock';
 import { LivePad } from './live-pad';
 
 /** A phone that's said nothing this long has let go of its stick. */
 const QUIET_MS = 1_500;
+/** How often the lead TV says where everyone is. */
+const SPOTS_MS = 1_000;
 
 export interface LiveDraw {
   ctx: CanvasRenderingContext2D;
@@ -52,17 +55,20 @@ export function liveScreens<S, H>(g: LiveScreens<S, H>): MinigameScreens {
   function Tv(p: MinigameProps) {
     const v = p.view as LiveView<H>;
     const canvas = useRef<HTMLCanvasElement>(null);
-    const go = useRef<number | null>(null);
-    go.current = steadyGo(go.current, v.goIn, screenNow());
+    const go = useRef<GoAt>({ view: null, at: 0 });
+    go.current = heardGo(go.current, v, screenNow());
     const live = useRef({ p, v });
     live.current = { p, v };
     const pads = useRef(new Map<string, { i: PadInput; at: number; count: PressCount }>());
+    /** Where the lead TV last said everyone is, till it's used. */
+    const spots = useRef<LiveSpots | null>(null);
     const { stream } = p;
     useEffect(
       () =>
         stream?.listen((from, raw) => {
-          const i = from === null ? null : parsePad(raw);
-          if (i) pads.current.set(from!, { i, at: screenNow(), count: countPresses(pads.current.get(from!)?.count, i.n) });
+          if (from === null) return void (spots.current = parseSpots(raw));
+          const i = parsePad(raw);
+          if (i) pads.current.set(from, { i, at: screenNow(), count: countPresses(pads.current.get(from)?.count, i.n) });
         }),
       [stream],
     );
@@ -71,12 +77,14 @@ export function liveScreens<S, H>(g: LiveScreens<S, H>): MinigameScreens {
       const ctx = el?.getContext('2d');
       if (!el || !ctx) return;
       const begun = live.current.v;
-      const at = Math.max(0, Math.floor(((screenNow() - go.current!) * LIVE_HZ) / 1000));
-      const s = g.sim.create({ a: begun.a, b: begun.b, seed: begun.seed, hud: begun.hud }, at);
+      const at = Math.max(0, Math.floor(((screenNow() - go.current.at) * LIVE_HZ) / 1000));
+      let s = g.sim.create({ a: begun.a, b: begun.b, seed: begun.seed, hud: begun.hud }, at);
       let steps = at;
       let here = [...begun.a, ...begun.b];
-      let told = JSON.stringify(begun.hud);
-      let toldAt = 0;
+      let told = { says: '', at: 0 };
+      let spotsAt = 0;
+      // A TV that opens mid-game doesn't know where everyone is till the lead says.
+      let knows = at === 0 || !!live.current.p.run;
       let last = screenNow();
       let raf = 0;
       const input = (seat: string): PadInput | null => {
@@ -100,8 +108,15 @@ export function liveScreens<S, H>(g: LiveScreens<S, H>): MinigameScreens {
         const left = here.filter((k) => !v.a.includes(k) && !v.b.includes(k));
         for (const k of left) g.sim.drop(s, k);
         if (left.length) here = here.filter((k) => !left.includes(k));
-        const due = Math.floor(((now - go.current!) * LIVE_HZ) / 1000);
+        const due = Math.floor(((now - go.current.at) * LIVE_HZ) / 1000);
         if (due <= 0) countAfresh();
+        if (p.run && !knows) {
+          // It takes over without ever hearing where everyone is: from the hud, as a reloaded TV does.
+          s = g.sim.create({ a: v.a, b: v.b, seed: v.seed, hud: v.hud }, Math.max(0, due));
+          steps = Math.max(0, due);
+          here = [...v.a, ...v.b];
+          knows = true;
+        }
         // A page that slept catches up without a sound; one that's a frame or two behind plays on.
         const behind = due - steps > LIVE_HZ;
         while (v.phase === 'play' && steps < due && g.sim.winner(s) === null) {
@@ -115,14 +130,21 @@ export function liveScreens<S, H>(g: LiveScreens<S, H>): MinigameScreens {
           if (text !== synced || text !== JSON.stringify(g.sim.hud(s))) g.sim.sync(s, v.hud);
           synced = text;
         }
+        const heard = spots.current;
+        spots.current = null;
+        if (heard && !p.run && heard.seed === v.seed && g.sim.place?.(s, heard.at)) knows = true;
+        if (v.phase === 'play' && p.run && g.sim.spots && steps > 0 && now - spotsAt > SPOTS_MS) {
+          spotsAt = now;
+          p.stream?.send({ seed: v.seed, at: g.sim.spots(s) } satisfies LiveSpots);
+        }
         if (v.phase === 'play' && p.run && steps > 0) {
           const hud = g.sim.hud(s);
           const winner = g.sim.winner(s);
-          const text = `${winner ?? ''}${JSON.stringify(hud)}`;
-          // Said again every second till the rules have it, in case one was lost.
-          if ((text !== told && now - toldAt > 100) || (winner && now - toldAt > 1_000)) {
-            told = text;
-            toldAt = now;
+          const text = JSON.stringify(hud);
+          const says = `${winner ?? ''}${text}`;
+          // The rules have it once the view says the same. A word can be lost (the connection, a pause).
+          if (shouldTell(says, !winner && text === JSON.stringify(v.hud), told, now)) {
+            told = { says, at: now };
             p.run(winner ? { t: 'over', winner, hud } : { t: 'hud', hud });
           }
         }
@@ -147,7 +169,7 @@ export function liveScreens<S, H>(g: LiveScreens<S, H>): MinigameScreens {
       <div className="relative h-full overflow-hidden">
         <canvas ref={canvas} className="absolute inset-0 size-full" aria-hidden />
         {g.Over && <g.Over v={v} p={p} />}
-        {v.phase === 'play' && <Clock v={v} />}
+        {v.phase === 'play' && <Clock v={v} goAt={go.current.at} />}
         {v.phase !== 'play' && v.winner && (
           <div className="absolute inset-0 flex items-center justify-center bg-black/45">
             <p className="quest-title-in font-heading px-12 text-center text-8xl leading-tight font-bold text-white [text-shadow:0_0.3rem_0_rgb(0_0_0/0.5)]" role="status">
@@ -159,13 +181,12 @@ export function liveScreens<S, H>(g: LiveScreens<S, H>): MinigameScreens {
     );
   }
 
-  function Clock({ v }: { v: LiveView<H> }) {
-    const waiting = useSecondsLeft(Math.max(0, v.goIn));
-    const left = useSecondsLeft(Math.max(0, v.goIn + v.runMs));
-    const over = v.goIn + v.runMs;
-    const endAt = useRef<number | null>(null);
-    endAt.current = steadyGo(endAt.current, over, screenNow());
-    useClockBeeps(endAt.current, `live-${v.seed}`);
+  function Clock({ v, goAt }: { v: LiveView<H>; goAt: number }) {
+    const now = useScreenNow();
+    const until = (ms: number) => Math.max(0, Math.ceil((ms - now) / 1000));
+    const waiting = until(goAt);
+    const left = until(goAt + v.runMs);
+    useClockBeeps(goAt + v.runMs, `live-${v.seed}`);
     return (
       <>
         <span className="font-heading absolute top-4 right-4 rounded-full bg-black/55 px-5 py-1 text-4xl font-bold text-white tabular-nums">{waiting ? Math.round(v.runMs / 1000) : left}</span>

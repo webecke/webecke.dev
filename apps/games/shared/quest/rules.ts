@@ -1228,10 +1228,11 @@ function sidesOf(d: QuestData, players: string[]): Sides | null {
   return { shape: split.shape, a: on(true), b: on(false) };
 }
 
-/** Enough people, and someone on both sides. */
+/** Enough people, and someone on both sides; a few are fewer than everyone else, even once some have left. */
 function sidesFit(id: MinigameId, s: Sides): boolean {
   const g = MINIGAMES[id];
   const n = s.a.length + s.b.length;
+  if (s.shape === 'few' && s.a.length >= s.b.length) return false;
   return g.sides?.shape === s.shape && s.a.length > 0 && s.b.length > 0 && n >= g.players.min && n <= g.players.max;
 }
 

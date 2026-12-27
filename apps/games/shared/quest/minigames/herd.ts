@@ -15,12 +15,13 @@
  *   they lose.
  * - **Finding yourself:** nothing on the TV says which goat is whose. Each sneak's own phone
  *   shows the herd as it stands before GO with their goat marked, and after GO works out about
- *   where they are from their own stick (`Me`). A TV that takes over puts the sneaks back where
- *   they started, and says so (`takes`), so the phones agree.
+ *   where they are from their own stick (`Me`). Another TV hears where the sneaks are from the one
+ *   running it (`spots`). One that takes over without knowing (a reload) puts them back where they
+ *   started, and says so (`takes`), so the phones agree.
  *
  * No React.
  */
-import { LIVE_HZ, liveGame, liveRandom, type LiveSim, type PadInput } from '../kits/live';
+import { LIVE_HZ, liveGame, liveRandom, placeAll, spotsOf, type LiveSim, type PadInput } from '../kits/live';
 
 /** The field, in its own units. */
 export const HERD_W = 160;
@@ -353,12 +354,16 @@ export const herdSim: LiveSim<HerdState, PadInput, HerdHud> = {
       else if (g.hit !== null && (g.seat === null || s.sneaks.includes(g.seat)) && s.t - g.hit > LIVE_HZ) g.hit = null;
     }
     s.gone = [...hud.gone];
+    s.takes = hud.takes;
     for (const k of s.sneaks) {
       s.got[k] = has(hud.got, k);
       s.reached[k] = has(s.reached, k) | s.got[k]!;
     }
     for (const h of s.hunters) h.left = has(hud.left, h.seat);
   },
+
+  spots: (s) => spotsOf([...s.goats.filter((g) => g.seat !== null), ...s.hunters]),
+  place: (s, spots) => placeAll([...s.goats.filter((g) => g.seat !== null), ...s.hunters], spots, 3),
 
   hud: (s) => ({ cast: s.cast, out: outNow(s), got: Object.fromEntries(s.sneaks.map((k) => [k, has(s.got, k)])), left: Object.fromEntries(s.hunters.map((h) => [h.seat, h.left])), gone: [...s.gone], takes: s.takes }),
 
