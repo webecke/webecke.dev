@@ -1,5 +1,5 @@
 /**
- * Whistle Stop's pictures, drawn on a canvas: a toy railway seen from above, on a green
+ * Conductor's pictures, drawn on a canvas: a toy railway seen from above, on a green
  * afternoon in light mode and under lamps at night in dark mode. The trains, the ring that
  * shows how long one will wait, smoke, sparks and the crash.
  */
@@ -18,7 +18,7 @@ import {
   type Track,
   type Train,
   type TrainKind,
-} from '../../../shared/whistlestop';
+} from '../../../shared/conductor';
 
 interface Palette {
   night: boolean;

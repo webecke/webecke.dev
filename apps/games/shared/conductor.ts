@@ -1,5 +1,5 @@
 /**
- * Whistle Stop: train tracks crossing each other, and trains waiting at the edges. Tap one to
+ * Conductor: train tracks crossing each other, and trains waiting at the edges. Tap one to
  * send it across, swipe it to send it faster, and don't let two meet. A train left waiting too
  * long goes by itself. One crash ends the run, and the score is how many trains got across.
  * This file is the rules: the tracks, the trains, what hits what, and the score. No React.

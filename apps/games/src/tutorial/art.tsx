@@ -110,7 +110,7 @@ function TrotFarm() {
   );
 }
 
-/** Whistle Stop's railway: a track across (its middle at y 92) and one down (at x 128). */
+/** Conductor's railway: a track across (its middle at y 92) and one down (at x 128). */
 function StopTracks() {
   const track = (length: number) => (
     <>
@@ -133,7 +133,7 @@ function StopTracks() {
   );
 }
 
-/** One of Whistle Stop's trains, its nose at (x, y), pointing right, or down. */
+/** One of Conductor's trains, its nose at (x, y), pointing right, or down. */
 function StopTrain({ x, y, cars, express = false, down = false }: { x: number; y: number; cars: number; express?: boolean; down?: boolean }) {
   return (
     <g transform={`translate(${x} ${y})${down ? ' rotate(90)' : ''}`}>
@@ -4369,7 +4369,7 @@ export const ART: Record<ArtName, () => ReactNode> = {
       </Label>
     </Scene>
   ),
-  'whistlestop-1': () => (
+  'conductor-1': () => (
     <Scene bg="#a9cf7d">
       <StopTracks />
       <StopTrain x={30} y={92} cars={2} />
@@ -4378,7 +4378,7 @@ export const ART: Record<ArtName, () => ReactNode> = {
       <Tap x={50} y={92} c="#14502f" />
     </Scene>
   ),
-  'whistlestop-2': () => (
+  'conductor-2': () => (
     <Scene bg="#a9cf7d">
       <StopTracks />
       <StopTrain x={104} y={92} cars={3} express />
@@ -4389,7 +4389,7 @@ export const ART: Record<ArtName, () => ReactNode> = {
       </Label>
     </Scene>
   ),
-  'whistlestop-3': () => (
+  'conductor-3': () => (
     <Scene bg="#a9cf7d">
       <StopTracks />
       <StopTrain x={128} y={62} cars={2} down />

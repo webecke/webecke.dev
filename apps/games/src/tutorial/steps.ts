@@ -182,9 +182,9 @@ export const ART_NAMES = [
   'turkeytrot-1',
   'turkeytrot-2',
   'turkeytrot-3',
-  'whistlestop-1',
-  'whistlestop-2',
-  'whistlestop-3',
+  'conductor-1',
+  'conductor-2',
+  'conductor-3',
   'bannerfall-1',
   'bannerfall-2',
   'bannerfall-3',
@@ -1109,21 +1109,21 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
       art: 'turkeytrot-3',
     },
   ],
-  whistlestop: [
+  conductor: [
     {
       title: 'Tap to send a train',
       text: 'Trains wait at the edge. Tap one to send it across, when the way is clear.',
-      art: 'whistlestop-1',
+      art: 'conductor-1',
     },
     {
       title: 'Swipe to go faster',
       text: 'Swipe a train the way it’s going, waiting or already moving, to speed it up. Once each, and there’s no slowing down.',
-      art: 'whistlestop-2',
+      art: 'conductor-2',
     },
     {
       title: 'Don’t let them meet',
       text: 'When a ring turns red, that train is about to go by itself. One crash ends the run. Your score is how many trains get across.',
-      art: 'whistlestop-3',
+      art: 'conductor-3',
     },
   ],
   nightshift: [

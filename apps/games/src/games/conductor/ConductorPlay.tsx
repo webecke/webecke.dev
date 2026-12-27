@@ -1,6 +1,6 @@
 /**
- * Whistle Stop's page: the railway on a canvas, drawn every frame. The rules are in
- * shared/whistlestop.ts; this runs the clock, draws, and passes your taps in.
+ * Conductor's page: the railway on a canvas, drawn every frame. The rules are in
+ * shared/conductor.ts; this runs the clock, draws, and passes your taps in.
  *
  * Tap a waiting train to send it; swipe a train, waiting or going, to make it faster. On a
  * keyboard each track has a number: the number sends its train, and with Shift (or pressed
@@ -10,7 +10,7 @@ import { Button } from '@webecke/ui';
 import { Volume2, VolumeX } from 'lucide-react';
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { newSeed } from '../../../shared/arcade';
-import { WORLD_H, WORLD_W, boost, newRun, send, start, step, trainNear, type Point, type StopEvent, type StopState, type Train } from '../../../shared/whistlestop';
+import { WORLD_H, WORLD_W, boost, newRun, send, start, step, trainNear, type Point, type StopEvent, type StopState, type Train } from '../../../shared/conductor';
 import { Fit } from '../../components/PlayFrame';
 import { trackPlay } from '../../plays';
 import { ArcadePage, RunOver, finishRun, useKeys, type FinishedRun } from '../arcade/Arcade';
@@ -19,7 +19,7 @@ import { haptic } from '../waddle/haptics';
 import { DAY, NIGHT, across, advanceFx, bang, draw, freshFx, steam, type Fx } from './draw';
 import { stopSounds } from './sound';
 
-const SOUND_KEY = 'games:whistlestop:v1:sound';
+const SOUND_KEY = 'games:conductor:v1:sound';
 function loadSound(): boolean {
   try {
     return localStorage.getItem(SOUND_KEY) !== 'off';
@@ -35,7 +35,7 @@ const DARK = '(prefers-color-scheme: dark)';
 const SWIPE = 18;
 const REACH = 38;
 
-export function WhistleStopPlay() {
+export function ConductorPlay() {
   const sim = useRef<StopState>(newRun(newSeed()));
   const fx = useRef<Fx>(freshFx());
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -45,7 +45,7 @@ export function WhistleStopPlay() {
   const [, setTick] = useState(0);
   const [over, setOver] = useState<{ run: FinishedRun; newBest: boolean } | null>(null);
   const [refresh, setRefresh] = useState(0);
-  const [best, setBest] = useState(() => loadBest('whistlestop'));
+  const [best, setBest] = useState(() => loadBest('conductor'));
   const [sound, setSound] = useState(loadSound);
   const soundOn = useRef(sound);
   soundOn.current = sound;
@@ -98,7 +98,7 @@ export function WhistleStopPlay() {
 
   function begin() {
     if (sim.current.phase !== 'ready') return;
-    trackPlay('whistlestop');
+    trackPlay('conductor');
     // Wakes the sound up from a real tap, as phones ask.
     play('go');
     start(sim.current);
@@ -229,9 +229,9 @@ export function WhistleStopPlay() {
     const id = window.setTimeout(() => {
       const cur = sim.current;
       const run = { score: cur.score, reached: cur.score, seconds: cur.t / 1000 };
-      const newBest = finishRun('whistlestop', run);
+      const newBest = finishRun('conductor', run);
       setOver({ run, newBest });
-      setBest(loadBest('whistlestop'));
+      setBest(loadBest('conductor'));
       setRefresh((n) => n + 1);
     }, 1100);
     return () => window.clearTimeout(id);
@@ -249,7 +249,7 @@ export function WhistleStopPlay() {
 
   return (
     <ArcadePage
-      game="whistlestop"
+      game="conductor"
       best={best}
       refresh={refresh}
       status={
@@ -277,7 +277,7 @@ export function WhistleStopPlay() {
               <p className="rounded-full bg-white/85 px-3 py-1 text-xs font-semibold text-[#14502f]">tap a train to send it · swipe to go faster</p>
             </div>
           )}
-          {over && <RunOver game="whistlestop" run={over.run} newBest={over.newBest} onAgain={again} />}
+          {over && <RunOver game="conductor" run={over.run} newBest={over.newBest} onAgain={again} />}
         </Fit>
       }
       howTo={

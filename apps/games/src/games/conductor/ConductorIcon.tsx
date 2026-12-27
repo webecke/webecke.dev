@@ -1,4 +1,4 @@
-/** Whistle Stop on the games list: two tracks crossing, a blue train on one and a red-striped express on the other. */
+/** Conductor on the games list: two tracks crossing, a blue train on one and a red-striped express on the other. */
 import { cn } from '@webecke/ui';
 
 function Rails() {
@@ -14,7 +14,7 @@ function Rails() {
   );
 }
 
-export function WhistleStopIcon({ className }: { className?: string }) {
+export function ConductorIcon({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 512 512" className={cn('rounded-2xl', className)} aria-hidden>
       <rect width="512" height="512" fill="#a9cf7d" />

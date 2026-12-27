@@ -1,8 +1,8 @@
-// Whistle Stop: the tracks, sending and speeding up trains, crashes, the queue, and its leaderboard.
+// Conductor: the tracks, sending and speeding up trains, crashes, the queue, and its leaderboard.
 import type { WebeckeUser } from '@webecke/sdk';
 import { describe, expect, it } from 'vitest';
 import { plausible, reachedLabel } from '../shared/arcade';
-import { BOOST, GAP, STEP_MS, STOP_AT, TRACKS, boost, clearFor, crossing, distanceTo, lengthOf, newRun, pointAt, send, start, step, tailOf, trainNear, waitLeft, type StopEvent, type StopState, type Train } from '../shared/whistlestop';
+import { BOOST, GAP, STEP_MS, STOP_AT, TRACKS, boost, clearFor, crossing, distanceTo, lengthOf, newRun, pointAt, send, start, step, tailOf, trainNear, waitLeft, type StopEvent, type StopState, type Train } from '../shared/conductor';
 import type { Env } from '../worker/env';
 import { routeApi } from '../worker/games';
 import { testDb } from './d1';
@@ -58,7 +58,7 @@ function bot(seed: number, max: number): StopState {
   return s;
 }
 
-describe('Whistle Stop', () => {
+describe('Conductor', () => {
   it('crosses its tracks well inside the map, with room to tap between the ends', () => {
     for (let seed = 1; seed < 20; seed++) {
       const { tracks } = newRun(seed);
@@ -191,27 +191,27 @@ describe('Whistle Stop', () => {
   }, 120_000);
 
   it('only takes believable runs on the leaderboard', () => {
-    expect(plausible('whistlestop', 0, 0, 3)).toBe(true);
-    expect(plausible('whistlestop', 30, 30, 60)).toBe(true);
-    expect(plausible('whistlestop', 30, 29, 60)).toBe(false);
-    expect(plausible('whistlestop', 300, 300, 60)).toBe(false);
+    expect(plausible('conductor', 0, 0, 3)).toBe(true);
+    expect(plausible('conductor', 30, 30, 60)).toBe(true);
+    expect(plausible('conductor', 30, 29, 60)).toBe(false);
+    expect(plausible('conductor', 300, 300, 60)).toBe(false);
     const s = bot(2, 60);
-    expect(plausible('whistlestop', s.score, s.score, Math.round(s.t / 1000))).toBe(true);
-    expect(reachedLabel('whistlestop', 1)).toBe('1 train');
-    expect(reachedLabel('whistlestop', 12)).toBe('12 trains');
+    expect(plausible('conductor', s.score, s.score, Math.round(s.t / 1000))).toBe(true);
+    expect(reachedLabel('conductor', 1)).toBe('1 train');
+    expect(reachedLabel('conductor', 12)).toBe('12 trains');
   }, 60_000);
 });
 
 const ann = { id: 'dev:ann@example.com', name: 'ann', email: 'ann@example.com', picture: null, groups: [], role: 'member' } as unknown as WebeckeUser;
 
-describe("Whistle Stop's leaderboard", () => {
+describe("Conductor's leaderboard", () => {
   it('keeps its runs in a table of its own', async () => {
     const { db, raw } = testDb();
     const env = { DB: db } as unknown as Env;
     const day = new Date().toISOString().slice(0, 10);
     const call = async (user: WebeckeUser | null, path: string, body?: unknown) => {
       const init: RequestInit = body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) };
-      const res = await routeApi(new Request(`https://games.webecke.dev/api/whistlestop/${path}`, init), env, user, new Date());
+      const res = await routeApi(new Request(`https://games.webecke.dev/api/conductor/${path}`, init), env, user, new Date());
       return { status: res.status, body: (await res.json()) as Record<string, unknown> };
     };
     expect((await call(null, 'boards/best')).status).toBe(401);
@@ -219,7 +219,7 @@ describe("Whistle Stop's leaderboard", () => {
     expect(await call(ann, 'scores', { day, score: 30, reached: 30, seconds: 60 })).toMatchObject({ status: 200, body: { counted: false, reason: 'lower' } });
     expect((await call(ann, 'scores', { day, score: 9000, reached: 9000, seconds: 25 })).status).toBe(400);
     expect((await call(ann, 'boards/best')).status).toBe(200);
-    expect(raw.prepare('select user_id, game, score from whistlestop_scores').all()).toEqual([{ user_id: ann.id, game: 'whistlestop', score: 42 }]);
+    expect(raw.prepare('select user_id, game, score from conductor_scores').all()).toEqual([{ user_id: ann.id, game: 'conductor', score: 42 }]);
     expect(raw.prepare('select count(*) as n from arcade_scores').get()).toEqual({ n: 0 });
   });
 });

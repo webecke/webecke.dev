@@ -51,7 +51,7 @@ import { GatecrashIcon } from './gatecrash/art';
 import { NightShiftIcon } from './nightshift/art';
 import { PuppatchIcon } from './puppatch/art';
 import { TurkeyTrotIcon } from './turkeytrot/TurkeyTrotIcon';
-import { WhistleStopIcon } from './whistlestop/WhistleStopIcon';
+import { ConductorIcon } from './conductor/ConductorIcon';
 import { BannerfallIcon } from './bannerfall/art';
 import { SolnoxIcon } from './solnox/art';
 import { LowstarIcon } from './lowstar/art';
@@ -518,12 +518,12 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     players: { min: 1, max: 1 },
     theme: { name: 'harvest', color: '#a8461f' },
   },
-  whistlestop: {
-    slug: 'whistlestop',
-    name: 'Whistle Stop',
+  conductor: {
+    slug: 'conductor',
+    name: 'Conductor',
     hook: 'Send the trains, skip the crash',
     tagline: 'Train tracks crossing every which way. Tap a train to send it, swipe to speed it up, and get as many across as you can without a crash.',
-    Icon: WhistleStopIcon,
+    Icon: ConductorIcon,
     players: { min: 1, max: 1 },
     theme: { name: 'railway', color: '#1d6b45' },
   },

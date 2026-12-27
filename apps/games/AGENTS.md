@@ -11,7 +11,7 @@ header; the app never builds a login.
 
 The games come in seven **game types** (`shared/games.ts`), by whether you think or react,
 alone or together: **puzzle** (Waddles, Birdle, Maki Loop, Rounds, Spellweave, Gem Nook, Wordwood, Sudoku), **arcade** (Dungeon Dash, Parry,
-Spell Slinger, Tiles, Pulse, Star Slice, Beacon, Gatecrash, Night Shift, Puppy Patch, Turkey Trot, Whistle Stop), **turn based** (Tack, and the table games below: Chess,
+Spell Slinger, Tiles, Pulse, Star Slice, Beacon, Gatecrash, Night Shift, Puppy Patch, Turkey Trot, Conductor), **turn based** (Tack, and the table games below: Chess,
 Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night, Four Crowns, Mahjong, Connect 4, Filler and Dots and Boxes, Emberwild, Chalice and Gambit Grove), **brawl**
 (Goat Sumo, Goat Royale, Rang Riot, Bannerfall, Sol & Nox), **party** (Mafia, Undertow, Tuned In, Webecke Quest), **talk** (36 Questions, 20 Questions) and
 **scores**, shown as Score tracker (Skull King: score trackers for games played with real cards).
@@ -108,7 +108,7 @@ Where it is now:
 - Maki Loop, a level or the rush cleared: that round's times.
 - Waddles, "You did it!": that level's or day's leader bird, on the tries and runs picked
   on the leader bird page, under where this solve landed.
-- The arcade games (Dungeon Dash, Parry, Spell Slinger, Tiles, Buzzy Bee, Turkey Trot, Whistle Stop), "Run over"
+- The arcade games (Dungeon Dash, Parry, Spell Slinger, Tiles, Buzzy Bee, Turkey Trot, Conductor), "Run over"
   (`RunOver` in `src/games/arcade/Arcade.tsx`): the score and the all-time board.
 - Star Slice, a level done: levels finished.
 - Wordwood, a level or today's search done: that round's times, under where this finish landed.
@@ -1719,7 +1719,7 @@ Jump (right) buttons and the hint before a run `parts.tsx`, sounds `sound.ts`, t
 its runs go to its own table, `turkeytrot_scores` (migration `0040`), with the
 obstacles cleared as how far it reached. Its theme is `harvest`.
 
-**Whistle Stop** (`/whistlestop`; its id is `whistlestop`) is train tracks crossing each
+**Conductor** (`/conductor`; its id is `conductor`) is train tracks crossing each
 other, played alone, after the train mode (Rail Rush) of the old phone game Traffic Rush,
 with its own name, map and pictures. Trains roll up to the edge and wait. **Tap** one to
 send it across; **swipe** one the way it's going, waiting or moving, to speed it up, once
@@ -1735,10 +1735,10 @@ behind slows down.
   together, wait less and run a little faster as the score goes up (`heat`).
 - On a keyboard each track has a number, shown on the rings when there's a mouse: the
   number sends its train, and again, or with Shift, speeds it up.
-- The rules are `shared/whistlestop.ts` (a fixed 120 a second step, no React). A bot in
-  `tests/whistlestop.test.ts` checks that careful play gets far and doing nothing doesn't:
+- The rules are `shared/conductor.ts` (a fixed 120 a second step, no React). A bot in
+  `tests/conductor.test.ts` checks that careful play gets far and doing nothing doesn't:
   run it after changing any speed or timing (`SHOW=1` prints the scores).
-- It's an arcade game: its runs go to its own table, `whistlestop_scores` (migration
+- It's an arcade game: its runs go to its own table, `conductor_scores` (migration
   `0041`), a point a train, so the score and how far it reached are the same number. Its
   theme is `railway`.
 
@@ -2106,7 +2106,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/solnox/` | Sol & Nox's pages (`SolnoxPages.tsx`; they load lazily): the front page (its online card opens a party room with Sol & Nox picked) and a level on this screen. In a party room (`SolnoxParty.tsx`): the banner, the settings, picking seats and the level on a player's page and the TV, and the level card with Next level. Also the canvas and its loop (`Stage.tsx`: keys, 120 steps a second), a phone's stick and buttons (`touch.tsx`), where each character is (`engine.ts`: on this screen, and the room's clock and the others drawn a moment behind; `party.ts`: in a party room), the camera (`camera.ts`), the drawing (`draw.ts`: tiles, gates, lifts, beetles, the characters in their team's shades) and the icon and characters (`art.tsx`) |
 | `src/games/nightshift/` | Night Shift's pages (`NightShiftPages.tsx`; they load lazily): the front page with your record, and a run (pause, the cleared and caught cards). Also the canvas and the phone's pad (`PlayField.tsx`), the tower drawing (`draw.ts`), the icon (`art.tsx`) and what it keeps (`storage.ts`) |
 | `src/games/turkeytrot/` | Turkey Trot's page (`TurkeyTrotPlay.tsx`; it loads lazily), the canvas drawing and day/night flip (`draw.ts`), the keys, taps and swipes (`controls.ts`), the Duck (left) and Jump (right) buttons and the hint before a run (`parts.tsx`; Quest's race uses them too), sounds (`sound.ts`) and the icon |
-| `src/games/whistlestop/` | Whistle Stop's page, with its taps, swipes and keys (`WhistleStopPlay.tsx`; it loads lazily), the canvas drawing (`draw.ts`), sounds (`sound.ts`) and the icon |
+| `src/games/conductor/` | Conductor's page, with its taps, swipes and keys (`ConductorPlay.tsx`; it loads lazily), the canvas drawing (`draw.ts`), sounds (`sound.ts`) and the icon |
 | `src/games/puppatch/` | Puppy Patch's pages (`PuppatchPages.tsx`; they load lazily): the levels list and a full-screen level (pause, the complete and run-over cards). Also the canvas drawing (`draw.ts`), the icon (`art.tsx`), sounds (`sound.ts`) and what it keeps on the phone (`storage.ts`) |
 | `src/games/wordwood/` | Wordwood's pages (`WordwoodPages.tsx`; they load lazily): the front page (levels, today's search, the ways words run, settings) and a round (clock, hint, pause, word list, the finish drawer). Also the grid (`Board.tsx`: dragging, tapping and keys), the word list (`WordList.tsx`), the icon, forest and highlighter colors (`art.tsx`), sounds (`sound.ts`), the leaderboards (`WordwoodLeaderboard.tsx`, `ranking.ts` for where a finish landed, `sync.ts` for sending them) and what it keeps (`storage.ts`) |
 | `src/games/ninefold/` | Sudoku's pages (`NinefoldPages.tsx`; they load lazily): the front page (levels, today's puzzle, quick play and classic at each difficulty, the leaderboards, settings) and a round (clock, pause, mistakes, undo, erase, notes, hint, the number pad, the finish drawer). Also the board (`Grid.tsx`), the icon (`art.tsx`), sounds (`sound.ts`), the leaderboards (`NinefoldLeaderboard.tsx`, `ranking.ts`, `sync.ts`) and what it keeps (`storage.ts`) |
@@ -2152,7 +2152,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/components/WaitingToast.tsx` | "Waiting for Ben to accept", for a few seconds after you ask for another game at a table or in Tack |
 | `src/components/CopyCode.tsx` | A join code you can tap to copy (`CopyCode`, just the code, with "Copied" over it for a moment), wherever a game shows its code on a phone, and `copyText` (the clipboard, with a fallback for older phones) |
 | `src/components/Leaderboard.tsx` | What every game's leaderboards are made of: the page header and tabs, the sign-in prompt, the short board beside a game (`LeaderboardSection`), the board in the drawer when a round ends (`DrawerLeaderboard`) and the list (`BoardList`: the top, then you below a dashed line; `dense` for the drawer). Each game says what a row shows and how to load its board |
-| `src/games/arcade/` | What the arcade games (Dungeon Dash, Parry, Spell Slinger, Tiles, Buzzy Bee, Turkey Trot, Whistle Stop) share: the page frame, hearts, boon pick, end of a run (the drawer, then the card over the game) and keys (`Arcade.tsx`), their leaderboards (`Leaderboard.tsx`: all time, shown beside the game and at `/<game>/leaderboard`, and today at `/<game>/leaderboard/today`), and what they keep on the phone (`storage.ts`: each person's best, an account save, and which boons and enemies they've seen) |
+| `src/games/arcade/` | What the arcade games (Dungeon Dash, Parry, Spell Slinger, Tiles, Buzzy Bee, Turkey Trot, Conductor) share: the page frame, hearts, boon pick, end of a run (the drawer, then the card over the game) and keys (`Arcade.tsx`), their leaderboards (`Leaderboard.tsx`: all time, shown beside the game and at `/<game>/leaderboard`, and today at `/<game>/leaderboard/today`), and what they keep on the phone (`storage.ts`: each person's best, an account save, and which boons and enemies they've seen) |
 | `src/session.ts` | Keeps a signed-in person's pass fresh while the page is open (it lasts 30 minutes) |
 | `src/plays.ts` | Counts plays: `trackPlay(game, once?)`, which every game calls when a go starts, and `usePlayStart(game, go)` for a go that starts when a screen opens (see "Counting plays") |
 | `src/StatsPage.tsx` | Play stats (`/stats`, `/stats/<day\|week\|month>/<day>`), for admins only: users, registered users, plays and registered plays for each game and all together, by day, week or month |
@@ -2203,7 +2203,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/nightshift/` | Night Shift: the towers from a seed (`tower.ts`), the rules (`game.ts`: walking, elevators, doors, watchbots, shots, lamps, the street door) and what it keeps (`save.ts`). No React |
 | `shared/puppatch.ts`, `shared/puppatch-levels.ts` | Puppy Patch: the meadow rules (puppies, baskets, waves, merging) and each level's path, spots, waves and name. No React |
 | `shared/turkeytrot.ts` | Turkey Trot: Fred's running, jumping and ducking, the course from the seed, hits and the score. No React |
-| `shared/whistlestop.ts` | Whistle Stop: the tracks, trains, sending and speeding up, crashes and the score. No React |
+| `shared/conductor.ts` | Conductor: the tracks, trains, sending and speeding up, crashes and the score. No React |
 | `shared/wordwood.ts`, `shared/wordwood-words.ts`, `shared/wordwood-save.ts` | Wordwood: the levels' recipes, making and checking a grid, picking out a word (`snapLine`, `wordAt`) and stars; the themes and their words; the save. No React |
 | `shared/ninefold.ts`, `shared/ninefold-save.ts` | Sudoku: making puzzles from a seed (one answer each), solving by search and by reasoning (`grade`), the levels and days, hints, clashes and stars; the save. No React |
 | `shared/gatecrash/` | Gatecrash: the rules (`game.ts`: gates, arrows, bandits, traps, the Gatekeeper, and a computer that plays it), the levels (`levels.ts`) and what a run keeps and upgrades cost (`progress.ts`). No React |
@@ -2385,7 +2385,7 @@ and Tailwind classes. Need one it doesn't have? Copy it from https://ui.shadcn.c
     are the same in both modes.
   - Turkey Trot: `harvest`, barn red and harvest gold on warm cream; gold on a deep
     autumn night by night. The farm is day or night with the mode, and flips now and then.
-  - Whistle Stop: `railway`, engine green and signal amber on pale meadow; a dark green
+  - Conductor: `railway`, engine green and signal amber on pale meadow; a dark green
     night by night. The railway is lit by headlights in dark mode.
   - Webecke Quest: `quest`, alpine slate blue and marble gold on a pale mountain sky; gold
     on a deep night ridge by night. Its banner and screens use `.quest-sky` (dusk over faint
@@ -2696,7 +2696,7 @@ Sherryl B Goat, the family mascot, is optional: `<Sherryl pose="waving" />` from
   `migrations/0015` marks every game that was still open as cancelled.
 - Change the schema only with a new migration file; never edit one that has shipped.
   The deploy applies new ones before the new code goes live.
-- The arcade games (Dungeon Dash, Parry, Spell Slinger, Tiles, Buzzy Bee, Turkey Trot, Whistle Stop) keep each
+- The arcade games (Dungeon Dash, Parry, Spell Slinger, Tiles, Buzzy Bee, Turkey Trot, Conductor) keep each
   person's best run (score and how far it reached) under `games:<game>:v1:best`. It's an
   account save (`<game>-best`, `shared/arcade-best.ts`): kept for each person on the phone,
   and in their account once they're signed in, so a best set on another phone shows here.

@@ -43,7 +43,7 @@ export const SAVE_SPECS: Record<SaveId, SaveSpec<unknown>> = {
   'buzzybee-best': ARCADE_BEST as SaveSpec<unknown>,
   'puppatch-best': ARCADE_BEST as SaveSpec<unknown>,
   'turkeytrot-best': ARCADE_BEST as SaveSpec<unknown>,
-  'whistlestop-best': ARCADE_BEST as SaveSpec<unknown>,
+  'conductor-best': ARCADE_BEST as SaveSpec<unknown>,
   'waddle-progress': WADDLE_SAVE as SaveSpec<unknown>,
   'birdle-days': BIRDLE_SAVE as SaveSpec<unknown>,
   gemnook: GEMNOOK_SAVE as SaveSpec<unknown>,

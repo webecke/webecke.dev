@@ -1,5 +1,5 @@
 /**
- * The arcade games: Dungeon Dash, Parry, Spell Slinger, Tiles, Buzzy Bee, Puppy Patch, Turkey Trot and Whistle Stop. Each is an endless run that
+ * The arcade games: Dungeon Dash, Parry, Spell Slinger, Tiles, Buzzy Bee, Puppy Patch, Turkey Trot and Conductor. Each is an endless run that
  * ends when you're out of hearts, for the highest score. (Spellweave was one too, before it
  * had levels: its leaderboard rows and API stay, but its page no longer sends runs.) This file is what they share:
  * a seeded random number generator, the 1-of-3 boon pick, and what the page sends to the
@@ -13,10 +13,10 @@
 
 import { MAX_SECONDS, dailyBoardDay, type Leaderboard, type RankedEntry } from './boards';
 
-export const ARCADE_GAMES = ['dash', 'parry', 'slinger', 'tiles', 'weave', 'buzzybee', 'puppatch', 'turkeytrot', 'whistlestop'] as const;
+export const ARCADE_GAMES = ['dash', 'parry', 'slinger', 'tiles', 'weave', 'buzzybee', 'puppatch', 'turkeytrot', 'conductor'] as const;
 export type ArcadeGame = (typeof ARCADE_GAMES)[number];
 
-export const ARCADE_NAMES: Record<ArcadeGame, string> = { dash: 'Dungeon Dash', parry: 'Parry', slinger: 'Spell Slinger', tiles: 'Tiles', weave: 'Spellweave', buzzybee: 'Buzzy Bee', puppatch: 'Puppy Patch', turkeytrot: 'Turkey Trot', whistlestop: 'Whistle Stop' };
+export const ARCADE_NAMES: Record<ArcadeGame, string> = { dash: 'Dungeon Dash', parry: 'Parry', slinger: 'Spell Slinger', tiles: 'Tiles', weave: 'Spellweave', buzzybee: 'Buzzy Bee', puppatch: 'Puppy Patch', turkeytrot: 'Turkey Trot', conductor: 'Conductor' };
 
 /** What `reached` counts in each game: the deepest floor, parries made, the wave reached, tiles tapped, the chapter reached, trunks passed, obstacles cleared, trains across. */
 export function reachedLabel(game: ArcadeGame, reached: number): string {
@@ -27,7 +27,7 @@ export function reachedLabel(game: ArcadeGame, reached: number): string {
   if (game === 'buzzybee') return `${reached} ${reached === 1 ? 'trunk' : 'trunks'}`;
   if (game === 'puppatch') return `Wave ${reached}`;
   if (game === 'turkeytrot') return `${reached} cleared`;
-  if (game === 'whistlestop') return `${reached} ${reached === 1 ? 'train' : 'trains'}`;
+  if (game === 'conductor') return `${reached} ${reached === 1 ? 'train' : 'trains'}`;
   return `Wave ${reached}`;
 }
 
@@ -82,7 +82,7 @@ const isInt = (v: unknown, min: number, max: number): v is number => Number.isIn
  * made-up numbers, not a good run. Each limit comes from the game's own rules.
  */
 export function plausible(game: ArcadeGame, score: number, reached: number, seconds: number): boolean {
-  if (!isInt(score, 0, MAX_SCORE) || !isInt(reached, game === 'parry' || game === 'tiles' || game === 'buzzybee' || game === 'turkeytrot' || game === 'whistlestop' ? 0 : 1, MAX_REACHED) || !isInt(seconds, 1, MAX_SECONDS)) return false;
+  if (!isInt(score, 0, MAX_SCORE) || !isInt(reached, game === 'parry' || game === 'tiles' || game === 'buzzybee' || game === 'turkeytrot' || game === 'conductor' ? 0 : 1, MAX_REACHED) || !isInt(seconds, 1, MAX_SECONDS)) return false;
   if (game === 'dash') {
     // Turn-based, so no speed limit; a floor's gold and stairs are worth well under this.
     return score <= 1000 * reached * reached + 1000;
@@ -105,9 +105,9 @@ export function plausible(game: ArcadeGame, score: number, reached: number, seco
     // metres apart, so there are never more than one every 12.
     return score <= seconds * 27 + 5 && reached <= score / 12 + 2;
   }
-  if (game === 'whistlestop') {
+  if (game === 'conductor') {
     // A point a train, and they never come closer together than 0.92 seconds
-    // (MIN_SPAWN_GAP in shared/whistlestop.ts).
+    // (MIN_SPAWN_GAP in shared/conductor.ts).
     return score === reached && reached <= seconds * 1.1 + 2;
   }
   if (game === 'puppatch') {

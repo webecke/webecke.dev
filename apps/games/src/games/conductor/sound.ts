@@ -1,5 +1,5 @@
 /**
- * Whistle Stop's sounds, made on the fly with Web Audio (no sound files): a toot as a train
+ * Conductor's sounds, made on the fly with Web Audio (no sound files): a toot as a train
  * sets off, a rising chuff when it speeds up, a two-note whistle when one is about to go by
  * itself, a ding for each one across, a fanfare for a new track, and a crash.
  */
