@@ -1111,18 +1111,18 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
   ],
   conductor: [
     {
-      title: 'Tap to send a train',
-      text: 'Trains wait at the edge. Tap one to send it across, when the way is clear.',
+      title: 'Tap to stop a train',
+      text: 'Trains drive in by themselves. Tap one to stop it for a moment, then it goes again. Tap it once more to let it go early.',
       art: 'conductor-1',
     },
     {
       title: 'Swipe to go faster',
-      text: 'Swipe a train the way it’s going, waiting or already moving, to speed it up. Once each, and there’s no slowing down.',
+      text: 'Swipe a train the way it’s going to get it across quicker. It stays fast until you stop it.',
       art: 'conductor-2',
     },
     {
       title: 'Don’t let them meet',
-      text: 'When a ring turns red, that train is about to go by itself. One crash ends the run. Your score is how many trains get across.',
+      text: 'A signal blinks where the next train is coming in. One crash ends the run. Your score is how many trains get across.',
       art: 'conductor-3',
     },
   ],

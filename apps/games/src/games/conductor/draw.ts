@@ -1,14 +1,15 @@
 /**
  * Conductor's pictures, drawn on a canvas: a toy railway seen from above, by day in light mode
  * and by headlight in dark mode, in each map's own country (meadow, desert, harbor, snow, city).
- * The trains, bridges and tunnels, the ring that shows how long a train will wait, smoke,
- * sparks and the crash.
+ * The trains, bridges and tunnels, the signals where trains are about to come in, the ring
+ * that shows how long a stopped one will wait, smoke, sparks and the crash.
  */
 import { CONDUCTOR_MAPS, type ConductorMap } from '../../../shared/arcade';
 import { DECK, MAPS, decksOf, pathOf } from '../../../shared/conductor-maps';
 import {
   CAR_LEN,
-  STOP_AT,
+  HOLD,
+  WARNING,
   URGENT,
   WORLD_H,
   WORLD_W,
@@ -17,7 +18,6 @@ import {
   pointAt,
   tailOf,
   trackOf,
-  waitLeft,
   type Car,
   type Path,
   type Point,
@@ -92,14 +92,18 @@ export const NIGHT: Palette = {
   ringBack: 'rgb(10 18 24 / 0.78)',
 };
 
+/** Cars are drawn 26 long and 18 wide, then made the size the rules have them. The rails match. */
+const BASE = 26;
+const SIZE = CAR_LEN / BASE;
+
 const landOf = (map: ConductorMap, p: Palette) => LANDS[map][p.night ? 'night' : 'day'];
 
 /** Each kind's engine, cars and trim. Its shape and length tell it apart too, not only its color. */
-export const COATS: Record<TrainKind, { engine: string; cars: string[]; trim: string }> = {
-  shunter: { engine: '#f0a92e', cars: ['#7d5a3c'], trim: '#5c3a12' },
-  local: { engine: '#2f6fc4', cars: ['#4b8be0'], trim: '#ffffff' },
-  express: { engine: '#f7f4ec', cars: ['#f7f4ec'], trim: '#d2392f' },
-  freight: { engine: '#3b434f', cars: ['#a8472f', '#5b7f4a', '#c08a35', '#6d5a86'], trim: '#e9c35c' },
+export const COATS: Record<TrainKind, { engine: string; cars: string[]; trim: string; signal: string }> = {
+  shunter: { engine: '#f0a92e', cars: ['#7d5a3c'], trim: '#5c3a12', signal: '#d98a12' },
+  local: { engine: '#2f6fc4', cars: ['#4b8be0'], trim: '#ffffff', signal: '#2f6fc4' },
+  express: { engine: '#f7f4ec', cars: ['#f7f4ec'], trim: '#d2392f', signal: '#d2392f' },
+  freight: { engine: '#3b434f', cars: ['#a8472f', '#5b7f4a', '#c08a35', '#6d5a86'], trim: '#e9c35c', signal: '#3b434f' },
 };
 
 const WARN = '#e5383b';
@@ -136,7 +140,7 @@ function bit(fx: Fx, at: Point, speed: number, color: string, size: number, grow
   fx.bits.push({ x: at.x, y: at.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, size, grow, life: 1, max, color });
 }
 
-/** A burst of steam as a train sets off or speeds up. */
+/** A burst of steam as a train stops, sets off or speeds up. */
 export function steam(fx: Fx, s: StopState, id: number, n: number) {
   const t = s.trains.find((o) => o.id === id);
   if (!t) return;
@@ -160,7 +164,7 @@ export function advanceFx(fx: Fx, dt: number, s: StopState, p: Palette) {
   if (fx.puffIn <= 0 && s.phase === 'play') {
     fx.puffIn = 0.13;
     for (const t of s.trains) {
-      if (t.state !== 'going' || t.kind === 'express' || t.head > trackOf(s, t.track).length) continue;
+      if (t.v < 20 || t.kind === 'express' || t.head <= 0 || t.head > trackOf(s, t.track).length) continue;
       bit(fx, pointAt(trackOf(s, t.track), t.head - 7), 7, p.smoke, 2.5, 8, 0.9);
     }
   }
@@ -217,7 +221,7 @@ function thingsOn(map: ConductorMap): Thing[] {
       i += 1;
       if (hash(i) < (map === 'mesa' ? 0.35 : 0.12)) continue;
       const at = { x: x + hash(i + 0.3) * cell * 0.7, y: y + hash(i + 0.6) * cell * 0.7, r: 6 + hash(i + 0.9) * 7, i };
-      const room = map === 'central' ? at.r * 1.4 + 12 : at.r + 13;
+      const room = map === 'central' ? at.r * 1.4 + 14 : at.r + 16;
       if (rails.some((q) => Math.hypot(q.x - at.x, q.y - at.y) < room)) continue;
       if (info.hills.some(([hx, hy, w, h]) => Math.hypot((at.x - hx) / (w + 12), (at.y - hy) / (h + 12)) < 1)) continue;
       if (info.water.some(([wx, wy, r]) => Math.hypot(at.x - wx, at.y - wy) < r + at.r + 5)) continue;
@@ -318,23 +322,23 @@ function trace(c: CanvasRenderingContext2D, path: Path, from: number, to: number
 function drawBed(c: CanvasRenderingContext2D, path: Path, land: Land, from = -20, to = path.length + 20) {
   trace(c, path, from, to);
   c.strokeStyle = land.bed;
-  c.lineWidth = 22;
+  c.lineWidth = 22 * SIZE;
   c.stroke();
 }
 
 function drawRails(c: CanvasRenderingContext2D, path: Path, p: Palette, from = -20, to = path.length + 20) {
   c.strokeStyle = p.tie;
-  c.lineWidth = 4;
+  c.lineWidth = 5;
   c.beginPath();
-  for (let d = from + 3; d < to; d += 10) {
+  for (let d = from + 3; d < to; d += 12) {
     const [q, dir] = [pointAt(path, d), dirAt(path, d)];
-    c.moveTo(q.x - dir.y * 9, q.y + dir.x * 9);
-    c.lineTo(q.x + dir.y * 9, q.y - dir.x * 9);
+    c.moveTo(q.x - dir.y * 11, q.y + dir.x * 11);
+    c.lineTo(q.x + dir.y * 11, q.y - dir.x * 11);
   }
   c.stroke();
   c.strokeStyle = p.rail;
   c.lineWidth = 2;
-  for (const side of [-5, 5]) {
+  for (const side of [-6, 6]) {
     trace(c, path, from, to, side);
     c.stroke();
   }
@@ -403,9 +407,9 @@ function drawHills(c: CanvasRenderingContext2D, map: ConductorMap, open: number,
       c.translate(b.x, b.y);
       c.rotate(Math.atan2(dir.y, dir.x) + (goesIn ? 0 : Math.PI));
       c.fillStyle = p.night ? '#8d8078' : '#efe0c8';
-      box(c, -5, -15, 9, 30, 3);
+      box(c, -5, -18, 9, 36, 3);
       c.fillStyle = '#1b1719';
-      box(c, -5, -11, 6, 22, 2);
+      box(c, -5, -14, 6, 28, 2);
       c.restore();
     }
   }
@@ -444,8 +448,9 @@ function drawCar(c: CanvasRenderingContext2D, s: StopState, t: Train, i: number,
   c.save();
   c.translate(car.x, car.y);
   c.rotate(Math.atan2(car.dir.y, car.dir.x));
-  // One that's about to go shudders.
-  if (t.state === 'waiting' && waitLeft(t) < URGENT && s.phase === 'play') c.translate(0, Math.sin(s.clock / 18) * 0.8);
+  c.scale(SIZE, SIZE);
+  // One that's about to go again shudders.
+  if (t.hold > 0 && t.hold < URGENT && s.phase === 'play') c.translate(0, Math.sin(s.clock / 18) * 0.8);
   if (p.night && i === 0) {
     const g = c.createLinearGradient(12, 0, 72, 0);
     g.addColorStop(0, 'rgb(255 236 170 / 0.5)');
@@ -469,25 +474,25 @@ function drawCar(c: CanvasRenderingContext2D, s: StopState, t: Train, i: number,
     }
     c.stroke();
   }
-  const x = -CAR_LEN / 2;
+  const x = -BASE / 2;
   c.fillStyle = p.shadow;
-  box(c, x + 2, -6, CAR_LEN, 18, 4);
+  box(c, x + 2, -6, BASE, 18, 4);
   // The coupling to the car in front.
   c.fillStyle = '#2a2d33';
-  if (i > 0) c.fillRect(CAR_LEN / 2 - 2, -1.5, 7, 3);
+  if (i > 0) c.fillRect(BASE / 2 - 2, -1.5, 7, 3);
   if (i === 0) drawEngine(c, t, x);
   else {
     c.fillStyle = coat.cars[(i + t.look) % coat.cars.length]!;
     // An express ends as it starts, with a rounded nose.
-    box(c, x, -9, CAR_LEN, 18, t.kind === 'express' && i === t.cars - 1 ? [9, 3, 3, 9] : 3);
+    box(c, x, -9, BASE, 18, t.kind === 'express' && i === t.cars - 1 ? [9, 3, 3, 9] : 3);
     if (t.kind === 'freight' || t.kind === 'shunter') {
       c.fillStyle = 'rgb(0 0 0 / 0.22)';
-      box(c, x + 3, -6, CAR_LEN - 6, 12, 2);
+      box(c, x + 3, -6, BASE - 6, 12, 2);
       c.fillStyle = 'rgb(255 255 255 / 0.18)';
       for (let k = 0; k < 3; k++) c.fillRect(x + 6 + k * 6, -6, 2, 12);
     } else {
       c.fillStyle = coat.trim;
-      c.fillRect(x + 2, t.kind === 'express' ? -3 : -1, CAR_LEN - 4, t.kind === 'express' ? 6 : 2);
+      c.fillRect(x + 2, t.kind === 'express' ? -3 : -1, BASE - 4, t.kind === 'express' ? 6 : 2);
       c.fillStyle = p.night ? '#ffdf8a' : '#26435f';
       for (const y of [-7.5, 5.5]) for (let k = 0; k < 3; k++) c.fillRect(x + 4 + k * 7, y, 4, 2);
     }
@@ -509,13 +514,13 @@ function drawTrains(c: CanvasRenderingContext2D, s: StopState, p: Palette) {
     c.save();
     c.translate(3, 5);
     c.strokeStyle = p.shadow;
-    c.lineWidth = 30;
+    c.lineWidth = 36;
     trace(c, path, from, to);
     c.stroke();
     c.restore();
     trace(c, path, from, to);
     c.strokeStyle = p.night ? '#8b8790' : '#8f8478';
-    c.lineWidth = 29;
+    c.lineWidth = 34;
     c.stroke();
     drawBed(c, path, land, from, to);
     drawRails(c, path, p, from, to);
@@ -532,9 +537,9 @@ function drawTrains(c: CanvasRenderingContext2D, s: StopState, p: Palette) {
 function drawEngine(c: CanvasRenderingContext2D, t: Train, x: number) {
   const coat = COATS[t.kind];
   c.fillStyle = coat.engine;
-  box(c, x, -9, CAR_LEN, 18, t.kind === 'express' ? [3, 12, 12, 3] : [3, 6, 6, 3]);
+  box(c, x, -9, BASE, 18, t.kind === 'express' ? [3, 12, 12, 3] : [3, 6, 6, 3]);
   c.fillStyle = coat.trim;
-  if (t.kind === 'express') c.fillRect(x, -3, CAR_LEN - 4, 6);
+  if (t.kind === 'express') c.fillRect(x, -3, BASE - 4, 6);
   else c.fillRect(x + 1, -9, 3, 18);
   c.fillStyle = '#1d2a38';
   if (t.kind === 'express') box(c, x + 15, -5, 5, 10, 2);
@@ -547,36 +552,65 @@ function drawEngine(c: CanvasRenderingContext2D, t: Train, x: number) {
     disc(c, x + 19, 0, 2);
   }
   c.fillStyle = '#fff2b0';
-  c.fillRect(x + CAR_LEN - 3, -6, 2, 3);
-  c.fillRect(x + CAR_LEN - 3, 3, 2, 3);
+  c.fillRect(x + BASE - 3, -6, 2, 3);
+  c.fillRect(x + BASE - 3, 3, 2, 3);
 }
 
-/** In front of a waiting train: a ring that runs down until it goes by itself, with its way in the middle. */
-function drawRing(c: CanvasRenderingContext2D, s: StopState, t: Train, p: Palette, keys: boolean) {
-  const track = trackOf(s, t.track);
-  const at = pointAt(track, STOP_AT + 19);
-  const left = Math.max(0, waitLeft(t) / t.patience);
-  const soon = waitLeft(t) < URGENT;
-  const r = 12 + (soon ? 1.5 * (1 + Math.sin(s.clock / 70)) : 0);
+/** On a stopped train's engine: a ring that runs down until it goes again by itself. */
+function drawRing(c: CanvasRenderingContext2D, s: StopState, t: Train, p: Palette) {
+  const at = carsOf(s, t)[0]!;
+  // Just stopped as it came in, its engine is half off the map: keep the ring on it.
+  const [x, y] = [Math.max(16, Math.min(WORLD_W - 16, at.x)), Math.max(16, Math.min(WORLD_H - 16, at.y))];
+  const soon = t.hold < URGENT;
+  const r = 14 + (soon ? 1.5 * (1 + Math.sin(s.clock / 60)) : 0);
   c.fillStyle = p.ringBack;
-  disc(c, at.x, at.y, r);
-  c.strokeStyle = soon ? WARN : CALM;
-  c.lineWidth = 3.5;
+  disc(c, x, y, r);
+  c.strokeStyle = soon ? CALM : WARN;
+  c.lineWidth = 4;
   c.beginPath();
-  c.arc(at.x, at.y, r - 1.5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * left);
+  c.arc(x, y, r - 2, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * t.hold) / HOLD);
   c.stroke();
-  c.fillStyle = soon ? WARN : p.night ? '#e8f4ec' : '#1d4433';
-  if (soon || keys) return text(c, keys ? String(t.track + 1) : '!', at.x, at.y + 0.5, 13);
-  const d = dirAt(track, STOP_AT + 19);
+  // Two bars: it's paused.
+  c.fillStyle = soon ? CALM : WARN;
+  c.fillRect(x - 4.5, y - 5, 3, 10);
+  c.fillRect(x + 1.5, y - 5, 3, 10);
+}
+
+/** At the edge where a train is about to come in: a blinking lamp the color of its engine, with its way on it. */
+function drawSignal(c: CanvasRenderingContext2D, s: StopState, t: Train, p: Palette) {
+  const track = trackOf(s, t.track);
+  const [at, dir] = [pointAt(track, 15), dirAt(track, 15)];
+  // Nearer means brighter and quicker.
+  const near = Math.max(0, Math.min(1, 1 + t.head / (t.top * WARNING)));
+  const r = 10 + 3 * near;
+  c.globalAlpha = 0.65 + 0.35 * Math.sin(s.clock / (150 - 70 * near));
+  c.fillStyle = p.ringBack;
+  disc(c, at.x, at.y, r + 3);
+  c.fillStyle = COATS[t.kind].signal;
+  disc(c, at.x, at.y, r);
   c.save();
   c.translate(at.x, at.y);
-  c.rotate(Math.atan2(d.y, d.x));
+  c.rotate(Math.atan2(dir.y, dir.x));
+  c.fillStyle = '#ffffff';
   c.beginPath();
-  c.moveTo(6, 0);
-  c.lineTo(-3.5, -5);
-  c.lineTo(-3.5, 5);
+  c.moveTo(7, 0);
+  c.lineTo(-4, -6);
+  c.lineTo(-4, 6);
   c.fill();
   c.restore();
+  c.globalAlpha = 1;
+}
+
+/** Beside where each track's trains come in: its number, for people with a keyboard. */
+function drawKeys(c: CanvasRenderingContext2D, s: StopState, p: Palette) {
+  for (let i = 0; i < s.open; i++) {
+    const [at, dir] = [pointAt(trackOf(s, i), 11), dirAt(trackOf(s, i), 11)];
+    const [x, y] = [at.x - dir.y * 21, at.y + dir.x * 21];
+    c.fillStyle = p.ringBack;
+    disc(c, x, y, 8);
+    c.fillStyle = p.night ? '#e8f4ec' : '#1d4433';
+    text(c, String(i + 1), x, y + 0.5, 11);
+  }
 }
 
 function text(c: CanvasRenderingContext2D, words: string, x: number, y: number, size: number) {
@@ -586,7 +620,7 @@ function text(c: CanvasRenderingContext2D, words: string, x: number, y: number, 
   c.fillText(words, x, y);
 }
 
-/** Draws the lot. `keys` shows each track's number key on its ring, for people with a keyboard. */
+/** Draws the lot. `keys` shows each track's number key where its trains come in, for people with a keyboard. */
 export function draw(el: HTMLCanvasElement | null, s: StopState, fx: Fx, p: Palette, keys: boolean) {
   if (!el) return;
   const w = el.clientWidth;
@@ -611,7 +645,7 @@ export function draw(el: HTMLCanvasElement | null, s: StopState, fx: Fx, p: Pale
   for (const [i, left] of fx.flash) {
     trace(c, trackOf(s, i), 0, trackOf(s, i).length);
     c.strokeStyle = `rgb(255 214 90 / ${0.3 + 0.25 * Math.sin(left * 10)})`;
-    c.lineWidth = 24;
+    c.lineWidth = 29;
     c.stroke();
   }
   drawTrains(c, s, p);
@@ -626,8 +660,14 @@ export function draw(el: HTMLCanvasElement | null, s: StopState, fx: Fx, p: Pale
     c.fillStyle = `rgb(${b.color} / ${Math.max(0, b.life) * 0.7})`;
     disc(c, b.x, b.y, b.size);
   }
-  // Over everything, so a train going by never hides one that's about to leave.
-  if (s.phase === 'play') for (const t of s.trains) if (t.state === 'waiting') drawRing(c, s, t, p, keys);
+  // Over everything, so nothing going by hides one that's about to go, or come.
+  if (s.phase === 'play') {
+    if (keys) drawKeys(c, s, p);
+    for (const t of s.trains) {
+      if (t.hold > 0) drawRing(c, s, t, p);
+      else if (t.head <= 0) drawSignal(c, s, t, p);
+    }
+  }
   for (const l of fx.labels) {
     c.globalAlpha = Math.min(1, l.life * 1.5);
     c.fillStyle = p.night ? '#ffe08a' : '#14502f';

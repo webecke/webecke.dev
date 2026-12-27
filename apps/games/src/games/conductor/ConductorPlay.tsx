@@ -2,15 +2,16 @@
  * A map of Conductor being played: the railway on a canvas, drawn every frame. The rules are in
  * shared/conductor.ts; this runs the clock, draws, and passes your taps in.
  *
- * Tap a waiting train to send it; swipe a train, waiting or going, to make it faster. On a
- * keyboard each track has a number: the number sends its train, and with Shift (or pressed
- * again once it's off) speeds it up. The clock stops while the page is hidden.
+ * Trains drive in by themselves. Touch one to stop it for a moment (it stops as the finger
+ * lands, not as it lifts), tap a stopped one to let it go early, and swipe one to make it
+ * faster. On a keyboard each track has a number: it stops the first train on that track or
+ * lets it go, and with Shift speeds it up. The clock stops while the page is hidden.
  */
 import { Button } from '@webecke/ui';
 import { Volume2, VolumeX } from 'lucide-react';
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { conductorGame, newSeed, type ConductorMap } from '../../../shared/arcade';
-import { WORLD_H, WORLD_W, boost, dirAt, newRun, send, start, step, trackOf, trainNear, type Point, type StopEvent, type StopState, type Train } from '../../../shared/conductor';
+import { WORLD_H, WORLD_W, boost, dirAt, go, newRun, onTrack, start, step, stop, trackOf, trainNear, type Point, type StopEvent, type StopState, type Train } from '../../../shared/conductor';
 import { Fit } from '../../components/PlayFrame';
 import { trackPlay } from '../../plays';
 import { ArcadePage, RunOver, finishRun, useKeys, type FinishedRun } from '../arcade/Arcade';
@@ -50,8 +51,8 @@ export function ConductorPlay({ map }: { map: ConductorMap }) {
   const [sound, setSound] = useState(loadSound);
   const soundOn = useRef(sound);
   soundOn.current = sound;
-  /** Each finger down: where it started, and the train it's on. */
-  const fingers = useRef(new Map<number, { from: Point; train: number | null; done: boolean }>());
+  /** Each finger down: where it started, the train it's on, and whether it just stopped it. */
+  const fingers = useRef(new Map<number, { from: Point; train: number | null; stopped: boolean; done: boolean }>());
   const s = sim.current;
 
   function play(kind: keyof ReturnType<typeof stopSounds>) {
@@ -64,17 +65,19 @@ export function ConductorPlay({ map }: { map: ConductorMap }) {
   function show(events: StopEvent[]) {
     const f = fx.current;
     const cur = sim.current;
-    const boosted = new Set(events.flatMap((e) => (e.type === 'boost' ? [e.train] : [])));
     for (const e of events) {
-      if (e.type === 'go') {
+      if (e.type === 'stop') {
+        steam(f, cur, e.train, 4);
+        play('stop');
+        haptic('tick');
+      } else if (e.type === 'go') {
         steam(f, cur, e.train, 5);
-        if (!boosted.has(e.train)) play('go');
+        play('go');
         if (!e.byItself) haptic('tick');
       } else if (e.type === 'boost') {
         steam(f, cur, e.train, 9);
         play('boost');
-      } else if (e.type === 'urgent') play('urgent');
-      else if (e.type === 'across') {
+      } else if (e.type === 'across') {
         across(f, trackOf(cur, e.track));
         play('across');
       } else if (e.type === 'opened') {
@@ -128,10 +131,11 @@ export function ConductorPlay({ map }: { map: ConductorMap }) {
       if (sim.current.phase === 'ready') return begin();
       e.currentTarget.setPointerCapture?.(e.pointerId);
       const { at, unit } = place(e);
-      // A waiting train first: it's what a tap near one means, even with another going by.
-      const can = (t: Train) => !t.boosted;
-      const train = trainNear(sim.current, at, REACH * unit, (t) => t.state !== 'going') ?? trainNear(sim.current, at, REACH * unit, can);
-      fingers.current.set(e.pointerId, { from: at, train: train?.id ?? null, done: false });
+      const train = trainNear(sim.current, at, REACH * unit);
+      let stopped = false;
+      // Stops at once: waiting for the finger to lift would be too late. A swipe undoes it.
+      if (train) act((cur) => (stopped = stop(cur, train.id)));
+      fingers.current.set(e.pointerId, { from: at, train: train?.id ?? null, stopped, done: false });
     },
     onPointerMove(e: PointerEvent<HTMLCanvasElement>) {
       const f = fingers.current.get(e.pointerId);
@@ -150,15 +154,20 @@ export function ConductorPlay({ map }: { map: ConductorMap }) {
       const train = mine ?? trainNear(sim.current, f.from, REACH * unit, along) ?? trainNear(sim.current, at, REACH * 0.7 * unit, along);
       if (!train) return;
       f.done = true;
-      act((cur) => boost(cur, train.id));
+      act((cur) => {
+        // The finger landed nearer another train: that one carries on.
+        if (f.stopped && f.train !== null && f.train !== train.id) go(cur, f.train);
+        boost(cur, train.id);
+      });
     },
     onPointerUp(e: PointerEvent<HTMLCanvasElement>) {
       const f = fingers.current.get(e.pointerId);
       fingers.current.delete(e.pointerId);
-      if (!f || f.done || f.train === null) return;
+      // A train this finger just stopped stays stopped.
+      if (!f || f.done || f.stopped || f.train === null) return;
       const { at, unit } = place(e);
       // A swipe the wrong way isn't a tap.
-      if (Math.hypot(at.x - f.from.x, at.y - f.from.y) < SWIPE * unit) act((cur) => send(cur, f.train!));
+      if (Math.hypot(at.x - f.from.x, at.y - f.from.y) < SWIPE * unit) act((cur) => go(cur, f.train!));
     },
     onPointerCancel(e: PointerEvent<HTMLCanvasElement>) {
       fingers.current.delete(e.pointerId);
@@ -182,12 +191,13 @@ export function ConductorPlay({ map }: { map: ConductorMap }) {
     e.preventDefault();
     setKeyboard(true);
     const track = Number(n) - 1;
-    const mine = cur.trains.filter((t) => t.track === track && t.head > 0);
-    const next = mine.find((t) => t.state !== 'going');
-    const going = mine.filter((t) => t.state === 'going' && !t.boosted).at(-1);
+    // The one furthest along.
+    const train = cur.trains.find((t) => t.track === track && onTrack(cur, t));
+    if (!train) return;
     act(() => {
-      if (next && !e.shiftKey) send(cur, next.id);
-      else if (next ?? going) boost(cur, (next ?? going)!.id);
+      if (e.shiftKey) boost(cur, train.id);
+      else if (train.hold > 0) go(cur, train.id);
+      else stop(cur, train.id);
     });
   });
 
@@ -271,12 +281,12 @@ export function ConductorPlay({ map }: { map: ConductorMap }) {
             className="block size-full touch-none rounded-2xl shadow-[0_10px_30px_-12px_rgb(0_0_0/0.6)] select-none"
             {...pointer}
             role="img"
-            aria-label="Train tracks crossing each other, with trains waiting at the edges. Tap a train to send it, swipe it to speed it up, or press its track's number, with Shift for faster."
+            aria-label="Train tracks crossing each other, with trains driving across. Tap a train to stop it for a moment, swipe it to speed it up, or press its track's number, with Shift for faster."
           />
           {s.phase === 'ready' && (
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 text-center" aria-hidden>
               <p className="rounded-full bg-white/90 px-5 py-2 text-lg font-bold text-[#14502f] shadow-md">Tap to start</p>
-              <p className="rounded-full bg-white/85 px-3 py-1 text-xs font-semibold text-[#14502f]">tap a train to send it · swipe to go faster</p>
+              <p className="rounded-full bg-white/85 px-3 py-1 text-xs font-semibold text-[#14502f]">tap a train to stop it · swipe to go faster</p>
             </div>
           )}
           {over && <RunOver game={game} run={over.run} newBest={over.newBest} onAgain={again} />}
@@ -285,15 +295,15 @@ export function ConductorPlay({ map }: { map: ConductorMap }) {
       howTo={
         <>
           <p>
-            Trains roll up to the edge and wait. <b>Tap</b> one to send it across. <b>Swipe</b> one the way it’s going, waiting or already moving, to make it <b>faster</b>: once each, and there’s no slowing down.
+            Trains drive in by themselves; a <b>signal</b> blinks at the edge just before each one. <b>Tap</b> a train to stop it for a moment. The ring on it runs down, and then it goes again. Tap it once more to let it go early.
           </p>
           <p>
-            The ring by a train is how long it will wait. When it turns red the train is about to go <b>by itself</b>, ready or not.
+            <b>Swipe</b> a train the way it’s going to make it <b>faster</b>, moving or stopped. It stays fast until you stop it.
           </p>
-          <p>Little shunters, blue locals, quick expresses and long, slow freights all take a different time to clear a crossing. Trains on the same track never hit each other, and a <b>bridge</b> keeps the two tracks on it apart.</p>
+          <p>Little shunters, blue locals, quick expresses and long, slow freights all take a different time to clear a crossing. Trains on the same track queue up and never hit each other, and a <b>bridge</b> keeps the two tracks on it apart.</p>
           <p>More tracks open as you go, and trains come quicker. One crash ends the run: your score is how many got across. Each map has its own leaderboard.</p>
           <p>
-            On a keyboard, each track has a number on its ring: press <kbd>1</kbd> to <kbd>7</kbd> to send its train, and again (or with <kbd>Shift</kbd>) to speed it up.
+            On a keyboard, each track has a number where its trains come in: press <kbd>1</kbd> to <kbd>9</kbd> to stop the first train on it or let it go, or with <kbd>Shift</kbd> to speed it up.
           </p>
         </>
       }

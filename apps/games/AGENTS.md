@@ -1722,24 +1722,24 @@ obstacles cleared as how far it reached. Its theme is `harvest`.
 **Conductor** (`/conductor`; its id is `conductor`) is train tracks crossing each other,
 played alone, after the train mode (Rail Rush) of the old phone game Traffic Rush, with its
 own name, maps and pictures. `/conductor` picks a map and `/conductor/<map>` plays it.
-Trains roll up to the edge and wait. **Tap** one to send it across; **swipe** one the way
-it's going, waiting or moving, to speed it up, once each (nothing slows down). A ring by
-each waiting train shows how long it will wait; red means it's about to go **by itself**.
-Two trains meeting ends the run, and the score is how many got across. Trains on the same
-track never hit each other: the one behind slows down.
+Trains drive in by themselves, each with a **signal** blinking at the edge first
+(`WARNING`). **Tap** one to stop it for a moment (`HOLD`): a ring on it runs down, then it
+goes again; another tap lets it go early. **Swipe** one the way it's going to speed it up
+until it's stopped. Two trains meeting ends the run, and the score is how many got across.
+Trains on the same track never hit each other: the one behind slows down.
 
 - Five **maps** (`shared/conductor-maps.ts`), all open from the start: Clover Meadow, Red
   Mesa (tunnels), Horseshoe Harbor (lines that turn back, and a bridge), Spiral Peak (a
   loop over itself) and Grand Central (the hard one). A track is a smooth curve through a
-  few points and runs one way, picked by the seed. Three are open at the start, and each
+  few points and runs one way, picked by the seed. Four or five are open at the start, and each
   other one opens at so many trains across (`opensAt`); its cleared ground shows before.
 - A **bridge** keeps the two tracks on it apart; any other crossing can crash. A **hill**
   is only a picture: trains in its tunnel show faintly, and no crossing is inside one.
 - Four kinds of train (`KINDS`), by speed and length: shunters, locals, expresses and
   long, slow freights. Each looks different in shape as well as color. Trains come closer
-  together, wait less and run a little faster as the score goes up (`heat`).
-- On a keyboard each track has a number, shown on the rings when there's a mouse: the
-  number sends its train, and again, or with Shift, speeds it up.
+  together and run a little faster as the score goes up (`heat`).
+- On a keyboard each track has a number, shown where its trains come in when there's a
+  mouse: it stops the first train on the track or lets it go, and with Shift speeds it up.
 - The rules are `shared/conductor.ts` (a fixed 120 a second step, no React). Each car is a
   box that turns with the track, so what crashes is what you see touch.
 - `tests/conductor.test.ts` checks every map is fair (angles, bends, room at the edges,

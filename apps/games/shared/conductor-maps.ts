@@ -7,7 +7,7 @@
  * one goes over the other and both are safe. A **hill** has the tracks run through it in a
  * tunnel (only a picture: trains inside are drawn faintly, and no crossing is ever inside one).
  *
- * tests/conductor.test.ts checks every map: no crossing too near where trains wait, none at a
+ * tests/conductor.test.ts checks every map: no crossing too near where trains come in, none at a
  * sharp angle, no two tracks brushing past each other, no bend too tight, and a bot that plays it.
  */
 import { CONDUCTOR_MAPS, type ConductorMap } from './arcade';
@@ -57,15 +57,17 @@ export const MAPS: Record<ConductorMap, MapInfo> = {
     blurb: 'Gentle bends and room to think.',
     level: 1,
     lines: [
-      { through: [[0, 140], [100, 125], [230, 165], [360, 145]], opensAt: 0 },
-      { through: [[110, 0], [125, 130], [92, 290], [105, 380], [125, 480]], opensAt: 0 },
-      { through: [[0, 330], [110, 345], [240, 315], [360, 340]], opensAt: 0 },
-      { through: [[250, 0], [235, 160], [265, 320], [240, 480]], opensAt: 6 },
-      { through: [[0, 425], [100, 400], [170, 262], [245, 212], [315, 105], [360, 60]], opensAt: 18 },
+      { through: [[0, 140], [100, 134], [230, 150], [360, 146]], opensAt: 0 },
+      { through: [[110, 0], [125, 130], [100, 290], [120, 480]], opensAt: 0 },
+      { through: [[0, 330], [110, 342], [240, 318], [360, 335]], opensAt: 0 },
+      { through: [[250, 0], [238, 160], [260, 320], [242, 480]], opensAt: 0 },
+      { through: [[0, 425], [90, 335], [180, 248], [270, 158], [360, 66]], opensAt: 6 },
+      { through: [[0, 245], [120, 238], [240, 236], [360, 245]], opensAt: 14 },
+      { through: [[312, 0], [306, 200], [318, 340], [308, 480]], opensAt: 26 },
     ],
     bridges: [],
     hills: [],
-    water: [[308, 416, 24], [326, 424, 20], [296, 428, 16]],
+    water: [[176, 396, 22], [194, 406, 18], [164, 410, 15]],
   },
   mesa: {
     id: 'mesa',
@@ -73,15 +75,17 @@ export const MAPS: Record<ConductorMap, MapInfo> = {
     blurb: 'Tunnels through the rock. Mind what’s inside.',
     level: 2,
     lines: [
-      { through: [[0, 100], [110, 95], [215, 150], [360, 135]], opensAt: 0 },
-      { through: [[70, 0], [70, 130], [165, 270], [185, 480]], opensAt: 0 },
-      { through: [[0, 390], [110, 375], [240, 395], [360, 365]], opensAt: 0 },
-      { through: [[280, 0], [285, 150], [255, 300], [285, 480]], opensAt: 6 },
-      { through: [[0, 250], [130, 222], [260, 245], [360, 235]], opensAt: 18 },
-      { through: [[180, 0], [175, 120], [70, 300], [75, 480]], opensAt: 36 },
+      { through: [[0, 112], [110, 106], [215, 158], [360, 142]], opensAt: 0 },
+      { through: [[70, 0], [70, 130], [165, 265], [185, 480]], opensAt: 0 },
+      { through: [[0, 378], [110, 364], [240, 380], [360, 356]], opensAt: 0 },
+      { through: [[280, 0], [285, 150], [258, 300], [282, 480]], opensAt: 0 },
+      { through: [[0, 250], [130, 222], [260, 242], [360, 232]], opensAt: 6 },
+      { through: [[180, 0], [175, 120], [70, 300], [75, 480]], opensAt: 14 },
+      { through: [[0, 430], [180, 434], [360, 420]], opensAt: 24 },
+      { through: [[0, 50], [180, 54], [360, 60]], opensAt: 36 },
     ],
     bridges: [],
-    hills: [[176, 326, 46, 32], [272, 322, 36, 32]],
+    hills: [[174, 308, 44, 28], [264, 308, 34, 28]],
     water: [],
   },
   harbor: {
@@ -93,9 +97,11 @@ export const MAPS: Record<ConductorMap, MapInfo> = {
       { through: [[70, 0], [70, 170], [110, 265], [180, 295], [250, 265], [290, 170], [290, 0]], opensAt: 0 },
       { through: [[0, 100], [180, 110], [360, 95]], opensAt: 0 },
       { through: [[180, 0], [182, 140], [178, 300], [180, 480]], opensAt: 0 },
-      { through: [[0, 200], [130, 190], [230, 205], [360, 190]], opensAt: 6 },
-      { through: [[70, 480], [80, 400], [130, 360], [180, 350], [230, 360], [280, 400], [290, 480]], opensAt: 16 },
-      { through: [[0, 420], [180, 425], [360, 415]], opensAt: 34 },
+      { through: [[0, 200], [130, 190], [230, 205], [360, 190]], opensAt: 0 },
+      { through: [[70, 480], [80, 404], [130, 366], [180, 357], [230, 366], [280, 404], [290, 480]], opensAt: 6 },
+      { through: [[0, 425], [180, 430], [360, 420]], opensAt: 14 },
+      { through: [[125, 0], [127, 180], [122, 330], [125, 480]], opensAt: 24 },
+      { through: [[235, 0], [233, 180], [238, 330], [235, 480]], opensAt: 36 },
     ],
     bridges: [{ over: 2, under: 0, near: [179, 295] }],
     hills: [],
@@ -110,9 +116,11 @@ export const MAPS: Record<ConductorMap, MapInfo> = {
       { through: [[0, 350], [100, 348], [200, 325], [246, 250], [208, 170], [130, 165], [85, 235], [100, 330], [110, 480]], opensAt: 0 },
       { through: [[0, 85], [180, 95], [360, 75]], opensAt: 0 },
       { through: [[290, 0], [296, 180], [288, 330], [292, 480]], opensAt: 0 },
-      { through: [[170, 0], [165, 160], [180, 330], [205, 480]], opensAt: 6 },
-      { through: [[0, 425], [150, 415], [360, 420]], opensAt: 16 },
-      { through: [[0, 190], [90, 215], [250, 230], [360, 160]], opensAt: 34 },
+      { through: [[170, 0], [165, 160], [180, 330], [205, 480]], opensAt: 0 },
+      { through: [[0, 425], [150, 415], [360, 420]], opensAt: 6 },
+      { through: [[0, 190], [90, 215], [250, 230], [360, 160]], opensAt: 14 },
+      { through: [[48, 0], [46, 200], [48, 330], [50, 480]], opensAt: 24 },
+      { through: [[0, 272], [90, 280], [180, 286], [360, 270]], opensAt: 36 },
     ],
     bridges: [{ over: 0, under: 0, near: [102, 347] }],
     hills: [],
@@ -127,10 +135,12 @@ export const MAPS: Record<ConductorMap, MapInfo> = {
       { through: [[0, 130], [360, 130]], opensAt: 0 },
       { through: [[90, 0], [90, 480]], opensAt: 0 },
       { through: [[0, 350], [360, 350]], opensAt: 0 },
-      { through: [[270, 0], [270, 480]], opensAt: 4 },
-      { through: [[0, 55], [90, 80], [180, 240], [270, 400], [360, 425]], opensAt: 12 },
-      { through: [[360, 55], [270, 80], [180, 240], [90, 400], [0, 425]], opensAt: 24 },
-      { through: [[0, 235], [90, 258], [180, 304], [270, 258], [360, 235]], opensAt: 40 },
+      { through: [[270, 0], [270, 480]], opensAt: 0 },
+      { through: [[0, 55], [90, 80], [180, 240], [270, 400], [360, 425]], opensAt: 0 },
+      { through: [[360, 55], [270, 80], [180, 240], [90, 400], [0, 425]], opensAt: 8 },
+      { through: [[0, 235], [90, 258], [180, 304], [270, 258], [360, 235]], opensAt: 16 },
+      { through: [[42, 0], [42, 480]], opensAt: 26 },
+      { through: [[318, 0], [318, 480]], opensAt: 38 },
     ],
     bridges: [{ over: 5, under: 4, near: [180, 240] }],
     hills: [],
@@ -264,7 +274,7 @@ export function crossings(p: Path, q: Path): Cross[] {
 }
 
 /** Half the length of a bridge, along the track that goes over. */
-export const DECK = 38;
+export const DECK = 42;
 
 /** A bridge on a run's tracks: how far along the track that goes over its middle is. */
 export interface Deck {

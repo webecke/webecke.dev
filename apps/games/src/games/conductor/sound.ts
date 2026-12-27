@@ -1,7 +1,6 @@
 /**
- * Conductor's sounds, made on the fly with Web Audio (no sound files): a toot as a train
- * sets off, a rising chuff when it speeds up, a two-note whistle when one is about to go by
- * itself, a ding for each one across, a fanfare for a new track, and a crash.
+ * Conductor's sounds, made on the fly with Web Audio (no sound files): a squeal as a train
+ * stops, a toot as it sets off again, a rising chuff when it speeds up, a ding for each one across, a fanfare for a new track, and a crash.
  */
 export function stopSounds() {
   let ctx: AudioContext | null = null;
@@ -44,11 +43,9 @@ export function stopSounds() {
       tone('sawtooth', 180, 520, 0.18, 0.035);
       tone('triangle', 587, 780, 0.2, 0.06);
     },
-    urgent() {
-      for (const d of [0, 0.16]) {
-        tone('square', 880, 870, 0.11, 0.025, d);
-        tone('square', 1108, 1100, 0.11, 0.02, d);
-      }
+    stop() {
+      tone('triangle', 1250, 620, 0.16, 0.05);
+      tone('sawtooth', 150, 70, 0.14, 0.035);
     },
     across() {
       tone('sine', 1047, 1047, 0.14, 0.06);

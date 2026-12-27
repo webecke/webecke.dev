@@ -116,9 +116,9 @@ export function plausible(game: ArcadeGame, score: number, reached: number, seco
     return score <= seconds * 27 + 5 && reached <= score / 12 + 2;
   }
   if (isConductor(game)) {
-    // A point a train, and they never come closer together than 0.92 seconds
+    // A point a train, and they never come closer together than 0.76 seconds
     // (MIN_SPAWN_GAP in shared/conductor.ts).
-    return score === reached && reached <= seconds * 1.1 + 2;
+    return score === reached && reached <= seconds * 1.4 + 2;
   }
   if (game === 'puppatch') {
     // A wave takes a few seconds, and even a packed meadow scores well under this.

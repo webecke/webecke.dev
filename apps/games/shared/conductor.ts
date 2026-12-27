@@ -1,7 +1,7 @@
 /**
- * Conductor: train tracks crossing each other, and trains waiting at the edges. Tap one to
- * send it across, swipe it to send it faster, and don't let two meet. A train left waiting too
- * long goes by itself. One crash ends the run, and the score is how many trains got across.
+ * Conductor: train tracks crossing each other, and trains driving in from the edges by
+ * themselves. Tap one to stop it for a moment, swipe it to make it faster, and don't let two
+ * meet. One crash ends the run, and the score is how many trains got across.
  * This file is the rules: the trains, what hits what, and the score. The tracks are the maps'
  * (shared/conductor-maps.ts). No React.
  *
@@ -23,20 +23,21 @@ export { WORLD_H, WORLD_W, dirAt, pointAt, type Path, type Point } from './condu
 
 export const STEP_MS = 1000 / 120;
 
-/** How far a waiting train's nose pokes in from the edge. */
-export const STOP_AT = 26;
+/** A signal lights at the edge this long before a train comes in, in seconds. */
+export const WARNING = 1.7;
+/** How long a tap holds a train, in seconds. Then it goes again by itself. */
+export const HOLD = 3;
+/** The last part of a hold, in seconds, when the train shudders to say it's about to go. */
+export const URGENT = 1;
 /** Half a train's width as the rules see it: a little slimmer than drawn, so near misses are fair. */
-export const HALF_W = 7;
+export const HALF_W = 9;
 /** The space kept between trains on the same track. */
 export const GAP = 12;
-/** A train rolling up to its stop goes this fast. */
-export const ARRIVE_SPEED = 130;
 /** A swipe makes a train this much faster. */
 export const BOOST = 2.3;
-/** How hard trains speed up, in units a second each second. */
+/** How hard trains speed up and brake, in units a second each second. */
 const PULL = 420;
-/** The last part of a wait, in seconds, when the train whistles that it's about to go. */
-export const URGENT = 2.5;
+const BRAKE = 1600;
 
 export type TrainKind = 'shunter' | 'local' | 'express' | 'freight';
 
@@ -45,9 +46,9 @@ export const KINDS: Record<TrainKind, { speed: number; cars: [number, number] }>
   shunter: { speed: 95, cars: [1, 2] },
   local: { speed: 115, cars: [3, 3] },
   express: { speed: 200, cars: [3, 4] },
-  freight: { speed: 75, cars: [5, 7] },
+  freight: { speed: 75, cars: [5, 6] },
 };
-export const CAR_LEN = 26;
+export const CAR_LEN = 32;
 export const CAR_GAP = 3;
 export const lengthOf = (cars: number) => cars * CAR_LEN + (cars - 1) * CAR_GAP;
 
@@ -62,19 +63,17 @@ export interface Train {
   v: number;
   /** Its top speed, before a swipe. */
   top: number;
-  state: 'arriving' | 'waiting' | 'going';
+  /** Held by a tap: seconds until it goes again by itself. 0 when it's not. */
+  hold: number;
   boosted: boolean;
-  /** How long it's waited and how long it will, in seconds. */
-  waited: number;
-  patience: number;
   /** A little variety in how it's drawn (0–3). */
   look: number;
 }
 
 export type StopEvent =
+  | { type: 'stop'; train: number; track: number }
   | { type: 'go'; train: number; track: number; byItself: boolean }
   | { type: 'boost'; train: number; track: number }
-  | { type: 'urgent'; train: number; track: number }
   | { type: 'across'; track: number; kind: TrainKind }
   | { type: 'opened'; track: number }
   | { type: 'crash'; at: Point };
@@ -93,7 +92,7 @@ export interface StopState {
   open: number;
   trains: Train[];
   nextId: number;
-  /** Seconds until the next train rolls up. */
+  /** Seconds until the next train is on its way. */
   nextIn: number;
   /** Trains across. */
   score: number;
@@ -104,12 +103,11 @@ export interface StopState {
 
 /** How hard it is after `score` trains, from 0 to 1. */
 export const heat = (score: number) => 1 - Math.exp(-score / 55);
-/** Seconds between trains, how long they wait, and how much faster they all run. */
-export const spawnGap = (score: number) => 2.4 - 1.25 * heat(score);
-export const patienceAt = (score: number) => 8 - 2.8 * heat(score);
+/** Seconds between trains, and how much faster they all run. */
+export const spawnGap = (score: number) => 2.3 - 1.35 * heat(score);
 export const paceAt = (score: number) => 1 + 0.25 * heat(score);
 /** The shortest time there can ever be between two trains, in seconds (the leaderboard's check uses it). */
-export const MIN_SPAWN_GAP = (2.4 - 1.25) * 0.8;
+export const MIN_SPAWN_GAP = (2.3 - 1.35) * 0.8;
 
 export function newRun(map: ConductorMap, seed: number): StopState {
   const s: StopState = { seed, phase: 'ready', t: 0, clock: 0, map, flips: [], open: 0, trains: [], nextId: 1, nextIn: 0.2, score: 0, crash: null, events: [], acc: 0 };
@@ -126,29 +124,39 @@ export const trackOf = (s: Pick<StopState, 'map' | 'flips'>, track: number): Pat
 
 export const tailOf = (t: Pick<Train, 'head' | 'len'>) => t.head - t.len;
 
-/** Seconds left before a waiting train goes by itself. */
-export const waitLeft = (t: Train) => t.patience - t.waited;
-
 export function start(s: StopState) {
   if (s.phase === 'ready') s.phase = 'play';
 }
 
 const find = (s: StopState, id: number) => (s.phase === 'play' ? s.trains.find((t) => t.id === id) : undefined);
 
-/** A tap: sends a train that's waiting, or just rolling up. True if it did. */
-export function send(s: StopState, id: number, byItself = false): boolean {
+/** Whether any of a train is on the map, so it can be tapped. */
+export const onTrack = (s: Pick<StopState, 'map' | 'flips'>, t: Train) => t.head > 0 && tailOf(t) < trackOf(s, t.track).length;
+
+/** Stops a train for HOLD seconds. It loses any extra speed. True if it did. */
+export function stop(s: StopState, id: number): boolean {
   const t = find(s, id);
-  if (!t || t.state === 'going' || t.head <= 0) return false;
-  t.state = 'going';
+  if (!t || t.hold > 0 || !onTrack(s, t)) return false;
+  t.hold = HOLD;
+  t.boosted = false;
+  s.events.push({ type: 'stop', train: id, track: t.track });
+  return true;
+}
+
+/** Lets a stopped train go early. True if it did. */
+export function go(s: StopState, id: number, byItself = false): boolean {
+  const t = find(s, id);
+  if (!t || t.hold <= 0) return false;
+  t.hold = 0;
   s.events.push({ type: 'go', train: id, track: t.track, byItself });
   return true;
 }
 
-/** A swipe: makes a train run faster, sending it first if it's waiting. Once a train. True if it did. */
+/** A swipe: makes a train run faster until it's stopped, letting it go first if it was. True if it did. */
 export function boost(s: StopState, id: number): boolean {
   const t = find(s, id);
-  if (!t || t.boosted || t.head <= 0) return false;
-  if (t.state !== 'going') send(s, id);
+  if (!t || t.boosted || !onTrack(s, t)) return false;
+  t.hold = 0;
   t.boosted = true;
   s.events.push({ type: 'boost', train: id, track: t.track });
   return true;
@@ -157,8 +165,7 @@ export function boost(s: StopState, id: number): boolean {
 /** How far a point is from a train's body: the part of it on the map. */
 export function distanceTo(s: StopState, t: Train, p: Point): number {
   const track = trackOf(s, t.track);
-  // A waiting train is mostly off the map, so the track just ahead of its nose counts as it too.
-  const front = Math.min(track.length, t.state === 'going' ? t.head : t.head + 24);
+  const front = Math.min(track.length, t.head);
   let best = Infinity;
   for (let d = Math.max(0, tailOf(t)); ; d = Math.min(front, d + 5)) {
     const on = pointAt(track, d);
@@ -172,7 +179,7 @@ export function trainNear(s: StopState, p: Point, reach: number, wanted: (t: Tra
   let best: Train | null = null;
   let bestAt = reach;
   for (const t of s.trains) {
-    if (t.head <= 0 || !wanted(t)) continue;
+    if (!onTrack(s, t) || !wanted(t)) continue;
     const d = distanceTo(s, t, p);
     if (d <= bestAt) [best, bestAt] = [t, d];
   }
@@ -224,18 +231,15 @@ function ahead(s: StopState, t: Train): Train | null {
 }
 
 function move(s: StopState, t: Train, dt: number) {
-  const front = ahead(s, t);
-  if (t.state === 'waiting') {
-    const before = waitLeft(t);
-    t.waited += dt;
-    if (before > URGENT && waitLeft(t) <= URGENT) s.events.push({ type: 'urgent', train: t.id, track: t.track });
-    if (waitLeft(t) <= 0) send(s, t.id, true);
-    return;
+  if (t.hold > 0) {
+    if (t.hold <= dt) go(s, t.id, true);
+    else t.hold -= dt;
   }
-  const want = t.state === 'arriving' ? ARRIVE_SPEED : t.top * (t.boosted ? BOOST : 1);
+  const want = t.hold > 0 ? 0 : t.top * (t.boosted ? BOOST : 1);
   // A swipe has to feel quick, so it pulls harder.
-  t.v = t.v < want ? Math.min(want, t.v + PULL * (t.boosted ? 2.5 : 1) * dt) : want;
+  t.v = t.v < want ? Math.min(want, t.v + PULL * (t.boosted ? 2.5 : 1) * dt) : Math.max(want, t.v - BRAKE * dt);
   let next = t.head + t.v * dt;
+  const front = ahead(s, t);
   if (front) {
     const most = tailOf(front) - GAP;
     if (next > most) {
@@ -243,21 +247,16 @@ function move(s: StopState, t: Train, dt: number) {
       t.v = Math.min(t.v, front.v);
     }
   }
-  if (t.state === 'arriving' && next >= STOP_AT) {
-    next = STOP_AT;
-    t.v = 0;
-    t.state = 'waiting';
-  }
   t.head = next;
 }
 
 /** The next train, from the seed: which track, what kind, how long. */
 function addTrain(s: StopState) {
-  const waiting = (track: number) => s.trains.filter((t) => t.track === track && t.state !== 'going').length;
   const tracks = Array.from({ length: s.open }, (_, i) => i);
-  // An empty platform first; at most one more queues behind a waiting train.
-  const free = tracks.filter((i) => waiting(i) === 0);
-  const choice = free.length ? free : tracks.filter((i) => waiting(i) === 1);
+  const coming = (track: number, before: number) => s.trains.some((t) => t.track === track && t.head < before);
+  // A track nothing has just come in by, if there is one. Only one train ever waits off the map.
+  const clear = tracks.filter((i) => !coming(i, 120));
+  const choice = clear.length ? clear : tracks.filter((i) => !coming(i, 0));
   if (!choice.length) return;
 
   const dice = new Dice(s);
@@ -267,9 +266,10 @@ function addTrain(s: StopState) {
   const cars = least + dice.int(most - least + 1);
   const look = dice.int(4);
   const spread = 0.8 + dice.next() * 0.4;
-  let head = -4;
+  const top = KINDS[kind].speed * paceAt(s.score);
+  let head = -top * WARNING;
   for (const o of s.trains) if (o.track === track) head = Math.min(head, tailOf(o) - GAP);
-  s.trains.push({ id: s.nextId++, track, kind, cars, len: lengthOf(cars), head, v: ARRIVE_SPEED, top: KINDS[kind].speed * paceAt(s.score), state: 'arriving', boosted: false, waited: 0, patience: patienceAt(s.score), look });
+  s.trains.push({ id: s.nextId++, track, kind, cars, len: lengthOf(cars), head, v: top, top, hold: 0, boosted: false, look });
   s.nextIn = spawnGap(s.score) * spread;
 }
 
@@ -345,8 +345,8 @@ export function clearTime(s: StopState, seconds: number, first?: (copy: StopStat
   copy.nextIn = Infinity;
   first?.(copy);
   // Coarser steps than a real run: it only has to look ahead.
-  for (let t = 0; t < seconds && copy.trains.length; t += 1 / 20) {
-    tick(copy, 1 / 20);
+  for (let t = 0; t < seconds && copy.trains.length; t += 1 / 30) {
+    tick(copy, 1 / 30);
     if (copy.phase === 'over') return t;
   }
   return seconds;

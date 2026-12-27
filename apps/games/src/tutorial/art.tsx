@@ -4372,10 +4372,15 @@ export const ART: Record<ArtName, () => ReactNode> = {
   'conductor-1': () => (
     <Scene bg="#a9cf7d">
       <StopTracks />
-      <StopTrain x={30} y={92} cars={2} />
-      <circle cx="50" cy="92" r="11" fill="#ffffff" stroke="#1f9d63" strokeWidth="3" />
-      <Arrow x1={66} y1={92} x2={222} y2={92} c="#14502f" w={2.5} dash="4 4" />
-      <Tap x={50} y={92} c="#14502f" />
+      <StopTrain x={128} y={132} cars={3} down />
+      <StopTrain x={104} y={92} cars={3} />
+      <circle cx="92" cy="92" r="13" fill="#ffffff" stroke="#e5383b" strokeWidth="3.5" />
+      <rect x="87" y="86.5" width="3.5" height="11" fill="#e5383b" />
+      <rect x="93.5" y="86.5" width="3.5" height="11" fill="#e5383b" />
+      <Tap x={92} y={122} c="#14502f" />
+      <Label x={190} y={34} c="#14502f" size={14}>
+        Hold on!
+      </Label>
     </Scene>
   ),
   'conductor-2': () => (
