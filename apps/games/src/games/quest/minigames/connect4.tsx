@@ -10,7 +10,10 @@ import { SIDES, Disc } from '../../connect4/Disc';
 import { H, HOVER_Y, PlateBack, PlateFront, SIDE, W, colX, dropMs, rowY } from '../../connect4/Plate';
 import { speedDuelScreens, type DuelBoardProps } from '../kits/duel';
 
-function Board({ view, you, toAct, onMove, disabled }: DuelBoardProps) {
+/** Half against half, red's player has the red discs, whoever drops first. */
+const discOf = (seat: number, sides?: DuelBoardProps['sides']) => (sides?.[0] === 'b' ? 1 - seat : seat) as 0 | 1;
+
+function Board({ view, you, toAct, onMove, disabled, sides }: DuelBoardProps) {
   const v = view as View;
   const cells = Array<number>(CELLS).fill(-1);
   for (const e of v.log) cells[cellAt(e.col, e.row)] = e.seat;
@@ -25,7 +28,7 @@ function Board({ view, you, toAct, onMove, disabled }: DuelBoardProps) {
           <g transform={`translate(${colX(3)} ${HOVER_Y})`}>
             {/* The bob moves the inner group, so it doesn't undo the outer one's place. */}
             <g className="c4-bob" opacity={0.9}>
-              <Disc seat={you as 0 | 1} />
+              <Disc seat={discOf(you, sides)} />
             </g>
           </g>
         )}
@@ -35,7 +38,7 @@ function Board({ view, you, toAct, onMove, disabled }: DuelBoardProps) {
               className={i === v.log.length - 1 ? 'c4-drop' : undefined}
               style={i === v.log.length - 1 ? ({ '--c4-fall': `${HOVER_Y - rowY(e.row)}px`, animationDuration: `${dropMs(e.row)}ms` } as CSSProperties) : undefined}
             >
-              <Disc seat={e.seat as 0 | 1} />
+              <Disc seat={discOf(e.seat, sides)} />
             </g>
           </g>
         ))}
@@ -74,4 +77,4 @@ function Board({ view, you, toAct, onMove, disabled }: DuelBoardProps) {
   );
 }
 
-export default speedDuelScreens({ Board, seatColors: SIDES.map((s) => s.main) });
+export default speedDuelScreens({ Board, seatColors: (_, sides) => [0, 1].map((s) => SIDES[discOf(s, sides)].main) });

@@ -26,9 +26,9 @@ import { placesOf } from '../party/activity';
 import { MAX_POWER_UPS, POWER_UP_IDS, type DieKind, type PowerUpId } from './items';
 import { stepsFrom, wayBetween, type MapId, type QuestMap, type SpaceKind } from './map';
 import { MAPS } from './maps/index';
-import { rankBy, type SideRole, type Sides } from './minigame';
+import { rankBy, type Minigame, type SideRole, type Sides } from './minigame';
 import { MINIGAMES, MINIGAME_IDS, type MinigameId } from './minigames/index';
-import { SIDE_PAYOUT, mostFew, splitUp, type Split } from './sides';
+import { FREE_FOR_ALL, HALVES_FROM, SIDE_PAYOUT, mostFew, splitUp, type Split } from './sides';
 import { COLOR_IDS, TOKEN_IDS, isColor, isToken, tokenNow, type ColorId, type TokenId } from './tokens';
 import { makeWheel, type Wheel } from './wheel';
 
@@ -261,8 +261,6 @@ export interface QuestData {
   played: MinigameId[];
   /** This round's two sides, by piece, or null in a free-for-all (missing in games from before). */
   split?: Split | null;
-  /** The last round that had two sides: never two in a row. */
-  splitRound?: number;
   /** The last minigame's places (piece indexes, each list a tie) and marbles. */
   payout: { places: number[][]; earned: number[]; double: boolean } | null;
   /** People not on a team yet: in the pick step, or joined mid-Quest, to place at the next round. */
@@ -319,9 +317,9 @@ export type QuestMessage =
   // The host opens The Library from the pick step.
   | { t: 'library' }
   // The Library, the host's: play this minigame (a duel's two named, or two at random; the few
-  // against everyone named, or one at random), spin the wheel, the same one again, back to the
+  // against everyone named, or one at random; or in halves, split at random), spin the wheel, the same one again, back to the
   // list, or back to Quest's setup.
-  | { t: 'play'; id: MinigameId; two?: [string, string]; few?: string[] }
+  | { t: 'play'; id: MinigameId; two?: [string, string]; few?: string[]; halves?: true }
   | { t: 'spin' }
   | { t: 'again' }
   | { t: 'menu' }
@@ -382,6 +380,7 @@ export function parseMessage(raw: unknown): QuestMessage | null {
         const ok = Array.isArray(few) && few.length >= 1 && few.length <= 2 && few.every((k) => typeof k === 'string') && new Set(few).size === few.length;
         return ok ? { t: 'play', id, few: few as string[] } : null;
       }
+      if (m.halves === true) return { t: 'play', id, halves: true };
       if (m.two === undefined) return { t: 'play', id };
       const two = m.two as unknown[];
       return Array.isArray(two) && two.length === 2 && two.every((k) => typeof k === 'string') && two[0] !== two[1] ? { t: 'play', id, two: [two[0] as string, two[1] as string] } : null;
@@ -442,8 +441,7 @@ function dropGone(d: QuestData): QuestData {
     if (isLibrary(d)) return toLibrary(d);
     // Only ever a round's minigame (Dial was never a duel): another one that fits, everyone for themselves.
     d = { ...d, split: null };
-    const n = mg.players.length;
-    const fits = MINIGAME_IDS.filter((id) => MINIGAMES[id].round && n >= MINIGAMES[id].players.min && n <= MINIGAMES[id].players.max);
+    const fits = freeForAlls(d, mg.players);
     const pick = fits.find((id) => !d.played.includes(id)) ?? fits[0];
     if (!pick) return { ...d, phase: 'payout', until: 0, wheel: null, mg: null, payout: { places: [], earned: d.pieces.map(() => 0), double: isDouble(d) } };
     const played = d.played.includes(pick) ? d.played : [...d.played, pick];
@@ -1213,9 +1211,23 @@ function relineup(d: QuestData, ctx: ActivityCtx): QuestData {
 // ---------- Two sides ----------
 //
 // Some rounds, the spaces the pieces end their turns on split them into two sides
-// (shared/quest/sides.ts). Most rounds are a free-for-all, always at least half: the first
-// always is, and never two rounds with sides in a row. A minigame with sides comes up once a
-// Quest, so with few of them it stays a surprise.
+// (shared/quest/sides.ts). Half are a free-for-all whatever the spaces say. Minigames with
+// sides go round like the others: none again till the rest that fit have been played. One that
+// people also play one on one in a duel (`Minigame.halves`) is a round's only in halves, unless
+// there are just two pieces, which never split: then it's one against one as it is.
+
+/** A minigame as it's played: with sides, one that's also a free-for-all is its `halves`. */
+export const gameFor = (id: MinigameId, sided: boolean): Minigame => (sided && MINIGAMES[id].halves) || MINIGAMES[id];
+const runningGame = (mg: Running) => gameFor(mg.id, !!mg.sides);
+
+/** Every minigame that can be a round's free-for-all for these players: with three pieces or more, not the ones played one on one. */
+function freeForAlls(d: QuestData, players: string[]): MinigameId[] {
+  const pieces = new Set(players.map((k) => pieceOf(d, k))).size;
+  return MINIGAME_IDS.filter((id) => {
+    const g = MINIGAMES[id];
+    return g.round && !(g.halves && pieces > 2) && players.length >= g.players.min && players.length <= g.players.max;
+  });
+}
 
 /** This round's sides among these players: a piece's people are all on its side. Null without a split. */
 function sidesOf(d: QuestData, players: string[]): Sides | null {
@@ -1230,27 +1242,28 @@ function sidesOf(d: QuestData, players: string[]): Sides | null {
 
 /** Enough people, and someone on both sides; a few are fewer than everyone else, even once some have left. */
 function sidesFit(id: MinigameId, s: Sides): boolean {
-  const g = MINIGAMES[id];
+  const g = gameFor(id, true);
   const n = s.a.length + s.b.length;
   if (s.shape === 'few' && s.a.length >= s.b.length) return false;
   return g.sides?.shape === s.shape && s.a.length > 0 && s.b.length > 0 && n >= g.players.min && n <= g.players.max;
 }
 
-/** The minigames for these sides not played yet this Quest. */
-const freshSided = (d: QuestData, s: Sides) => MINIGAME_IDS.filter((id) => !d.played.includes(id) && sidesFit(id, s));
+/** The minigames for these sides. */
+const sidedFor = (s: Sides) => MINIGAME_IDS.filter((id) => sidesFit(id, s));
+/** The sides there are minigames for. */
+const shapesPlayed = () => [...new Set(MINIGAME_IDS.flatMap((id) => gameFor(id, true).sides?.shape ?? []))];
 
 /** Everyone's turn is over: the pieces take sides, if this round has them, then the minigame. */
 function takeSides(d: QuestData, ctx: ActivityCtx): QuestData {
-  const may = d.round > 1 && d.splitRound !== d.round - 1 && MINIGAME_IDS.some((id) => MINIGAMES[id].sides && !d.played.includes(id));
-  if (may) {
-    const split = splitUp(
-      d.pieces.map((p) => (p.players.length ? mapOf(d).spaces[p.at]!.kind : null)),
-      ctx.rand,
-    );
-    const next = { ...d, split };
-    const sides = split && sidesOf(next, lineup(next, () => 0));
-    if (sides && freshSided(next, sides).length) return { ...next, splitRound: d.round, phase: 'sides', until: nowOf(ctx) + SIDES_MS, mg: null };
-  }
+  if (ctx.rand() < FREE_FOR_ALL) return pickMinigame({ ...d, split: null }, ctx);
+  const split = splitUp(
+    d.pieces.map((p) => (p.players.length ? mapOf(d).spaces[p.at]!.kind : null)),
+    shapesPlayed(),
+    ctx.rand,
+  );
+  const next = { ...d, split };
+  const sides = split && sidesOf(next, lineup(next, () => 0));
+  if (sides && sidedFor(sides).length) return { ...next, phase: 'sides', until: nowOf(ctx) + SIDES_MS, mg: null };
   return pickMinigame({ ...d, split: null }, ctx);
 }
 
@@ -1267,21 +1280,25 @@ function pickMinigame(d: QuestData, ctx: ActivityCtx, not?: MinigameId): QuestDa
   const n = players.length;
   const sides = sidesOf(d, players);
   if (sides) {
-    // Two sides: one of theirs that hasn't been played. None left (skipped, or someone went): a free-for-all.
-    const pool = freshSided(d, sides).filter((id) => id !== not);
+    // Two sides: one of theirs, unplayed first. None (skipped, or someone went): a free-for-all.
+    const fits = sidedFor(sides);
+    const others = fits.filter((id) => id !== not);
+    const fresh = others.filter((id) => !d.played.includes(id));
+    const pool = fresh.length ? fresh : others;
     const pick = pool[Math.floor(ctx.rand() * pool.length)];
     if (!pick) return pickMinigame({ ...d, split: null }, ctx, not);
-    const fits = MINIGAME_IDS.filter((id) => sidesFit(id, sides));
-    return toWheel({ ...d, played: [...d.played, pick] }, { id: pick, data: null, players, duel: null, sides }, fits, !!not, ctx);
+    // All that fit played: those start over, everything else's round untouched.
+    const played = fresh.length ? [...d.played, pick] : [...d.played.filter((id) => !fits.includes(id)), pick];
+    return toWheel({ ...d, played }, { id: pick, data: null, players, duel: null, sides }, fits, !!not, ctx);
   }
   // Two at least, as always in Quest: a minigame that one person can play is for The Library.
-  const fits = MINIGAME_IDS.filter((id) => MINIGAMES[id].round && n >= Math.max(ROUND_LEAST, MINIGAMES[id].players.min) && n <= MINIGAMES[id].players.max);
+  const fits = n >= ROUND_LEAST ? freeForAlls(d, players) : [];
   const fresh = fits.filter((id) => !d.played.includes(id) && id !== not);
   const pool = fresh.length ? fresh : fits.filter((id) => id !== not);
   const pick = (pool.length ? pool : fits)[Math.floor(ctx.rand() * (pool.length || fits.length))];
   if (!pick) return endRound(d, ctx, null);
-  // Starting over keeps the minigames with sides played: they come up once a Quest.
-  const played = fresh.length ? [...d.played, pick] : [...d.played.filter((id) => MINIGAMES[id].sides), pick];
+  // Starting over leaves the minigames with sides as they were: they go round on their own.
+  const played = fresh.length ? [...d.played, pick] : [...d.played.filter((id) => !fits.includes(id)), pick];
   return toWheel({ ...d, played }, { id: pick, data: null, players, duel: null }, fits, !!not, ctx);
 }
 
@@ -1297,7 +1314,7 @@ function startMinigame(d: QuestData, ctx: ActivityCtx): QuestData {
     d = libraryLineup(d, ctx);
     const mg = d.mg;
     if (!mg || d.phase === 'library') return d;
-    const data = MINIGAMES[mg.id].start(
+    const data = runningGame(mg).start(
       mg.players.map((k) => ({ key: k, ...d.people[k]! })),
       ctx,
       mg.sides ?? undefined,
@@ -1314,7 +1331,7 @@ function startMinigame(d: QuestData, ctx: ActivityCtx): QuestData {
   const sat = { ...(d.sat ?? {}) };
   for (const k of out) sat[k] = (sat[k] ?? 0) + 1;
   d = { ...d, sat, satLast: out };
-  const data = MINIGAMES[mg.id].start(
+  const data = runningGame(mg).start(
     players.map((k) => ({ key: k, ...d.people[k]! })),
     ctx,
     mg.sides ?? undefined,
@@ -1326,7 +1343,7 @@ function startMinigame(d: QuestData, ctx: ActivityCtx): QuestData {
 function checkMinigame(d: QuestData, ctx: ActivityCtx): QuestData {
   const mg = d.mg;
   if (d.phase !== 'minigame' || !mg) return d;
-  const result = MINIGAMES[mg.id].result(mg.data);
+  const result = runningGame(mg).result(mg.data);
   if (!result) return d;
   if (d.practice) return practiceOver(d, result, ctx);
   if (isLibrary(d)) return libraryResults(d, result);
@@ -1417,15 +1434,20 @@ export const ROUND_LEAST = 2;
 
 /**
  * Why a minigame can't be played in The Library with this many people, or null when it can.
+ * `halves`: half against half, for one that can be (`canHalve`).
  * A round's minigame is everyone at once; one that's only a duel is two of them, picked.
  */
-export function libraryFit(id: MinigameId, n: number): string | null {
-  const g = MINIGAMES[id];
+export function libraryFit(id: MinigameId, n: number, halves = false): string | null {
+  const g = gameFor(id, halves);
+  if (halves && n < HALVES_FROM) return `Two sides need ${HALVES_FROM} or more players`;
   if (!g.round && !g.sides) return n < 2 ? 'A duel: it needs 2 players' : null;
   if (n < g.players.min) return `Needs ${g.players.min} or more players`;
   if (n > g.players.max) return `Takes ${g.players.max} at most`;
   return null;
 }
+
+/** Whether a minigame the free-for-alls have can be played half against half too. */
+export const canHalve = (id: MinigameId): boolean => !!MINIGAMES[id].halves;
 
 /** Every minigame that can be played with this many, in the list's order. */
 export const libraryFits = (n: number): MinigameId[] => MINIGAME_IDS.filter((id) => libraryFit(id, n) === null);
@@ -1473,12 +1495,13 @@ export const onlyDuel = (id: MinigameId): boolean => !MINIGAMES[id].round && !MI
  * The Library's sides, for a minigame that has them: the few who were named, or one at random
  * (not `was`, who had their go last, when there's someone else); in halves, everyone shuffled.
  */
-function librarySides(d: QuestData, id: MinigameId, few: string[] | undefined, was: string[], rand: () => number): Sides | null | { error: string } {
-  const shape = MINIGAMES[id].sides?.shape;
+function librarySides(d: QuestData, id: MinigameId, few: string[] | undefined, was: string[], rand: () => number, halves = false): Sides | null | { error: string } {
+  const shape = gameFor(id, halves).sides?.shape;
   if (!shape) return null;
   const all = everyone(d);
   let a: string[];
-  if (shape === 'half') a = shuffle(all, rand).slice(0, Math.floor(all.length / 2));
+  // With an odd number, either side may be the bigger.
+  if (shape === 'half') a = shuffle(all, rand).slice(0, Math.floor((all.length + (rand() < 0.5 ? 1 : 0)) / 2));
   else if (few) {
     if (!few.every((k) => all.includes(k))) return { error: 'Pick people who are here.' };
     if (few.length > mostFew(all.length)) return { error: 'That leaves too few on the other side.' };
@@ -1492,9 +1515,10 @@ function librarySides(d: QuestData, id: MinigameId, few: string[] | undefined, w
 }
 
 /** Who plays this minigame: everyone, or a duel's two (named, or two at random). */
-function libraryPlayers(d: QuestData, id: MinigameId, two: [string, string] | undefined, rand: () => number): string[] | { error: string } {
+function libraryPlayers(d: QuestData, id: MinigameId, two: [string, string] | undefined, rand: () => number, halves = false): string[] | { error: string } {
   const all = everyone(d);
-  const why = libraryFit(id, all.length);
+  if (halves && !canHalve(id)) return { error: `${MINIGAMES[id].name} isn’t played half against half.` };
+  const why = libraryFit(id, all.length, halves);
   if (why) return { error: `${MINIGAMES[id].name}: ${why.charAt(0).toLowerCase()}${why.slice(1)}.` };
   if (!onlyDuel(id)) return all;
   if (two) return two.every((k) => all.includes(k)) ? [...two] : { error: 'Pick two people who are here.' };
@@ -1548,6 +1572,18 @@ function libraryLineup(d: QuestData, ctx: ActivityCtx): QuestData {
   const mg = d.mg;
   if (!mg || (d.phase !== 'wheel' && d.phase !== 'intro')) return d;
   const all = everyone(d);
+  if (mg.sides?.shape === 'half') {
+    // Newcomers join the smaller side; a split that's left too uneven is made again.
+    let [a, b] = [mg.sides.a.filter((k) => all.includes(k)), mg.sides.b.filter((k) => all.includes(k))];
+    for (const k of all) if (!a.includes(k) && !b.includes(k)) a.length < b.length ? a.push(k) : b.push(k);
+    if (Math.abs(a.length - b.length) > 1) {
+      const mixed = shuffle(all, ctx.rand);
+      [a, b] = [mixed.slice(0, Math.floor(all.length / 2)), mixed.slice(Math.floor(all.length / 2))];
+    }
+    const sides: Sides = { shape: 'half', a, b };
+    if (!sidesFit(mg.id, sides)) return toLibrary(d);
+    return { ...d, mg: { ...mg, players: all, sides }, ready: d.ready.filter((k) => all.includes(k)) };
+  }
   if (libraryFit(mg.id, all.length)) return toLibrary(d);
   if (mg.sides) {
     // Newcomers join side b; if the few have all gone, someone else is.
@@ -1576,9 +1612,9 @@ function applyLibrary(d: QuestData, host: boolean, msg: QuestMessage, ctx: Activ
   switch (msg.t) {
     case 'play': {
       if (!choosing) return { error: 'A minigame is on. Wait for it to end.' };
-      const players = libraryPlayers(d, msg.id, msg.two, ctx.rand);
+      const players = libraryPlayers(d, msg.id, msg.two, ctx.rand, msg.halves);
       if ('error' in players) return players;
-      const sides = librarySides(d, msg.id, msg.few, [], ctx.rand);
+      const sides = librarySides(d, msg.id, msg.few, [], ctx.rand, msg.halves);
       if (sides && 'error' in sides) return sides;
       return { data: { ...libraryPick(d, msg.id, players, sides), phase: 'intro', until: null } };
     }
@@ -1588,12 +1624,13 @@ function applyLibrary(d: QuestData, host: boolean, msg: QuestMessage, ctx: Activ
       const last = d.last;
       if (d.phase !== 'results' || !last) return { error: 'There’s no minigame to play again.' };
       const all = everyone(d);
+      const halves = !!last.sides && canHalve(last.id);
       // A duel: the same two if they're both still here.
       const two = onlyDuel(last.id) && last.players.length === 2 && last.players.every((k) => all.includes(k)) ? (last.players as [string, string]) : undefined;
-      const players = libraryPlayers(d, last.id, two, ctx.rand);
+      const players = libraryPlayers(d, last.id, two, ctx.rand, halves);
       if ('error' in players) return players;
       // With two sides, someone else has a go as the few.
-      const sides = librarySides(d, last.id, undefined, last.sides?.a ?? [], ctx.rand);
+      const sides = librarySides(d, last.id, undefined, last.sides?.a ?? [], ctx.rand, halves);
       if (sides && 'error' in sides) return sides;
       return { data: { ...libraryPick(d, last.id, players, sides), phase: 'intro', until: null } };
     }
@@ -1630,7 +1667,7 @@ function practice(d: QuestData, seat: string, host: boolean, on: boolean, ctx: A
   if (on) {
     if (!mg.players.includes(seat)) return { error: 'Only those playing it can practice.' };
     if (d.practice) return { data: d };
-    const data = MINIGAMES[mg.id].start(
+    const data = runningGame(mg).start(
       mg.players.map((k) => ({ key: k, ...d.people[k]! })),
       ctx,
       mg.sides ?? undefined,
@@ -1670,7 +1707,7 @@ export function apply(d: QuestData, seat: string, host: boolean, msg: QuestMessa
   if (msg.t === 'mg') {
     const mg = d.mg;
     if (d.phase !== 'minigame' || !mg) return { error: 'No minigame is on.' };
-    const game = MINIGAMES[mg.id];
+    const game = runningGame(mg);
     const m = game.parse(msg.m);
     if (m === null) return { error: 'That didn’t make sense.' };
     const c = game.apply(mg.data, seat, m, ctx);
@@ -1740,7 +1777,7 @@ export function apply(d: QuestData, seat: string, host: boolean, msg: QuestMessa
 /** A message from the TV running the minigame (one that runs there: shared/quest/kits/live.ts). */
 export function fromRunner(d: QuestData, raw: unknown, ctx: ActivityCtx): ActivityChange<QuestData> {
   const mg = d.mg;
-  const game = mg ? MINIGAMES[mg.id] : null;
+  const game = mg ? runningGame(mg) : null;
   // A word from the TV just after the minigame ended: let go quietly.
   if (d.phase !== 'minigame' || !mg || !game?.runner) return { data: d };
   const c = game.runner(mg.data, raw, ctx);
@@ -1754,7 +1791,7 @@ function walkWay(d: QuestData, to: number, ctx: ActivityCtx): QuestData {
 }
 
 export function deadline(d: QuestData): number | null {
-  if (d.phase === 'minigame' && d.mg) return MINIGAMES[d.mg.id].deadline(d.mg.data);
+  if (d.phase === 'minigame' && d.mg) return runningGame(d.mg).deadline(d.mg.data);
   return d.until;
 }
 
@@ -1762,7 +1799,7 @@ export function deadline(d: QuestData): number | null {
 export function timeout(d: QuestData, ctx: ActivityCtx): QuestData | null {
   const now = nowOf(ctx);
   if (d.phase === 'minigame' && d.mg) {
-    const next = MINIGAMES[d.mg.id].timeout(d.mg.data, ctx);
+    const next = runningGame(d.mg).timeout(d.mg.data, ctx);
     return next ? checkMinigame({ ...d, mg: { ...d.mg, data: next } }, ctx) : null;
   }
   if (d.until === null || now < d.until) return null;
@@ -1855,7 +1892,7 @@ export function leave(d: QuestData, seat: string, ctx: ActivityCtx): QuestData {
     const s = d.mg.sides;
     const mg: Running = {
       ...d.mg,
-      data: MINIGAMES[d.mg.id].leave(d.mg.data, seat, ctx),
+      data: runningGame(d.mg).leave(d.mg.data, seat, ctx),
       players: d.mg.players.filter((k) => k !== seat),
       ...(s && { sides: { ...s, a: s.a.filter((k) => k !== seat), b: s.b.filter((k) => k !== seat) } }),
     };
@@ -1969,7 +2006,7 @@ export interface QuestView {
 }
 
 function lastSides(last: NonNullable<QuestData['last']>): NonNullable<QuestView['last']>['sides'] {
-  const roles = MINIGAMES[last.id]?.sides;
+  const roles = isMinigame(last.id) ? gameFor(last.id, !!last.sides).sides : undefined;
   if (!last.sides || !roles) return null;
   const aWon = !!last.places[0]?.some((k) => last.sides!.a.includes(k));
   const [side, role] = aWon ? [last.sides.a, roles.a] : [last.sides.b, roles.b];
@@ -1985,7 +2022,7 @@ export function view(d: QuestData, looking: Looking): QuestView {
   // While the wheel spins nobody is told the pick: TVs get the wheel, which lands on it.
   const spinning = d.phase === 'wheel';
   const mg = spinning ? null : d.mg;
-  const game = mg ? MINIGAMES[mg.id] : null;
+  const game = mg ? runningGame(mg) : null;
   const until = deadline(d);
   const w = spinning && looking.tv ? d.wheel : null;
   return {

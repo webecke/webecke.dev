@@ -57,6 +57,13 @@ export interface Minigame<D = any, M = any> {
    * the other second.
    */
   sides?: { shape: SidesShape; a: SideRole; b: SideRole };
+  /**
+   * The same minigame played half against half (red, `a`, against blue, `b`), for one played one
+   * on one (kits/pairs.ts): a minigame of its own with `sides`, under the same id, name and
+   * screens, so a duel, a round between two pieces and The Library's play stay just as they are. Its views carry `pairs`,
+   * which is how the screens tell. Quest's rules pick between them (`gameFor` in rules.ts).
+   */
+  halves?: Minigame<any, any>;
   runsOn: RunsOn;
   start(players: ActivitySeat[], ctx: ActivityCtx, sides?: Sides): D;
   parse(raw: unknown): M | null;
@@ -76,6 +83,18 @@ export interface Minigame<D = any, M = any> {
 export function sidePlaces(sides: Pick<Sides, 'a' | 'b'>, winner: 'a' | 'b'): Result {
   const [won, lost] = winner === 'a' ? [sides.a, sides.b] : [sides.b, sides.a];
   return { winners: won, places: [won, lost].filter((side) => side.length) };
+}
+
+/** What a minigame played half against half says for itself, instead of the free-for-all's words. */
+export interface HalvesWords {
+  how: string;
+  tips: string[];
+}
+
+/** A minigame's halves: the same rules, told its sides at the start (its data has them after that). It goes on while each side has someone. */
+export function asHalves<D, M>(game: Minigame<D, M>, words: HalvesWords): Minigame<D, M> {
+  const side = (name: string): SideRole => ({ one: name, many: name, how: 'Beat the one you’re paired with.' });
+  return { ...game, ...words, players: { min: 2, max: game.players.max }, round: false, duel: false, sides: { shape: 'half', a: side('Red side'), b: side('Blue side') } };
 }
 
 /** Competition ranking: equal scores share a place, and the next place skips past them. */

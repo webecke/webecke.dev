@@ -259,7 +259,8 @@ function Lineup({ teams }: { teams: LineupTeam[] }) {
 
 /** Two sides: a panel each, the first (the few) narrower, with its shape, what it's called, what it does and its people. */
 function SidesLineup({ sides }: { sides: [IntroSide, IntroSide] }) {
-  const few = sides[0].in.length < sides[1].in.length;
+  // One apart is still halves.
+  const few = sides[0].in.length < sides[1].in.length && (sides[0].in.length < 2 || sides[1].in.length - sides[0].in.length > 1);
   return (
     <div className={cn('mx-auto grid items-stretch gap-[1.4rem]', few ? 'grid-cols-[2fr_3fr]' : 'grid-cols-2')}>
       {sides.map((s) => {
@@ -272,7 +273,7 @@ function SidesLineup({ sides }: { sides: [IntroSide, IntroSide] }) {
           <section key={s.color} aria-label={s.role} className="flex min-w-0 flex-col items-center rounded-[1.6rem] bg-black/35 px-[1.2rem] pb-[0.8rem] ring-[0.22rem] ring-(--side)" style={{ '--side': SIDE_LOOK[s.color].light } as Vars}>
             <h3 className="font-heading -mt-[0.2rem] flex items-center gap-[0.7rem] rounded-b-[1.1rem] px-[1.6rem] py-[0.5rem] text-[2rem] leading-none font-bold text-white" style={{ background: SIDE_LOOK[s.color].bg }}>
               <SideMark side={s.color} className="size-[1.5rem]" /> {s.role}
-              <span className="sr-only">, the {SIDE_LOOK[s.color].word.toLowerCase()} side</span>
+              {!s.role.startsWith(SIDE_LOOK[s.color].word) && <span className="sr-only">, the {SIDE_LOOK[s.color].word.toLowerCase()} side</span>}
             </h3>
             <p className="mt-[0.6rem] text-center text-[1.5rem] leading-snug font-medium text-balance text-[#f3ecff]">{s.how}</p>
             <ul className="mx-auto mt-[0.8rem] flex flex-1 flex-wrap content-center items-start justify-center" style={{ gap: `${named ? gap : 0.9}rem ${gap}rem`, maxWidth: `${rowWidth(s.in.length, Math.floor((room + gap) / (tile + gap)), tile, gap)}rem` }}>

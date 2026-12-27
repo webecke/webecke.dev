@@ -56,6 +56,10 @@ export const KINDS: Partial<Record<string, MinigameKind>> = {
   trollbridge: 'watch',
   saucer: 'live',
   herd: 'live',
+  giant: 'live',
+  billy: 'live',
+  roundup: 'live',
+  marblejar: 'watch',
 };
 
 const BY_KIND: Record<MinigameKind, MusicCue> = { live: 'arcade', score: 'arcade', puzzle: 'puzzle', duel: 'showdown', watch: 'gameshow' };

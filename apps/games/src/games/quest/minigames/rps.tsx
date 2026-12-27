@@ -6,13 +6,15 @@
  *   bye, or once you're out, it says so and shows who's still in.
  * - **TV:** the round's name on the way to the final, then every match this round: both
  *   faces, who has picked, the score, both hands thrown together at each reveal, and who
- *   goes through. A final (or a duel) is one match, big. Then the winner.
+ *   goes through. Half against half it's one round, red against blue, with the sides' count.
+ *   A final (or a duel) is one match, big. Then the winner.
  */
 import { Avatar, cn } from '@webecke/ui';
 import { Bot, Check, Crown, Hourglass } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { BEATS, HANDS, RPS_COMPUTER, RPS_THROW_MS, type Hand, type RpsMatchView, type RpsThrow, type RpsView } from '../../../../shared/quest/minigames/rps';
 import { screenTimeout } from '../../../party/clock';
+import { PhoneSides, TvSides, sideBg } from '../kits/pairs';
 import { HAND_NAMES, HandArt } from './rps-art';
 import { nameOf, useSecondsLeft, type MinigameProps, type MinigameScreens } from './types';
 
@@ -149,8 +151,9 @@ function RpsPhone(p: MinigameProps) {
 
   const wrap = (body: ReactNode) => (
     <div className="flex flex-col gap-4">
+      {v.pairs && <PhoneSides p={p} pairs={v.pairs} />}
       <p className="text-muted-foreground text-center text-sm font-semibold tracking-wide uppercase">
-        {p.players.length <= 2 ? (
+        {v.pairs || p.players.length <= 2 ? (
           'Best of 3'
         ) : (
           <>
@@ -163,7 +166,7 @@ function RpsPhone(p: MinigameProps) {
     </div>
   );
 
-  if (v.phase === 'shown' || v.phase === 'done') {
+  if (!v.pairs && (v.phase === 'shown' || v.phase === 'done')) {
     const champ = v.champion;
     const mine = champ !== null && champ === you;
     const out = you ? v.out.find((o) => o.seat === you) : undefined;
@@ -241,9 +244,9 @@ function PhoneMatch({ p, v, m, side }: { p: MinigameProps; v: RpsView; m: RpsMat
       <div className="flex flex-col items-center gap-3 text-center" role="status">
         {showing && hands(showing)}
         <p className="font-heading text-3xl font-bold">
-          {m.left && m.left !== you ? `${who(p, them)} left: you go through` : won ? `You won ${mineWins[0]}–${mineWins[1]}!` : `${who(p, them)} won ${mineWins[1]}–${mineWins[0]}`}
+          {m.left && m.left !== you ? `${who(p, them)} left: ${v.pairs ? 'you win' : 'you go through'}` : won ? `You won ${mineWins[0]}–${mineWins[1]}!` : `${who(p, them)} won ${mineWins[1]}–${mineWins[0]}`}
         </p>
-        <p className="text-muted-foreground">{won ? (after ? `Through to ${theStage(after.label, v.round + 1)}. Waiting for the others…` : 'You’re the winner!') : 'You’re out. Watch the TV to see who wins!'}</p>
+        <p className="text-muted-foreground">{v.pairs ? (won ? 'That’s a match won for your side!' : v.pairs.won ? 'That’s one for the other side.' : 'Watch the TV and cheer on your side!') : won ? (after ? `Through to ${theStage(after.label, v.round + 1)}. Waiting for the others…` : 'You’re the winner!') : 'You’re out. Watch the TV to see who wins!'}</p>
       </div>
     );
   } else if (v.phase === 'round') {
@@ -359,19 +362,24 @@ const SIZES: Record<Size, { face: string; name: string; chip: string; hand: stri
   sm: { face: 'size-14 text-base', name: 'text-lg max-w-[7.5rem]', chip: 'text-sm px-2 py-0.5', hand: 'w-20', score: 'text-3xl', line: 'text-sm', card: 'gap-2 px-3 py-2.5' },
 };
 
+/** Half against half, everyone's ring and hand are their side's color. */
+const sidesOn = (p: MinigameProps) => !!(p.view as RpsView).pairs;
+const seatColor = (p: MinigameProps, m: RpsMatchView, side: 0 | 1) => (sidesOn(p) ? sideBg(side === 0 ? 'a' : 'b') : colorOf(p, m.seats[side]));
+
 function TvSide({ p, m, side, size }: { p: MinigameProps; m: RpsMatchView; side: 0 | 1; size: Size }) {
   const k = m.seats[side]!;
   const s = SIZES[size];
   const over = m.phase === 'over';
   const won = over && m.winner === k;
   const lost = over && m.winner !== k;
+  const [through, out] = sidesOn(p) ? ['Won!', 'Lost'] : ['Through!', 'Out'];
   const picked = m.phase === 'pick' && m.picked[side];
   const chip = over
     ? m.left === k
       ? { text: 'Left', cls: 'bg-white/15' }
       : won
-        ? { text: 'Through!', cls: 'bg-emerald-500 text-white' }
-        : { text: 'Out', cls: 'bg-rose-600 text-white' }
+        ? { text: through!, cls: 'bg-emerald-500 text-white' }
+        : { text: out!, cls: 'bg-rose-600 text-white' }
     : m.phase === 'pick'
       ? picked
         ? { text: 'Picked', cls: 'bg-white text-slate-900' }
@@ -382,7 +390,7 @@ function TvSide({ p, m, side, size }: { p: MinigameProps; m: RpsMatchView; side:
       <span className="relative">
         {won && <Crown className={cn('text-(--brand-accent) absolute left-1/2 -translate-x-1/2 drop-shadow-lg', size === 'xl' ? '-top-14 size-14' : size === 'lg' ? '-top-8 size-9' : '-top-6 size-6')} aria-hidden />}
         <span key={picked ? 'picked' : 'not'} className={cn('block', picked && 'quest-qd-pop')}>
-          <Face p={p} k={k} className={s.face} ring={colorOf(p, k)} glow={picked || won} />
+          <Face p={p} k={k} className={s.face} ring={seatColor(p, m, side)} glow={picked || won} />
         </span>
         {picked && (
           <span className="absolute -right-1 -bottom-1 flex items-center justify-center rounded-full bg-emerald-500 p-1 text-white shadow-lg">
@@ -407,7 +415,7 @@ function TvMatchCard({ p, m, size }: { p: MinigameProps; m: RpsMatchView; size: 
   const showing = m.phase === 'pick' || m.left ? null : last;
   const open = useOpen(showing, m.phase === 'over');
   const wins = scoreBefore(m.wins, showing, open);
-  const colors: [string, string] = [colorOf(p, m.seats[0]), colorOf(p, m.seats[1])];
+  const colors: [string, string] = [seatColor(p, m, 0), seatColor(p, m, 1)];
   const line =
     m.phase === 'over'
       ? m.left
@@ -485,7 +493,7 @@ function RpsTv(p: MinigameProps) {
   const next = v.stages[v.round + 1];
   const duel = p.players.length === 2;
 
-  if (v.phase === 'shown' || v.phase === 'done') {
+  if (!v.pairs && (v.phase === 'shown' || v.phase === 'done')) {
     const champ = v.champion;
     const final = v.matches.find((m) => m.winner === champ);
     const runner = final?.seats.find((k) => k !== champ);
@@ -522,7 +530,13 @@ function RpsTv(p: MinigameProps) {
   const out = v.out.map((o) => o.seat).filter((k) => p.people[k]);
 
   return (
-    <div className="flex h-full flex-col gap-5 px-10 pt-24 pb-6">
+    <div className={cn('flex h-full flex-col gap-5 px-10 pb-6', v.pairs ? 'pt-6' : 'pt-24')}>
+      {v.pairs ? (
+        <TvSides pairs={v.pairs}>
+          <span className="font-heading text-4xl font-bold">{v.phase === 'round' ? 'Get ready!' : 'Best of 3'}</span>
+          <span className="text-2xl opacity-85">The most matches wins</span>
+        </TvSides>
+      ) : (
       <div className="flex items-end justify-between gap-8">
         <div>
           <p className="font-heading text-5xl leading-none font-bold drop-shadow-lg" role="status" aria-live="polite">
@@ -554,6 +568,7 @@ function RpsTv(p: MinigameProps) {
           </ol>
         )}
       </div>
+      )}
 
       <Fit>
         <div className={cn('grid gap-x-4 gap-y-6 pt-4', big && 'mx-auto w-full max-w-[90rem]')} style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
@@ -564,7 +579,7 @@ function RpsTv(p: MinigameProps) {
         </div>
       </Fit>
 
-      {!duel && (
+      {!duel && !v.pairs && (
         <div className="flex items-center gap-6 rounded-3xl bg-black/25 px-6 py-3">
           <span className="shrink-0 text-xl font-semibold">Still in · {v.in.length}</span>
           <ul className="flex min-w-0 flex-1 flex-wrap gap-1.5">

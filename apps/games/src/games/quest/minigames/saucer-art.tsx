@@ -1,5 +1,5 @@
 /**
- * Saucer Attack's pictures, drawn in code: the field, the UFOs, the goats and the bombs on the
+ * Saucer Attack's pictures, drawn in code: the land, the UFOs, the goats and the bombs on the
  * TV's canvas (saucer.tsx), and the minigame's icon. Night in both modes.
  */
 export const INK = '#1f2430';
@@ -100,53 +100,65 @@ export function drawBomb(c: C, r: number, blink: boolean) {
   ellipse(c, -r * 0.35, -r * 0.35, r * 0.25, r * 0.2, 'rgb(255 255 255 / 0.7)');
 }
 
-/** The field with its hedge, still, `w` by `h` pixels with the grass at `m` in from each edge. */
-export function drawField(c: C, w: number, h: number, m: number) {
-  c.fillStyle = '#16402f';
-  c.beginPath();
-  c.roundRect(0, 0, w, h, m * 1.4);
-  c.fill();
-  // The hedge, in tufts.
-  const tuft = (x: number, y: number, i: number) => ellipse(c, x, y, m * 0.62, m * 0.56, i % 2 ? '#1f5a40' : '#1a4d37');
-  const across = Math.round((w - m) / (m * 0.8));
-  const down = Math.round((h - m) / (m * 0.8));
-  for (let i = 0; i <= across; i++) for (const y of [m * 0.55, h - m * 0.55]) tuft(m / 2 + (i * (w - m)) / across, y, i);
-  for (let i = 0; i <= down; i++) for (const x of [m * 0.55, w - m * 0.55]) tuft(x, m / 2 + (i * (h - m)) / down, i);
-  c.save();
-  c.beginPath();
-  c.roundRect(m, m, w - 2 * m, h - 2 * m, m * 0.7);
-  c.clip();
-  // Mown stripes, moonlight, and a few flowers.
-  const stripes = 10;
-  for (let i = 0; i < stripes; i++) {
-    c.fillStyle = i % 2 ? '#3f8a52' : '#47955a';
-    c.fillRect(m + (i * (w - 2 * m)) / stripes, m, (w - 2 * m) / stripes + 1, h - 2 * m);
+/** The night, still: stars, a moon, hills, and the strip of ground from `ground` down, `w` by `h` pixels. */
+export function drawLand(c: C, w: number, h: number, ground: number) {
+  const sky = c.createLinearGradient(0, 0, 0, ground);
+  sky.addColorStop(0, '#0f1230');
+  sky.addColorStop(0.7, '#2c2a66');
+  sky.addColorStop(1, '#5a3f86');
+  c.fillStyle = sky;
+  c.fillRect(0, 0, w, h);
+  const s = h / 100;
+  for (let i = 0; i < 90; i++) {
+    const r = (0.13 + (i % 3) * 0.07) * s;
+    ellipse(c, ((i * 0.618034) % 1) * w, ((i * 0.754878) % 1) * ground * 0.85, r, r, 'rgb(255 255 255 / 0.6)');
   }
-  const moon = c.createRadialGradient(w / 2, h * 0.4, 0, w / 2, h * 0.4, w * 0.6);
-  moon.addColorStop(0, 'rgb(220 240 255 / 0.12)');
-  moon.addColorStop(1, 'rgb(10 20 60 / 0.35)');
-  c.fillStyle = moon;
-  c.fillRect(m, m, w, h);
-  for (let i = 0; i < 46; i++) {
-    const x = m * 1.4 + ((i * 0.618034) % 1) * (w - m * 2.8);
-    const y = m * 1.4 + ((i * 0.754878) % 1) * (h - m * 2.8);
-    if (i % 3) {
-      c.strokeStyle = '#2f7344';
-      c.lineWidth = m * 0.07;
-      c.beginPath();
-      for (const d of [-1, 0, 1]) (c.moveTo(x, y), c.lineTo(x + d * m * 0.14, y - m * 0.3));
-      c.stroke();
-    } else ellipse(c, x, y, m * 0.09, m * 0.08, ['#f7e6a2', '#e9d5ff', '#ffffff'][i % 9 / 3 | 0]!);
+  ellipse(c, w * 0.8, ground * 0.36, 7 * s, 7 * s, '#f3ecd0');
+  for (const [x, y, r] of [[-2, -2, 1.5], [2.4, 1, 1.1], [-0.8, 3, 0.8]] as const) ellipse(c, w * 0.8 + x * s, ground * 0.36 + y * s, r * s, r * s, '#ddd3b0');
+  // Two lines of hills.
+  for (const [color, tall, waves, shift] of [['#2b2a5c', 17, 2.6, 0.4], ['#1f3150', 9, 4.3, 2.1]] as const) {
+    c.beginPath();
+    c.moveTo(0, ground + 2);
+    for (let i = 0; i <= 60; i++) {
+      const at = (i / 60) * Math.PI * waves + shift;
+      c.lineTo((i / 60) * w, ground - tall * s * (0.62 + 0.38 * Math.sin(at) + 0.12 * Math.sin(at * 2.7)));
+    }
+    c.lineTo(w, ground + 2);
+    c.closePath();
+    c.fillStyle = color;
+    c.fill();
   }
-  c.restore();
+  const grass = c.createLinearGradient(0, ground, 0, h);
+  grass.addColorStop(0, '#2f7a4c');
+  grass.addColorStop(1, '#4c9c5c');
+  c.fillStyle = grass;
+  c.fillRect(0, ground, w, h - ground);
+  c.fillStyle = '#1f5a40';
+  c.fillRect(0, ground, w, 0.7 * s);
+  for (let i = 0; i < 60; i++) {
+    const x = ((i * 0.618034 + 0.2) % 1) * w;
+    const y = ground + 2.5 * s + ((i * 0.754878) % 1) * (h - ground - 4 * s);
+    c.strokeStyle = '#2a6b42';
+    c.lineWidth = 0.35 * s;
+    c.beginPath();
+    for (const d of [-1, 0, 1]) (c.moveTo(x, y), c.lineTo(x + d * 0.7 * s, y - 1.4 * s));
+    c.stroke();
+  }
+}
+
+/** A round hay bale standing on `y`, `r` across from its middle: where the ground ends. */
+export function drawBale(c: C, x: number, y: number, r: number) {
+  ellipse(c, x, y, r * 1.1, r * 0.25, 'rgb(10 20 20 / 0.4)');
+  for (const [k, fill] of [[1, '#d9a441'], [0.68, '#e8bd62'], [0.34, '#d9a441']] as const) ellipse(c, x, y - r, r * k, r * k, fill, INK, r * 0.09);
 }
 
 export function SaucerIcon({ className }: { className?: string }) {
   const line = { stroke: INK, strokeWidth: 3.5, strokeLinejoin: 'round' as const };
   return (
     <svg viewBox="0 0 100 100" className={className} aria-hidden>
-      <ellipse cx="50" cy="87" rx="30" ry="9" fill="#ff5a3c" fillOpacity="0.35" stroke="#ff5a3c" strokeWidth="4" />
-      <path d="M31 47L18 84H82L69 47Z" fill="#fff3a8" fillOpacity="0.45" />
+      <rect y="83" width="100" height="17" fill="#3f8a52" />
+      <rect x="24" y="83" width="52" height="17" fill="#ff5a3c" stroke="#ffe14d" strokeWidth="3" />
+      <path d="M33 47L24 83H76L67 47Z" fill="#fff3a8" fillOpacity="0.45" />
       <path d="M29 34a21 23 0 0 1 42 0v6H29Z" fill="#bfeeff" {...line} />
       <ellipse cx="50" cy="42" rx="44" ry="14" fill="#8b5cf6" {...line} />
       <path d="M8 40a42 10 0 0 0 84 0a42 13 0 0 0-84 0" fill="#c3cbdb" />
@@ -154,9 +166,9 @@ export function SaucerIcon({ className }: { className?: string }) {
       {[20, 40, 60, 80].map((x) => (
         <circle key={x} cx={x} cy={x === 20 || x === 80 ? 45 : 49} r="3.8" fill="#ffd84d" stroke={INK} strokeWidth="2" />
       ))}
-      <rect x="46" y="57" width="8" height="8" fill={INK} />
-      <circle cx="50" cy="72" r="10" fill="#3b4358" {...line} />
-      <circle cx="46.5" cy="68.5" r="2.5" fill="#fff" />
+      <rect x="46" y="56" width="8" height="8" fill={INK} />
+      <circle cx="50" cy="70" r="9.5" fill="#3b4358" {...line} />
+      <circle cx="46.5" cy="66.5" r="2.5" fill="#fff" />
     </svg>
   );
 }

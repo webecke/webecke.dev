@@ -58,8 +58,10 @@ import {
   type QuestView,
   type Teams,
   DELIVER_MS,
+  canHalve,
   canPutBack,
   choosingPhase,
+  gameFor,
   SIDES_MS,
 } from '../../../shared/quest/rules';
 import type { SideColor } from '../../../shared/quest/sides';
@@ -1118,7 +1120,7 @@ export function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; roo
           {mg.ready.length} of {mg.players.length} ready{host && ' · start when you like'}
         </>
       );
-      const help = <HowToPlay id={mg.id} double={v.double} teams={v.settings.teams !== 'solo'} />;
+      const help = <HowToPlay id={mg.id} sided={!!mg.sides} double={v.double} teams={v.settings.teams !== 'solo'} />;
       const takeHost = room.canTakeHost && (
         // The host's phone has been away a while: someone else can take over and start it.
         <Button variant="outline" onClick={() => send({ t: 'take-host' })} disabled={disabled} className="self-start">
@@ -1196,18 +1198,21 @@ function SidesCard({ v, you }: { v: QuestView; you: string | null }) {
   const s = v.minigame?.sides;
   if (!sides || !s) return null;
   const mine = you === null ? null : s.a.includes(you) ? sides[0] : s.b.includes(you) ? sides[1] : null;
+  // The same minigame for both sides, named by their colors: how it's played is what matters.
+  const halves = canHalve(v.minigame!.id);
   return (
     <>
       {mine ? (
         <div className="rounded-2xl px-4 py-3 text-white" style={{ background: SIDE_LOOK[mine.color].bg }}>
           <p className="font-heading flex items-center gap-2 text-xl font-bold">
-            <SideMark side={mine.color} /> {mine.in.length === 1 ? 'You’re the' : 'You’re one of the'} {mine.role}
+            <SideMark side={mine.color} /> {halves ? 'You’re on the' : mine.in.length === 1 ? 'You’re the' : 'You’re one of the'} {halves ? mine.role.toLowerCase() : mine.role}
           </p>
-          <p>{mine.how}</p>
+          {!halves && <p>{mine.how}</p>}
         </div>
       ) : (
-        <p>{v.minigame!.how}</p>
+        !halves && <p>{v.minigame!.how}</p>
       )}
+      {halves && <p>{v.minigame!.how}</p>}
       <ul className="flex flex-col gap-2" aria-label="The two sides">
         {sides.map((x) => (
           <li key={x.color} className="flex items-start gap-2">
@@ -1951,7 +1956,7 @@ export function QuestTv({ view, room, connected, corner, send, stream }: { view:
           const i = pieceOfKey(k);
           return { name: people[k]?.name ?? '', picture: people[k]?.picture ?? null, color: i >= 0 ? colorOf(v.pieces[i]) : undefined, ready: mg.ready.includes(k) };
         })}
-        lines={howToLines(MINIGAMES[mg.id], { double: v.double, teams: v.settings.teams !== 'solo' })}
+        lines={howToLines(gameFor(mg.id, !!mg.sides), { double: v.double, teams: v.settings.teams !== 'solo' })}
         sides={introSides(v)}
         teams={
           mg.out.length

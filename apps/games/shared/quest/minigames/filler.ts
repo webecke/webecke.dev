@@ -32,6 +32,15 @@ export const filler = speedDuel({
     'Run out of time and a careless pick is made for you.',
     'In a round, everyone pairs up at once. All the winners share first place.',
   ],
+  halves: {
+    how: 'You play someone on the other side: take tiles by picking their color, and own more than half to win. The side that wins the most boards wins.',
+    tips: [
+      'Run out of time and a careless move is played for you.',
+      'Pick the color that takes the most tiles, or the one they need next.',
+      'With uneven sides, the computer plays the last board for the smaller side.',
+      'Level on boards? The side that got there first wins. A drawn board counts for neither.',
+    ],
+  },
   rules: fillerSmall,
   options: OPTIONS,
   // A game here takes about 25 picks; 40 at 3 seconds each is past nearly all of them.

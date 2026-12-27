@@ -73,8 +73,8 @@ A board game with minigames between turns. It needs a TV.
 - [x] Quest on Goat Mountain: the board, turns, power-ups, the Shop, duels, rounds, payouts, teams, latecomers, bonus Boxes and the end, with Dial (since taken out of Quest) and Quick Draw, and its TV and phone screens.
 - [x] Picking teams, pieces and colors before round 1: make or join a team on your phone, each team's own piece and color, live on the TV.
 - [x] Results with places (first, second…), not only winners; where a game runs and its clock's pace can change as it goes (`runsNow`, `clock.ms`).
-- [x] Two sides: one or two pieces against everyone, by the colors of the spaces they're on (Troll Bridge, Saucer Attack, Hiding in the Herd).
-- [ ] Half against half: the split is there (`shapeOf`), but no minigame yet, so it's a free-for-all.
+- [x] Two sides: one or two pieces against everyone, by the colors of the spaces they're on (Troll Bridge, Saucer Attack, Hiding in the Herd, Sleeping Giant, Big Billy, Round-Up, Marble Jar).
+- [x] Half against half: the speed duels and Rock Paper Scissors, each match red against blue.
 - [ ] **Puzzle races.**
   - Everyone gets the same puzzle from one seed, such as Waddles or Maki Loop.
   - Progress streams to the TV.

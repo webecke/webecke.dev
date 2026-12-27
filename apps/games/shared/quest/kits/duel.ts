@@ -8,10 +8,16 @@
  * two goats' players. As a round's minigame everyone pairs off at once (a computer takes
  * the odd one out), and the winners share first place, then the draws, then the rest.
  *
+ * Half against half (`halves`: the words for it), each board is red against blue (pairs.ts). A
+ * computer plays the odd one out's board for the smaller side, and finishes the board of
+ * anyone who leaves; red and blue take turns to move first from board to board. Every board
+ * plays to its end, even once a side can't be caught.
+ *
  * It knows no game. No React.
  */
 import type { AnyRules, BotLevel } from '../../table/rules';
-import { rankBy, type Minigame } from '../minigame';
+import { asHalves, rankBy, sidePlaces, type HalvesWords, type Minigame } from '../minigame';
+import { decide, leavePairs, pairOff, pairsView, settleMatch, sideGone, type Pairs, type PairsView, type Side } from './pairs';
 
 /** Before the first move, so everyone sees the board. */
 export const DUEL_START_MS = 2_000;
@@ -26,6 +32,8 @@ export interface DuelTable {
   state: unknown;
   /** When the move now due is played for whoever's to move. */
   due: number;
+  /** Half against half: each seat's side. */
+  sides?: [Side, Side];
 }
 
 export interface DuelData {
@@ -34,6 +42,8 @@ export interface DuelData {
   phase: 'play' | 'shown' | 'done';
   /** In 'play', when every board stops (unfinished ones count as draws); then when 'shown' ends. */
   until: number;
+  /** Half against half: a match for each table, in order. */
+  pairs?: Pairs;
 }
 
 export interface DuelTableView {
@@ -48,6 +58,8 @@ export interface DuelTableView {
   moveEndsIn: number | null;
   /** Its places, by seat (0 is first), once it's over. */
   places: number[] | null;
+  /** Half against half: each seat's side. */
+  sides?: [Side, Side];
 }
 
 export interface DuelView {
@@ -56,6 +68,8 @@ export interface DuelView {
   /** Which table is yours, or null for someone watching. */
   mine: number | null;
   moveMs: number;
+  /** Half against half: the sides, and the matches each has won. */
+  pairs?: PairsView;
 }
 
 export interface SpeedDuel {
@@ -73,6 +87,8 @@ export interface SpeedDuel {
   maxMs: number;
   /** A computer player in a round (the odd one out) plays at this level. */
   bot?: BotLevel;
+  /** It can be played half against half too, with these words. */
+  halves?: HalvesWords;
 }
 
 const tableOf = (d: DuelData, seat: string) => d.tables.findIndex((t) => t.seats.includes(seat));
@@ -89,10 +105,23 @@ export function speedDuel(game: SpeedDuel): Minigame<DuelData, unknown> {
     return now + (t.seats[who] === null ? DUEL_BOT_MS : moveMs);
   }
 
-  function settle(d: DuelData, now: number): DuelData {
+  function settle(d: DuelData, now: number, rand: () => number): DuelData {
     if (d.phase !== 'play') return d;
-    if (now < d.until && d.tables.some((t) => live(rules, t))) return d;
-    return { ...d, phase: 'shown', until: now + DUEL_SHOWN_MS };
+    const gone = !!d.pairs && sideGone(d.pairs);
+    if (!gone && now < d.until && d.tables.some((t) => live(rules, t))) return d;
+    return { ...d, phase: 'shown', until: now + DUEL_SHOWN_MS, ...(d.pairs && { pairs: decide(d.pairs, rand) }) };
+  }
+
+  /** Half against half, a board that's just ended is a match won by one side, or a draw. */
+  function matched(pairs: Pairs, t: DuelTable, i: number, now: number): Pairs {
+    const places = rules.result(t.state);
+    if (!places) return pairs;
+    return settleMatch(pairs, i, places[0] === places[1] ? 'draw' : t.sides![places[0]! < places[1]! ? 0 : 1], now);
+  }
+
+  function board(seats: (string | null)[], now: number, rand: () => number): DuelTable {
+    const t: DuelTable = { seats, state: rules.start(2, options, { now, rand }), due: 0 };
+    return { ...t, due: dueFor(t, now + DUEL_START_MS) };
   }
 
   /** Plays one move at a board, from a seat; the clock starts again for the next. */
@@ -102,10 +131,10 @@ export function speedDuel(game: SpeedDuel): Minigame<DuelData, unknown> {
     if ('error' in (next as object)) return next as { error: string };
     const tables = d.tables.map((x, j) => (j === i ? { ...x, state: next } : x));
     tables[i] = { ...tables[i]!, due: dueFor(tables[i]!, now) };
-    return settle({ ...d, tables }, now);
+    return settle({ ...d, tables, ...(d.pairs && { pairs: matched(d.pairs, tables[i]!, i, now) }) }, now, rand);
   }
 
-  return {
+  const kit: Minigame<DuelData, unknown> = {
     id: game.id,
     name: game.name,
     how: game.how,
@@ -117,9 +146,20 @@ export function speedDuel(game: SpeedDuel): Minigame<DuelData, unknown> {
     duel: rules.minSeats <= 2 && rules.maxSeats >= 2,
     runsOn: 'server',
 
-    start(players, ctx) {
+    start(players, ctx, teams) {
       const now = ctx.now.getTime();
       const keys = players.map((p) => p.key);
+      const until = now + DUEL_START_MS + game.maxMs;
+      if (teams) {
+        const pairs = pairOff(teams, ctx.rand);
+        // Moving first can help, so each side does on every other board.
+        const first = ctx.rand() < 0.5 ? 0 : 1;
+        const tables = pairs.matches.map((m, i): DuelTable => {
+          const sides: [Side, Side] = i % 2 === first ? ['a', 'b'] : ['b', 'a'];
+          return { ...board(sides.map((s) => m[s]), now, ctx.rand), sides };
+        });
+        return { players: keys, tables, phase: 'play', until, pairs };
+      }
       // Shuffle, so who meets whom (and who moves first) is down to chance.
       for (let i = keys.length - 1; i > 0; i--) {
         const j = Math.floor(ctx.rand() * (i + 1));
@@ -129,11 +169,9 @@ export function speedDuel(game: SpeedDuel): Minigame<DuelData, unknown> {
       for (let i = 0; i < keys.length; i += 2) {
         const pair: (string | null)[] = [keys[i]!, keys[i + 1] ?? null];
         if (pair[1] === null && ctx.rand() < 0.5) pair.reverse();
-        const state = rules.start(2, options, { now, rand: ctx.rand });
-        const t: DuelTable = { seats: pair, state, due: 0 };
-        tables.push({ ...t, due: dueFor(t, now + DUEL_START_MS) });
+        tables.push(board(pair, now, ctx.rand));
       }
-      return { players: keys, tables, phase: 'play', until: now + DUEL_START_MS + game.maxMs };
+      return { players: keys, tables, phase: 'play', until };
     },
 
     parse: (raw) => rules.parseMove(raw),
@@ -156,7 +194,8 @@ export function speedDuel(game: SpeedDuel): Minigame<DuelData, unknown> {
     leave(d, seat, ctx) {
       // A computer finishes their board, so the other player isn't left with nobody.
       const tables = d.tables.map((t) => (t.seats.includes(seat) ? { ...t, seats: t.seats.map((s) => (s === seat ? null : s)) } : t));
-      return settle({ ...d, players: d.players.filter((k) => k !== seat), tables }, ctx.now.getTime());
+      const pairs = d.pairs && leavePairs(d.pairs, seat);
+      return settle({ ...d, players: d.players.filter((k) => k !== seat), tables, ...(pairs && { pairs }) }, ctx.now.getTime(), ctx.rand);
     },
 
     deadline(d) {
@@ -170,7 +209,7 @@ export function speedDuel(game: SpeedDuel): Minigame<DuelData, unknown> {
       const now = ctx.now.getTime();
       if (d.phase === 'done') return null;
       if (d.phase === 'shown') return now >= d.until ? { ...d, phase: 'done' } : null;
-      if (now >= d.until) return settle(d, now);
+      if (now >= d.until) return settle(d, now, ctx.rand);
       let next = d;
       for (let i = 0; i < next.tables.length; i++) {
         const t = next.tables[i]!;
@@ -192,6 +231,7 @@ export function speedDuel(game: SpeedDuel): Minigame<DuelData, unknown> {
         phase: d.phase,
         mine: mine >= 0 ? mine : null,
         moveMs,
+        ...(d.pairs && { pairs: pairsView(d.pairs) }),
         tables: d.tables.map((t) => {
           const you = looking.seat === null ? -1 : t.seats.indexOf(looking.seat);
           const over = !live(rules, t);
@@ -202,6 +242,7 @@ export function speedDuel(game: SpeedDuel): Minigame<DuelData, unknown> {
             toAct: over || d.phase !== 'play' ? [] : rules.toAct(t.state),
             moveEndsIn: over || d.phase !== 'play' ? null : Math.max(0, t.due - now),
             places: rules.result(t.state),
+            ...(t.sides && { sides: t.sides }),
           };
         }),
       };
@@ -209,6 +250,7 @@ export function speedDuel(game: SpeedDuel): Minigame<DuelData, unknown> {
 
     result(d) {
       if (d.phase !== 'done') return null;
+      if (d.pairs) return sidePlaces(d.pairs, d.pairs.won!.side);
       // A win is 2, a draw (or a board stopped by the clock) 1, a loss 0.
       const score = (k: string) => {
         const t = d.tables.find((x) => x.seats.includes(k));
@@ -223,4 +265,5 @@ export function speedDuel(game: SpeedDuel): Minigame<DuelData, unknown> {
       return { winners: d.players.filter((k) => score(k) === 2), places };
     },
   };
+  return game.halves ? { ...kit, halves: asHalves(kit, game.halves) } : kit;
 }

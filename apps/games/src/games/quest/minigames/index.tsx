@@ -26,7 +26,11 @@ import { TurkeyTrotIcon } from '../../turkeytrot/TurkeyTrotIcon';
 import { WaddleIcon } from '../../waddle/WaddleIcon';
 import { WordwoodIcon } from '../../wordwood/art';
 import { FlockIcon } from './flock-art';
+import { BillyIcon } from './billy-art';
+import { GiantIcon } from './giant-art';
 import { HerdIcon } from './herd-art';
+import { MarbleJarIcon } from './marblejar-art';
+import { RoundupIcon } from './roundup-art';
 import { RpsIcon } from './rps-art';
 import { SaucerIcon } from './saucer-art';
 import { TrollBridgeIcon } from './trollbridge-art';
@@ -64,6 +68,10 @@ export const MINIGAME_SCREENS: Record<MinigameId, MinigameEntry> = {
   trollbridge: { Icon: TrollBridgeIcon, load: () => import('./trollbridge') },
   saucer: { Icon: SaucerIcon, load: () => import('./saucer') },
   herd: { Icon: HerdIcon, load: () => import('./herd') },
+  giant: { Icon: GiantIcon, load: () => import('./giant') },
+  billy: { Icon: BillyIcon, load: () => import('./billy') },
+  roundup: { Icon: RoundupIcon, load: () => import('./roundup') },
+  marblejar: { Icon: MarbleJarIcon, load: () => import('./marblejar') },
 };
 
 /** Follow the Box's icon: a Box with the marble rolling out from under it. One picture, so it sizes like the others. */

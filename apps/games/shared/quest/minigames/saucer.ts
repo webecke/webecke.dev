@@ -1,10 +1,16 @@
 /**
- * Saucer Attack (docs/quest.md, "Two sides"): one or two UFOs bomb a field of goats, live on
- * the TV (the live kit, ../kits/live.ts). No React.
+ * Saucer Attack (docs/quest.md, "Two sides"): one or two UFOs bomb the goats, live on the TV
+ * (the live kit, ../kits/live.ts). Seen from the side: UFOs up in the sky, goats along a strip
+ * of ground. No React.
  *
- * - **Goats** run with the stick. **UFOs** fly with it too, and their button drops a bomb
- *   straight down. It takes `FUSE` seconds to land, with a ring on the grass the size of its
- *   blast, so a goat who sees it can always get clear. Any goat in the ring when it lands is out.
+ * - **Goats** run left and right with the stick, and their button jumps. They stand in a few
+ *   `row`s, front to back, only so they don't hide each other: a row changes nothing else.
+ * - **UFOs** fly with the stick, mostly side to side, and their button drops a bomb. It falls for
+ *   about a second (a little sooner from lower down) and carries some of the UFO's speed. A mark
+ *   on the ground shows where it lands and how wide its blast is from the moment it drops, so
+ *   a goat who sees it can get clear.
+ * - **A blast** is a dome: any goat within it when it lands is out, whatever its row. A jump
+ *   clears its low edges but never its middle.
  * - **Reloading:** all the UFOs together drop so many bombs a second (`dropsPerSecond`): more
  *   against more goats, and more as time goes on. Two UFOs share it, so each reloads at half
  *   the speed. Blasts grow through the game too (`blastAt`).
@@ -17,34 +23,48 @@
 import { LIVE_HZ, liveGame, liveRandom, placeAll, spotsOf, type LiveSim, type PadInput } from '../kits/live';
 
 export const SAUCER_RUN_MS = 60_000;
-/** The field, in its own units. */
+/** How wide the ground is, in its own units. Heights are up from the ground. */
 export const FIELD_W = 160;
-export const FIELD_H = 92;
+/** How low and how high a UFO flies. */
+export const FLY_LOW = 44;
+export const FLY_HIGH = 60;
 /** Units a second. */
-export const GOAT_SPEED = 34;
-export const UFO_SPEED = 46;
-/** Seconds from a drop to the blast. */
-export const FUSE = 1.15;
+export const GOAT_SPEED = 42;
+export const UFO_SPEED = 52;
+const UFO_CLIMB = 26;
+/** A jump: how fast it starts, and what pulls it back down. */
+const JUMP = 64;
+const GRAVITY = 200;
+/** Seconds a bomb falls from the very top. */
+export const FALL = 1.2;
+/** How much of the UFO's speed its bomb keeps. */
+const DRIFT = 0.3;
 /** Seconds nobody can be hit, at the start and after a TV takes over mid-game. */
 export const SAFE = 1.5;
-/** A press this long before the next bomb is ready still counts, when it is. */
+/** A press this long before it can be used still counts, when it can. */
 const EARLY = 0.35;
-/** Goats stay this far apart, and off the hedge. */
-const GOAT_R = 3;
+const EARLY_JUMP = 0.15;
+/** Goats stay this far off the ends. */
+const EDGE = 4;
 
 export interface SaucerHud {
   /** Goats bombed, first out first. */
   out: string[];
 }
 
-export interface FieldGoat {
+export interface GroundGoat {
   seat: string;
   x: number;
+  /** Feet above the ground. */
   y: number;
   vx: number;
   vy: number;
+  /** Which row it stands in: 0 is the back. */
+  row: number;
   /** Which way it last ran: 1 right, -1 left. */
   face: 1 | -1;
+  heard: number;
+  early: number;
   out: boolean;
   /** Left the room. */
   gone: boolean;
@@ -68,11 +88,20 @@ export interface Ufo {
 export interface Bomb {
   id: number;
   seat: string;
+  /** Where it was dropped. */
+  from: { x: number; y: number };
+  /** Where it lands, and how far its blast goes each way. */
   x: number;
-  y: number;
   r: number;
-  /** Seconds left. */
+  /** Seconds it falls in all, and those left. */
+  fall: number;
   fuse: number;
+}
+
+/** Where a falling bomb is now. */
+export function bombAt(b: Bomb): { x: number; y: number } {
+  const t = 1 - Math.max(0, b.fuse) / b.fall;
+  return { x: b.from.x + (b.x - b.from.x) * t, y: b.from.y * (1 - t * t) };
 }
 
 export interface SaucerState {
@@ -80,115 +109,148 @@ export interface SaucerState {
   at: number;
   /** Nobody's hit before this step. */
   safeTill: number;
-  goats: FieldGoat[];
+  /** How many rows the goats stand in. */
+  rows: number;
+  goats: GroundGoat[];
   ufos: Ufo[];
   bombs: Bomb[];
   /** Who's out, first out first. */
   out: string[];
   nextBomb: number;
   /** The last blasts and knock-outs, for the TV to draw (`at`: the step). */
-  blasts: { x: number; y: number; r: number; at: number }[];
-  flung: { seat: string; x: number; y: number; dx: number; at: number }[];
+  blasts: { x: number; r: number; at: number }[];
+  flung: { seat: string; x: number; y: number; row: number; dx: number; at: number }[];
   /** What this step did, for its sounds. */
-  did: { drops: number; blasts: number; hits: number };
+  did: { drops: number; blasts: number; hits: number; jumps: number };
 }
 
 /** How many goats must last, of this many: a third of them, at least one. */
 export const goatsToLast = (goats: number): number => Math.max(1, Math.ceil(goats / 3));
 
+/** How many rows this many goats stand in. */
+export const rowsFor = (goats: number): number => (goats <= 4 ? 2 : goats <= 12 ? 3 : 4);
+
 /** Bombs a second from all the UFOs together, `t` seconds in, against this many goats. */
 export function dropsPerSecond(goats: number, t: number): number {
-  return Math.min(2, 0.3 + 0.16 * goats) * (1 + (1.5 * Math.min(60, t)) / 60);
+  return Math.min(1.25, 0.75 + 0.06 * goats) * (1 + (1.2 * Math.min(60, t)) / 60);
 }
 
-/** How big blasts are against 2, 3, 4, 5 and 6 or more goats, for near even chances (from the test's games). */
-const SIZE = [0.9, 1.03, 1.01, 1.07, 1.11];
+/** How big blasts are from 1 to 6 UFOs (more of them trap goats between them), and a touch more or less against 2 to 7 goats: near even chances, from the test's games. */
+const BY_UFOS = [1.12, 0.95, 0.875, 0.83, 0.775, 0.735];
+const BY_GOATS = [-0.03, 0.05, -0.04, 0.03, 0.05, -0.02];
 
-/** A blast's size `t` seconds in: a little smaller each when more UFOs drop them, since they spread out. */
+/** How far a blast goes each way `t` seconds in. */
 export function blastAt(t: number, ufos: number, goats: number): number {
-  const size = SIZE[clamp(goats, 2, 6) - 2]! - (ufos > 1 ? 0.04 * ufos : 0) + 0.003 * Math.max(0, goats - 7);
-  return (14 + (9 * Math.min(60, t)) / 60) * size;
+  const size = BY_UFOS[clamp(ufos, 1, 6) - 1]! + BY_GOATS[clamp(goats, 2, 7) - 2]!;
+  return (12 + (7 * Math.min(60, t)) / 60) * size;
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const herd = (s: SaucerState) => s.goats.filter((g) => !g.gone);
 export const standing = (s: SaucerState) => herd(s).filter((g) => !g.out);
+const flying = (s: SaucerState) => s.ufos.filter((u) => !u.gone);
 
-/** Speeds up or down toward where the stick points, `k` of the way each step. */
-function steer(m: { x: number; y: number; vx: number; vy: number }, i: PadInput | null, speed: number, k: number, edge: number) {
-  m.vx += ((i?.x ?? 0) * speed - m.vx) * k;
-  m.vy += ((i?.y ?? 0) * speed - m.vy) * k;
-  m.x = clamp(m.x + m.vx / LIVE_HZ, edge, FIELD_W - edge);
-  m.y = clamp(m.y + m.vy / LIVE_HZ, edge, FIELD_H - edge);
+/** Counts a phone's presses: true while a new one is still good. */
+function pressed(m: { heard: number; early: number }, i: PadInput | null, good: number): boolean {
+  m.early = Math.max(0, m.early - 1 / LIVE_HZ);
+  const n = i?.n ?? m.heard;
+  if (n > m.heard) m.early = good;
+  m.heard = Math.max(m.heard, n);
+  return m.early > 0;
 }
+
+/** Where a bomb this UFO drops now would land. */
+export const landing = (u: Pick<Ufo, 'x' | 'y' | 'vx'>): number => clamp(u.x + u.vx * DRIFT * FALL * Math.sqrt(u.y / FLY_HIGH), 6, FIELD_W - 6);
 
 export const saucerSim: LiveSim<SaucerState, PadInput, SaucerHud> = {
   create({ a, b, seed, hud }, at) {
     const rand = liveRandom(seed);
-    // The herd starts spread round the middle, everyone somewhere of their own.
-    const turn = rand() * Math.PI * 2;
-    const rings = b.length > 9 ? 2 : 1;
-    const goats = b.map((seat, i): FieldGoat => {
-      const ring = rings === 2 && i % 2 ? 0.55 : 1;
-      const angle = turn + (i * Math.PI * 2) / b.length;
-      return { seat, x: FIELD_W / 2 + Math.cos(angle) * 48 * ring, y: FIELD_H * 0.55 + Math.sin(angle) * 28 * ring, vx: 0, vy: 0, face: Math.cos(angle) > 0 ? -1 : 1, out: hud.out.includes(seat), gone: false };
+    // The herd starts evenly along the ground, in an order of its own each game.
+    const places = b.map((_, i) => i);
+    for (let i = places.length - 1; i > 0; i--) {
+      const j = Math.floor(rand() * (i + 1));
+      [places[i], places[j]] = [places[j]!, places[i]!];
+    }
+    const rows = rowsFor(b.length);
+    const goats = b.map((seat, i): GroundGoat => {
+      const n = places[i]!;
+      const x = 16 + ((FIELD_W - 32) * (n + 0.5)) / b.length;
+      return { seat, x, y: 0, vx: 0, vy: 0, row: n % rows, face: x > FIELD_W / 2 ? -1 : 1, heard: 0, early: 0, out: hud.out.includes(seat), gone: false };
     });
-    const ufos = a.map((seat, i): Ufo => ({ seat, x: (FIELD_W * (i + 1)) / (a.length + 1), y: 12, vx: 0, vy: 0, wait: SAFE * 0.5 + i * 0.3, reload: SAFE * 0.5 + i * 0.3, heard: 0, early: 0, gone: false }));
-    return { at, safeTill: at + SAFE * LIVE_HZ, goats, ufos, bombs: [], out: hud.out.filter((k) => b.includes(k)), nextBomb: 1, blasts: [], flung: [], did: { drops: 0, blasts: 0, hits: 0 } };
+    const ufos = a.map((seat, i): Ufo => ({ seat, x: (FIELD_W * (i + 1)) / (a.length + 1), y: FLY_HIGH - (i % 2) * 8, vx: 0, vy: 0, wait: SAFE * 0.5 + i * 0.3, reload: SAFE * 0.5 + i * 0.3, heard: 0, early: 0, gone: false }));
+    return { at, safeTill: at + SAFE * LIVE_HZ, rows, goats, ufos, bombs: [], out: hud.out.filter((k) => b.includes(k)), nextBomb: 1, blasts: [], flung: [], did: { drops: 0, blasts: 0, hits: 0, jumps: 0 } };
   },
 
   step(s, input) {
     s.at++;
     const t = s.at / LIVE_HZ;
     const dt = 1 / LIVE_HZ;
-    s.did = { drops: 0, blasts: 0, hits: 0 };
+    s.did = { drops: 0, blasts: 0, hits: 0, jumps: 0 };
     const up = standing(s);
     for (const g of up) {
-      steer(g, input(g.seat), GOAT_SPEED, 0.22, GOAT_R);
+      const i = input(g.seat);
+      const grounded = g.y <= 0;
+      g.vx += ((i?.x ?? 0) * GOAT_SPEED - g.vx) * (grounded ? 0.22 : 0.08);
       if (Math.abs(g.vx) > 3) g.face = g.vx > 0 ? 1 : -1;
+      if (pressed(g, i, EARLY_JUMP) && grounded) {
+        g.early = 0;
+        g.vy = JUMP;
+        s.did.jumps++;
+      }
+      g.x = clamp(g.x + g.vx * dt, EDGE, FIELD_W - EDGE);
+      g.y = Math.max(0, g.y + g.vy * dt);
+      g.vy = g.y > 0 ? g.vy - GRAVITY * dt : 0;
     }
-    // Goats shoulder each other aside, so nobody hides behind anybody.
+    // Goats standing together in a row edge apart, so everyone's in view.
     for (let i = 0; i < up.length; i++)
       for (let j = i + 1; j < up.length; j++) {
         const [p, q] = [up[i]!, up[j]!];
         const dx = q.x - p.x || 0.01;
-        const dy = q.y - p.y;
-        const d = Math.hypot(dx, dy);
-        const push = (GOAT_R * 2 - d) / 2;
-        if (push <= 0) continue;
-        p.x = clamp(p.x - (dx / d) * push, GOAT_R, FIELD_W - GOAT_R);
-        p.y = clamp(p.y - (dy / d) * push, GOAT_R, FIELD_H - GOAT_R);
-        q.x = clamp(q.x + (dx / d) * push, GOAT_R, FIELD_W - GOAT_R);
-        q.y = clamp(q.y + (dy / d) * push, GOAT_R, FIELD_H - GOAT_R);
+        if (p.row !== q.row || Math.abs(dx) > 9 || Math.abs(p.vx) > 6 || Math.abs(q.vx) > 6) continue;
+        const push = Math.sign(dx) * 0.1;
+        p.x = clamp(p.x - push, EDGE, FIELD_W - EDGE);
+        q.x = clamp(q.x + push, EDGE, FIELD_W - EDGE);
       }
 
-    const flying = s.ufos.filter((u) => !u.gone);
-    for (const u of flying) {
+    const fleet = flying(s);
+    for (const u of fleet) {
       const i = input(u.seat);
-      steer(u, i, UFO_SPEED, 0.09, 4);
+      u.vx += ((i?.x ?? 0) * UFO_SPEED - u.vx) * 0.09;
+      // The stick's up is less than 0; here up is more.
+      u.vy += (-(i?.y ?? 0) * UFO_CLIMB - u.vy) * 0.09;
+      u.x = clamp(u.x + u.vx * dt, 6, FIELD_W - 6);
+      u.y = clamp(u.y + u.vy * dt, FLY_LOW, FLY_HIGH);
       u.wait = Math.max(0, u.wait - dt);
-      u.early = Math.max(0, u.early - dt);
-      const n = i?.n ?? u.heard;
-      if (n > u.heard) u.early = EARLY;
-      u.heard = Math.max(u.heard, n);
-      if (u.wait > 0 || u.early <= 0) continue;
+      if (!pressed(u, i, EARLY) || u.wait > 0) continue;
       u.early = 0;
-      u.wait = u.reload = flying.length / dropsPerSecond(herd(s).length, t);
-      s.bombs.push({ id: s.nextBomb++, seat: u.seat, x: u.x, y: u.y, r: blastAt(t, flying.length, herd(s).length), fuse: FUSE });
+      u.wait = u.reload = fleet.length / dropsPerSecond(herd(s).length, t);
+      const fall = FALL * Math.sqrt(u.y / FLY_HIGH);
+      s.bombs.push({ id: s.nextBomb++, seat: u.seat, from: { x: u.x, y: u.y }, x: landing(u), r: blastAt(t, fleet.length, herd(s).length), fall, fuse: fall });
       s.did.drops++;
     }
+
+    // UFOs ease apart, so neither hides the other.
+    for (let i = 0; i < fleet.length; i++)
+      for (let j = i + 1; j < fleet.length; j++) {
+        const [p, q] = [fleet[i]!, fleet[j]!];
+        const dx = q.x - p.x || 0.01;
+        if (Math.abs(dx) > 18 || Math.abs(q.y - p.y) > 12) continue;
+        const push = Math.sign(dx) * 0.2;
+        p.x = clamp(p.x - push, 6, FIELD_W - 6);
+        q.x = clamp(q.x + push, 6, FIELD_W - 6);
+      }
 
     for (const b of s.bombs) {
       b.fuse -= dt;
       if (b.fuse > 0) continue;
       s.did.blasts++;
-      s.blasts.push({ x: b.x, y: b.y, r: b.r, at: s.at });
+      s.blasts.push({ x: b.x, r: b.r, at: s.at });
       if (s.at < s.safeTill) continue;
       for (const g of standing(s)) {
-        if (Math.hypot(g.x - b.x, g.y - b.y) > b.r) continue;
+        if (Math.hypot(g.x - b.x, g.y) > b.r) continue;
         g.out = true;
         s.out.push(g.seat);
-        s.flung.push({ seat: g.seat, x: g.x, y: g.y, dx: g.x >= b.x ? 1 : -1, at: s.at });
+        s.flung.push({ seat: g.seat, x: g.x, y: g.y, row: g.row, dx: g.x >= b.x ? 1 : -1, at: s.at });
         s.did.hits++;
       }
     }
@@ -209,13 +271,13 @@ export const saucerSim: LiveSim<SaucerState, PadInput, SaucerHud> = {
     s.out = hud.out.filter((k) => s.goats.some((g) => g.seat === k && !g.gone));
     for (const g of s.goats) {
       const out = s.out.includes(g.seat);
-      if (out && !g.out) s.flung.push({ seat: g.seat, x: g.x, y: g.y, dx: 1, at: s.at });
+      if (out && !g.out) s.flung.push({ seat: g.seat, x: g.x, y: g.y, row: g.row, dx: 1, at: s.at });
       g.out = out;
     }
   },
 
-  spots: (s) => spotsOf([...herd(s), ...s.ufos.filter((u) => !u.gone)]),
-  place: (s, spots) => placeAll([...herd(s), ...s.ufos.filter((u) => !u.gone)], spots, 8),
+  spots: (s) => spotsOf([...herd(s), ...flying(s)]),
+  place: (s, spots) => placeAll([...herd(s), ...flying(s)], spots, 12),
 
   winner(s) {
     if (standing(s).length < goatsToLast(herd(s).length)) return 'a';
@@ -227,19 +289,20 @@ export const saucerSim: LiveSim<SaucerState, PadInput, SaucerHud> = {
 export const saucer = liveGame<SaucerHud>({
   id: 'saucer',
   name: 'Saucer Attack',
-  how: 'UFOs, bomb the goats. Goats, get out of the rings before the bombs land, and last a minute.',
-  controls: 'Stick to move. UFOs, tap Drop',
+  how: 'UFOs, bomb the goats. Goats, run clear of the red marks before the bombs land, and last a minute.',
+  controls: 'Stick to move. Tap to drop, or to jump',
   tips: [
-    'A ring on the grass is where a bomb will land. Be out of it when it does.',
+    'A red mark on the ground is where a bomb will land. Run left or right, out of it.',
+    'Goats, a jump clears the edge of a blast, never the middle.',
     'The goats win if enough of them last the whole minute. The TV says how many.',
-    'UFOs, bomb where the goats are heading, not where they are.',
+    'UFOs, your bombs keep some of your speed, so swing them ahead of the goats.',
     'Bombs come faster and blow up bigger as time goes on.',
-    'Two UFOs reload at half the speed, so take turns.',
+    'Two UFOs reload at half the speed. Trap goats between you.',
   ],
   sides: {
     shape: 'few',
     a: { one: 'UFO', many: 'UFOs', how: 'Fly over the goats and bomb them before the minute is up.' },
-    b: { one: 'Goat', many: 'Goats', how: 'Run! Keep out of the rings till the minute is up.' },
+    b: { one: 'Goat', many: 'Goats', how: 'Run left and right, out of the red marks, till the minute is up. Jump if you’re nearly clear!' },
   },
   min: 3,
   runMs: SAUCER_RUN_MS,

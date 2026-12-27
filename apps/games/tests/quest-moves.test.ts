@@ -115,8 +115,8 @@ describe.each(MAP_IDS.map((id) => [id] as const))('moves on %s', (id) => {
 
 describe('on Goat Mountain', () => {
   const map = MAPS.mountain;
-  // Seeds 4 and 5 each have a goat ending a move right on the summit.
-  const games = [1, 2, 3, 4, 5].map((seed) => eventsOf('mountain', seed * 31));
+  // Enough games that a goat ends a move right on the summit in some.
+  const games = Array.from({ length: 14 }, (_, i) => eventsOf('mountain', (i + 1) * 31));
 
   it('pays the summit and offers the Box before the slide back down, which never pays Start', () => {
     let slides = 0;
