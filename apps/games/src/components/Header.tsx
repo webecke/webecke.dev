@@ -1,7 +1,7 @@
-/** The bar across the top: the app's name, the favorite star and How to play on a game's pages, who's signed in, and Sign out. */
+/** The bar across the top: the app's name, the favorite star and How to play on a game's pages, and who's signed in with Sign out (or a Sign in button). */
 import { useUser } from '@webecke/sdk/react';
 import { Avatar, Button, cn } from '@webecke/ui';
-import { CircleHelp, LogOut } from 'lucide-react';
+import { CircleHelp, LogIn, LogOut } from 'lucide-react';
 import { Tent } from './Carnival';
 import { Link, usePath } from '../router';
 import { OPEN_TUTORIAL, gameAt, showsTutorial } from '../tutorial/steps';
@@ -17,7 +17,7 @@ import { HeaderStar } from './FavoriteStar';
  */
 export function Header({ appName, wide }: { appName: string; wide?: boolean }) {
   // With no signal, `user` is whoever was signed in here last (`offline`): whose progress this is.
-  const { user, offline, logout } = useUser();
+  const { user, loading, error, offline, login, logout } = useUser();
   const shown = user;
   const path = usePath();
   // A game's own pages, not the TV screens the room watches.
@@ -62,6 +62,15 @@ export function Header({ appName, wide }: { appName: string; wide?: boolean }) {
                 <span className="hidden sm:inline">Sign out</span>
               </Button>
             </>
+          )}
+          {/* Only once the gate says nobody's signed in: not while it's loading, or with no signal.
+              Comes back to this page. Icon only on a game's page on a phone, to fit beside the
+              star and How to play. */}
+          {!user && !loading && !error && (
+            <Button variant="ghost" className="px-3 text-current hover:bg-white/15 hover:text-current" onClick={() => login()} aria-label="Sign in">
+              <LogIn />
+              <span className={cn(game && 'hidden sm:inline')}>Sign in</span>
+            </Button>
           )}
         </div>
       </div>

@@ -7,7 +7,8 @@ covers what you need day to day.
 This app runs at `https://games.webecke.dev`, behind the webecke.dev gate: little games
 for phones, with no ads. It's public (`"access": "public"` in `app.json`): anyone can
 play without signing in. People who are signed in see their picture and Sign out in the
-header; the app never builds a login.
+header, and everyone else a Sign in button (the SDK's `login()`, which comes back to the same
+page); the app never builds a login.
 
 The games come in seven **game types** (`shared/games.ts`), by whether you think or react,
 alone or together: **puzzle** (Waddles, Birdle, Maki Loop, Rounds, Spellweave, Gem Nook, Wordwood, Sudoku), **arcade** (Dungeon Dash, Parry,
@@ -28,7 +29,8 @@ game: it all comes from the games' own lists. A new game shows up by itself, wit
 `hook` (a few words for its tile) and, for a daily puzzle, `daily` in `src/games/index.ts`.
 Every game has a **favorite star**: on its tiles, and in the header on its own pages
 (`src/components/FavoriteStar.tsx`; gold with a white outline when starred). On a phone,
-Sign out leaves the header on a game's pages to make room for it (it's on the front page).
+Sign out leaves the header on a game's pages to make room for it (it's on the front page),
+and Sign in is only its icon there.
 Favorites are an account save (`favorites`, `shared/favorites.ts`): each game keeps whether
 it's starred and when that changed, and when two phones disagree, the newer change wins
 for that game.
