@@ -28,8 +28,10 @@ export const INKS = [
   { name: 'Blue', color: '#2b59c3' },
   { name: 'Purple', color: '#8247c4' },
   { name: 'Pink', color: '#f582b4' },
+  { name: 'White', color: '#ffffff' },
 ] as const;
 export const ERASER = 0;
+const WHITE = 13;
 
 /** Line widths, in the drawing's units. */
 export const BRUSHES = [8, 20, 52] as const;
@@ -152,5 +154,5 @@ export function hasRoom(sketch: Sketch, next: Stroke): boolean {
   return sketch.reduce((n, s) => n + s[2].length, next[2].length) <= MAX_PATH_CHARS;
 }
 
-/** Something's on the paper: any mark that isn't the eraser's. */
-export const isDrawn = (sketch: Sketch) => sketch.some((s) => s[0] !== ERASER);
+/** Something's on the paper: any mark but the eraser's or white, which don't show on their own. */
+export const isDrawn = (sketch: Sketch) => sketch.some((s) => s[0] !== ERASER && s[0] !== WHITE);

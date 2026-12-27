@@ -604,12 +604,12 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
   penpals: [
     {
       title: 'Pick a word and draw it',
-      text: 'It’s for two people. Pick one of three words: harder ones are worth more. There’s no clock, so take your time.',
+      text: 'It’s for two people. Pick one of three words: harder ones are worth more. There’s no clock, and you can write a clue to go with it.',
       art: 'penpals-1',
     },
     {
       title: 'They guess it',
-      text: 'They watch it draw itself and guess as often as they like, with hints if they’re stuck. Each one guessed grows your streak together.',
+      text: 'They watch it draw itself and get three guesses, with hints if they’re stuck. Each one guessed grows your streak together.',
       art: 'penpals-2',
     },
     {

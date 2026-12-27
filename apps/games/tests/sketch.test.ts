@@ -57,5 +57,10 @@ describe('a drawing from a page', () => {
     expect(isDrawn([])).toBe(false);
     expect(isDrawn([dot(0)])).toBe(false);
     expect(isDrawn([dot(0), dot(3)])).toBe(true);
+    // White shows only over something else.
+    const white = INKS.findIndex((c) => c.name === 'White');
+    expect(parseSketch([dot(white)])).not.toBeNull();
+    expect(isDrawn([dot(white)])).toBe(false);
+    expect(isDrawn([dot(3), dot(white)])).toBe(true);
   });
 });

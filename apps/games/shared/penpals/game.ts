@@ -4,16 +4,19 @@
  * (worker/penpals/). No React.
  *
  * The one drawing picks one of three words and draws it, with no clock. Once it's sent the
- * other guesses, as many times as they like, with hints, or gives up; then it's their turn
- * to draw. Guessed: the streak grows and both get the word's points (1 to 3). Given up:
- * the streak starts over, and the word is shown. It never ends.
+ * other has three guesses, with hints and whatever clue the one drawing wrote, or gives up;
+ * then it's their turn to draw. Guessed: the streak grows and both get the word's points
+ * (1 to 3). Given up, or out of guesses: the streak starts over, and the word is shown. It
+ * never ends.
  */
-import { ERASER, type Sketch } from '../sketch';
+import { isDrawn, type Sketch } from '../sketch';
 import { shown, type Level } from './levels';
 
 export const GUESS_MAX = 60;
-/** The newest guesses kept on a drawing. */
-export const GUESSES_KEPT = 60;
+/** Wrong guesses a drawing takes: the last ends it. */
+export const GUESSES = 3;
+/** The longest clue someone can write. */
+export const NOTE_MAX = 120;
 /** Books one person can have at once. */
 export const MAX_BOOKS = 50;
 /** Finished drawings in one page of the sketchbook. */
@@ -51,6 +54,8 @@ export interface Drawing {
   sketch: Sketch;
   guesses: string[];
   hints: number;
+  /** A clue in the artist's own words, or null. */
+  note: string | null;
   doneAt: string | null;
 }
 
@@ -108,8 +113,18 @@ function oneSlip(a: string, b: string): boolean {
   return x.slice(1) === y.slice(1) || x.slice(1) === y || x === y.slice(1) || (x[0] === y[1] && x[1] === y[0] && x.slice(2) === y.slice(2));
 }
 
-export function tidyGuess(raw: string): string {
-  return [...raw.replace(/[\p{Cc}\p{Cf}]/gu, '').replace(/\s+/g, ' ').trim()].slice(0, GUESS_MAX).join('').trim();
+const tidy = (raw: string, max: number) =>
+  [...raw.replace(/[\p{Cc}\p{Cf}]/gu, '').replace(/\s+/g, ' ').trim()].slice(0, max).join('').trim();
+export const tidyGuess = (raw: string) => tidy(raw, GUESS_MAX);
+export const tidyNote = (raw: string) => tidy(raw, NOTE_MAX);
+
+/** Guesses left. A drawing from before there was a limit may be past it: it gets one more. */
+export const guessesLeft = (d: Drawing) => Math.max(1, GUESSES - d.guesses.length);
+
+/** Whether a clue says the word itself: any few words of it together would be a right guess. */
+export function tells(word: string, note: string): boolean {
+  const said = note.split(/[^\p{L}\p{M}\p{N}'’]+/u).filter(Boolean);
+  return said.some((_, i) => [1, 2, 3, 4, 5].some((n) => i + n <= said.length && isRight(word, said.slice(i, i + n).join(' '))));
 }
 
 // ---------- Hints ----------
@@ -132,7 +147,7 @@ export function clue(word: string, hints: number): string | null {
 
 // ---------- Moves ----------
 
-export type Move = { t: 'pick'; i: number } | { t: 'send'; sketch: Sketch } | { t: 'guess'; text: string } | { t: 'hint' } | { t: 'giveup' };
+export type Move = { t: 'pick'; i: number } | { t: 'send'; sketch: Sketch; note: string } | { t: 'note'; text: string } | { t: 'guess'; text: string } | { t: 'hint' } | { t: 'giveup' };
 /** The book and its drawing after a move. `right`: whether a guess was; `close`: nearly. */
 export interface Moved {
   book: Book;
@@ -141,18 +156,28 @@ export interface Moved {
   close?: boolean;
 }
 
+const TELLS = 'Your clue has the word in it. Try another way to say it.';
+
 /** Applies one person's move to drawing `n`, or says why not. */
 export function move(b: Book, d: Drawing, userId: string, n: number, m: Move, now: string): Moved | { error: string } {
   if (!isMember(b, userId)) return { error: 'This isn’t your book.' };
   // A double tap, or a page behind: that drawing is done with.
   if (n !== d.n) return { error: 'That drawing is finished.' };
+  if (m.t === 'note') {
+    if (d.artist !== userId) return { error: 'Only the one who drew it can write a clue.' };
+    if (d.phase !== 'guess') return { error: 'Send your drawing first.' };
+    const note = tidyNote(m.text);
+    return tells(wordOf(d)!, note) ? { error: TELLS } : { book: b, drawing: { ...d, note: note || null } };
+  }
   if (m.t === 'pick' || m.t === 'send') {
     if (d.artist !== userId) return { error: 'It isn’t your turn to draw.' };
     if (d.phase !== 'pick' && d.phase !== 'draw') return { error: 'You’ve sent this one already.' };
     if (m.t === 'pick') return d.words[m.i] === undefined ? { error: 'Pick one of the three words.' } : { book: b, drawing: { ...d, phase: 'draw', pick: m.i } };
     if (d.phase === 'pick') return { error: 'Pick a word first.' };
-    if (!m.sketch.some((s) => s[0] !== ERASER)) return { error: 'Draw something first.' };
-    return { book: b, drawing: { ...d, phase: 'guess', sketch: m.sketch } };
+    if (!isDrawn(m.sketch)) return { error: 'Draw something first.' };
+    const note = tidyNote(m.note);
+    if (tells(wordOf(d)!, note)) return { error: TELLS };
+    return { book: b, drawing: { ...d, phase: 'guess', sketch: m.sketch, note: note || null } };
   }
   if (guesserOf(b, d) !== userId) return { error: 'You drew this one. They’re guessing.' };
   if (d.phase !== 'guess') return { error: 'It hasn’t been sent yet.' };
@@ -161,8 +186,14 @@ export function move(b: Book, d: Drawing, userId: string, n: number, m: Move, no
   if (m.t === 'giveup') return { book: { ...b, streak: 0 }, drawing: { ...d, phase: 'gaveup', doneAt: now } };
   const text = tidyGuess(m.text);
   if (!text) return { error: 'Type a guess first.' };
-  const guesses = [...d.guesses, text].slice(-GUESSES_KEPT);
-  if (!isRight(word, text)) return { book: b, drawing: { ...d, guesses }, right: false, close: isClose(word, text) };
+  // Said twice (or tapped twice) costs nothing.
+  if (d.guesses.some((g) => plain(g) === plain(text))) return { error: 'You’ve tried that one already.' };
+  const guesses = [...d.guesses, text];
+  if (!isRight(word, text)) {
+    const close = isClose(word, text);
+    if (guessesLeft(d) > 1) return { book: b, drawing: { ...d, guesses }, right: false, close };
+    return { book: { ...b, streak: 0 }, drawing: { ...d, guesses, phase: 'gaveup', doneAt: now }, right: false, close };
+  }
   const streak = b.streak + 1;
   return {
     book: { ...b, streak, best: Math.max(b.best, streak), points: b.points + levelOf(d)! },
@@ -187,6 +218,7 @@ export interface Page {
   solved: boolean;
   guesses: number;
   hints: number;
+  note: string | null;
   sketch: Sketch;
   doneAt: string;
 }
@@ -203,6 +235,11 @@ export interface TurnView {
   level: Level | null;
   sketch: Sketch | null;
   guesses: string[];
+  /** How many guesses are left. */
+  left: number;
+  /** The artist's own clue, once the drawing is sent. */
+  note: string | null;
+  /** What the hints show. */
   clue: string | null;
   /** Another hint can be had. */
   moreHints: boolean;
@@ -222,7 +259,7 @@ export interface BookView {
 }
 
 export function pageOf(d: Drawing): Page {
-  return { n: d.n, artist: d.artist, word: shown(wordOf(d)!), level: levelOf(d)!, solved: d.phase === 'solved', guesses: d.guesses.length, hints: d.hints, sketch: d.sketch, doneAt: d.doneAt! };
+  return { n: d.n, artist: d.artist, word: shown(wordOf(d)!), level: levelOf(d)!, solved: d.phase === 'solved', guesses: d.guesses.length, hints: d.hints, note: d.note, sketch: d.sketch, doneAt: d.doneAt! };
 }
 
 /** The book as this person may see it. The guesser never gets the word, or the drawing before it's sent. */
@@ -246,6 +283,8 @@ export function view(b: Book, d: Drawing, last: Drawing | null, userId: string):
       level: sent ? levelOf(d) : null,
       sketch: sent ? d.sketch : null,
       guesses: d.guesses,
+      left: guessesLeft(d),
+      note: sent ? d.note : null,
       clue: sent ? clue(word!, d.hints) : null,
       moreHints: sent && d.hints < maxHints(word!),
     },
