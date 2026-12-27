@@ -203,7 +203,7 @@ describe('the list', () => {
     expect(apply(d, 'ann', true, { t: 'play', id: 'tiles' }, ctx())).toEqual({ error: 'A minigame is on. Wait for it to end.' });
   });
 
-  it('stays on the intro card while the room practices: no going back to the list until practice ends', () => {
+  it('stays on the minigame while the room practices: no going back to the list until practice ends', () => {
     let d = library('Ann', 'Ben');
     d = send(d, 'ann', { t: 'play', id: 'stopclock' });
     d = send(d, 'ben', { t: 'practice' });
@@ -212,13 +212,24 @@ describe('the list', () => {
     expect(send(d, 'ann', { t: 'skip' }).phase).toBe('library');
   });
 
+  it('takes someone who joins during practice into the real one', () => {
+    let d = library('Ann', 'Ben');
+    d = send(d, 'ann', { t: 'play', id: 'stopclock' });
+    d = send(d, 'ben', { t: 'practice' });
+    d = ok(join(d, { key: 'cat', name: 'Cat', picture: null }, ctx()));
+    expect(d.mg!.players).toEqual(['ann', 'ben']);
+    d = send(d, 'ann', { t: 'endPractice' });
+    expect(d.phase).toBe('intro');
+    expect(d.mg!.players).toEqual(['ann', 'ben', 'cat']);
+  });
+
   it('practices for the whole room, as in Quest: everyone’s view says so, and ending it keeps who’s ready', () => {
     let d = library('Ann', 'Ben', 'Cat');
     d = send(d, 'ann', { t: 'play', id: 'stopclock' });
     d = send(d, 'ben', { t: 'ready' });
     // Cat, who isn't the host, starts it for everyone.
     d = send(d, 'cat', { t: 'practice' });
-    expect(d.phase).toBe('intro');
+    expect(d.phase).toBe('minigame');
     for (const seat of ['ann', 'ben', 'cat', null]) expect(view(d, looking(seat)).minigame).toMatchObject({ id: 'stopclock', practice: 'cat', ready: ['ben'] });
     // Nothing starts or leaves the card while it's on: not Ready, not Start, not the host's Library buttons.
     for (const [seat, msg] of [['ann', { t: 'ready' }], ['ann', { t: 'start' }], ['ann', { t: 'skip' }], ['ann', { t: 'menu' }], ['ann', { t: 'setup' }]] as const)

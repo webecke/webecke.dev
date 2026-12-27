@@ -20,7 +20,6 @@ import { Check, Crown, Hand } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import type { WatchView } from '../../../../shared/quest/kits/watch';
 import { CLOCK_BEAT_MS, CLOCK_GO_MS, CLOCK_POINTS, clockGap, clockLetGo, clockStage, type ClockQuestion } from '../../../../shared/quest/minigames/stopclock';
-import { useInPractice } from '../kits/practice';
 import { watchScreens, type AnswerProps, type ShowProps } from '../kits/watch';
 import { screenNow, useScreenNow } from '../../../party/clock';
 import type { StreamPort } from '../../../party/stream';
@@ -97,16 +96,14 @@ function useHolding(stream: StreamPort | undefined, round: number) {
 
 /** The TV's tick on Ready and Set, and a higher note on Go, as each comes (not one already past, for a TV that just joined). `goAt` is on the screens' clock. */
 function useCountInSound(goAt: number) {
-  const practice = useInPractice();
   useEffect(() => {
-    if (practice) return;
     // Set ahead, so each is heard as its word comes up (../ahead.ts).
     const sounds = [2, 1, 0].flatMap((beats) => {
       const inMs = goAt - beats * CLOCK_BEAT_MS - screenNow();
       return inMs <= 0 ? [] : [beats ? playNote(659.3, 0.14, { inMs }) : playNote(1318.5, 0.4, { gain: 0.2, inMs })];
     });
     return () => sounds.forEach((cancel) => cancel());
-  }, [practice, goAt]);
+  }, [goAt]);
 }
 
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;

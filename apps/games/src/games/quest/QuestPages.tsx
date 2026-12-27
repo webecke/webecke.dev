@@ -76,10 +76,10 @@ import { MAP_WORDS, wayDirection } from './maps';
 import { BoxReveal, TheBox } from './box';
 import { Die, type DieFace } from './dice';
 import { Marble } from './marbles';
-import { LibraryPhone, LibraryTv } from './Library';
+import { LibraryPhone, LibraryTv, PracticeResults, TvResults } from './Library';
 import { PickPhone } from './Pick';
 import { howToLines } from './howto';
-import { HowToPlay, PracticeBanner, PracticeRun } from './Practice';
+import { HowToPlay, PracticeBanner, TvPracticeBanner } from './Practice';
 import { screenNow, screenPerf, screensHeld } from '../../party/clock';
 import { colorFor } from './props';
 import { TOKEN_NAMES, Token, TokenChip } from './tokens';
@@ -802,23 +802,16 @@ export function QuestPhone({ view, room, send, stream, disabled }: { view: unkno
 }
 
 /**
- * The room is practicing the intro's minigame (Practice.tsx): the banner across the top of
+ * The room is practicing a minigame (Practice.tsx): the banner across the top of
  * every phone, full Quest's and The Library's, with End practice for anyone in the game or
  * the host. Nothing otherwise.
  */
 export function RoomPractice({ v, room, send, disabled }: { v: QuestView; room: RoomView; send: Send; disabled: boolean }) {
-  const mg = v.phase === 'intro' && v.minigame?.practice ? v.minigame : null;
-  if (!mg) return null;
+  const mg = v.minigame;
+  if (!mg?.practice) return null;
   const by = mg.practice === room.you ? 'You' : (v.pieces.flatMap((p) => p.players).find((q) => q.key === mg.practice)?.name ?? null);
   const canEnd = v.you !== null || (room.you !== null && room.you === room.host);
-  return <PracticeBanner name={mg.name} by={by} onEnd={canEnd ? () => act(send, { t: 'endPractice' }) : null} disabled={disabled} />;
-}
-
-/** The TV's intro card while the room practices: who started it (an empty name if they've left), or null. */
-export function practiceOnTv(v: QuestView): { name: string } | null {
-  const by = v.phase === 'intro' ? v.minigame?.practice : null;
-  if (!by) return null;
-  return { name: v.pieces.flatMap((p) => p.players).find((q) => q.key === by)?.name ?? '' };
+  return <PracticeBanner by={by} onEnd={canEnd ? () => act(send, { t: 'endPractice' }) : null} disabled={disabled} />;
 }
 
 /**
@@ -1080,7 +1073,6 @@ export function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; roo
           {mg.ready.length} of {mg.players.length} ready{host && ' · start when you like'}
         </>
       );
-      const people = Object.fromEntries(v.pieces.flatMap((p) => p.players.map((q) => [q.key, { name: q.name, picture: q.picture }])));
       const help = <HowToPlay id={mg.id} double={v.double} teams={v.settings.teams !== 'solo'} />;
       const takeHost = room.canTakeHost && (
         // The host's phone has been away a while: someone else can take over and start it.
@@ -1088,17 +1080,6 @@ export function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; roo
           <Crown /> {room.hostName ? `${room.hostName} is away. Take over as host` : 'Take over as host'}
         </Button>
       );
-      // The room is practicing (Practice.tsx): each phone playing it plays its own run; Start and Ready wait.
-      if (mg.practice) {
-        if (playing && room.you !== null) return <PracticeRun key={mg.id} id={mg.id} you={room.you} people={people} help={help} />;
-        return (
-          <Panel title={`Practice: ${mg.name}`} icon={<Icon className="text-primary size-5" />} action={help}>
-            {out && <p className="bg-muted rounded-lg px-3 py-2 font-medium">{out}</p>}
-            <p className="text-muted-foreground">Everyone playing is practicing on their phone. It doesn’t count.</p>
-            {takeHost}
-          </Panel>
-        );
-      }
       return (
         <Panel title={`Next: ${mg.name}`} icon={<Icon className="text-primary size-5" />} action={help}>
           {out && <p className="bg-muted rounded-lg px-3 py-2 font-medium">{out}</p>}
@@ -1128,6 +1109,8 @@ export function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; roo
           <p className="text-muted-foreground">{v.minigame?.duel ? 'A duel is on. Watch the TV.' : (sitOutLine(v, room.you) ?? 'Watch the TV.')}</p>
         </Panel>
       );
+    case 'practiced':
+      return <PracticeResults v={v} you={room.you} />;
     case 'payout':
       return <Payout v={v} />;
     case 'bonus':
@@ -1767,7 +1750,7 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
   useCueOn(`${v.round}-${v.phase === 'round'}`, v.phase === 'round' ? 'round' : null, sound.play);
   useCueOn(`${v.round}-${v.turnAt}-${t?.piece ?? -1}`, t && v.phase === 'roll' ? 'turn' : null, sound.play);
   // The payout clinks as each marble lands (moments/Payout.tsx).
-  useCueOn(`${v.phase}`, v.phase === 'over' ? 'win' : v.phase === 'intro' ? 'go' : v.phase === 'faceoff' || v.phase === 'duel' ? 'duel' : null, sound.play);
+  useCueOn(`${v.phase}`, v.phase === 'practiced' ? 'payout' : v.phase === 'over' ? 'win' : v.phase === 'intro' ? 'go' : v.phase === 'faceoff' || v.phase === 'duel' ? 'duel' : null, sound.play);
   // Quick Draw: GO, and each tap as it lands.
   const draw = mg?.id === 'quickdraw' && v.phase === 'minigame' ? (mg.view as { phase?: string; taps?: unknown[] } | null) : null;
   useCueOn(`draw-${draw?.phase ?? ''}`, draw?.phase === 'go' ? 'go' : null, sound.play);
@@ -1860,7 +1843,6 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
           return { name: people[k]?.name ?? '', picture: people[k]?.picture ?? null, color: i >= 0 ? colorOf(v.pieces[i]) : undefined, ready: mg.ready.includes(k) };
         })}
         lines={howToLines(MINIGAMES[mg.id], { double: v.double, teams: v.settings.teams !== 'solo' })}
-        practice={practiceOnTv(v)}
         teams={
           mg.out.length
             ? v.pieces
@@ -1891,6 +1873,9 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
         <MinigameTv id={mg.id} view={mg.view} people={people} players={mg.players} you={null} send={() => {}} stream={stream} disabled colors={Object.fromEntries(mg.players.map((k) => [k, colorOf(v.pieces[pieceOfKey(k)])]))} />
       </div>
     );
+  } else if (v.phase === 'practiced' && v.last) {
+    // A practice run's places, where the minigame was: nothing's paid, so no payout.
+    over = <TvResults v={v} className="mt-0 h-full max-w-none bg-[#1b0f36]/95" />;
   } else if (v.phase === 'payout' && payout) {
     moment = <PayoutMoment key={`payout-${v.round}`} rows={payout.rows} plan={payout.plan} since={payout.since} beside />;
   } else if (v.phase === 'bonus' || v.phase === 'over') {
@@ -1946,13 +1931,16 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
       </div>
 
       <header className="absolute top-4 left-4 right-[max(calc(17%+1rem),16.5rem)] flex items-center gap-3 text-3xl">
-        <span className="quest-glass font-heading shrink-0 rounded-full px-6 py-2 font-bold">
-          Round {v.round} <span className="opacity-70">of {v.rounds}</span>
-        </span>
-        {v.double && <span className="quest-glass text-(--brand-accent) shrink-0 rounded-full px-5 py-2 font-semibold">Double marbles</span>}
+        {mg?.practice && <TvPracticeBanner name={mg.name} className="h-12 flex-1" />}
+        {!mg?.practice && (
+          <span className="quest-glass font-heading shrink-0 rounded-full px-6 py-2 font-bold">
+            Round {v.round} <span className="opacity-70">of {v.rounds}</span>
+          </span>
+        )}
+        {v.double && !mg?.practice && <span className="quest-glass text-(--brand-accent) shrink-0 rounded-full px-5 py-2 font-semibold">Double marbles</span>}
         {status && <span className="quest-glass flex min-w-0 items-center rounded-full py-1.5 pr-6 pl-2">{status}</span>}
-        <span className="flex-1" />
-        {v.phase !== 'minigame' && v.phase !== 'over' && v.phase !== 'moved' && v.endsIn !== null && (
+        {!mg?.practice && <span className="flex-1" />}
+        {v.phase !== 'minigame' && v.phase !== 'practiced' && v.phase !== 'over' && v.phase !== 'moved' && v.endsIn !== null && (
           <span className="quest-glass shrink-0 rounded-full px-5 py-2 tabular-nums">
             <TvSeconds ms={v.endsIn} />
           </span>

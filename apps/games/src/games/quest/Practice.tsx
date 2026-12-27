@@ -1,33 +1,28 @@
 /**
- * Practice before a minigame, on the phones during its intro (docs/quest.md, "Practice"),
- * and the intro card's ? (how to play it).
+ * Practice before a minigame (docs/quest.md, "Practice"), and the intro card's ? (how to
+ * play it).
  *
- * Practice is the whole room's: anyone playing taps Practice and the room goes into it
- * (`{ t: 'practice' }` in shared/quest/rules.ts); anyone in the game taps End practice and
- * it's back to the intro card, ready marks as they were. While it's on, every phone shows
- * `PracticeBanner` at the top, and each phone playing the minigame plays its own run
- * (`PracticeRun`): the minigame's own practice screen (`MinigameScreens.Practice`, from its
- * kit: kits/practice.tsx), on that phone only, given no `send` and no stream, so nothing
- * reaches the room, the TV or anyone else, and it doesn't count. Play again starts a fresh
- * run. The room says when it's practicing, so a phone that reloads comes back into it.
+ * Practice is the whole room's: anyone playing taps Practice on the intro card and the
+ * minigame plays as it always does, on the phones and the TV, with its places at the end,
+ * but nothing counts and the room goes back to the intro card (`{ t: 'practice' }` in
+ * shared/quest/rules.ts). All that's different is `PracticeBanner` across the top of every
+ * phone, with End practice, and `TvPracticeBanner` across the top of the TV.
  */
-import { Badge, Button, Dialog } from '@webecke/ui';
-import { CircleHelp, Dumbbell, Loader2, RotateCcw, X } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Button, Dialog, cn } from '@webecke/ui';
+import { CircleHelp, Dumbbell, X } from 'lucide-react';
+import { useState } from 'react';
 import { MINIGAMES, type MinigameId } from '../../../shared/quest/minigames/index';
 import { scoringLine } from './howto';
-import { minigameIcon, useMinigameScreens } from './minigames/index';
-import type { MinigameProps } from './minigames/types';
 
-/** Across the top of every phone while the room practices: what's on, who started it, and End practice. */
-export function PracticeBanner({ name, by, onEnd, disabled }: { name: string; by: string | null; onEnd: (() => void) | null; disabled: boolean }) {
+/** Across the top of every phone while the room practices: that nothing counts, who started it, and End practice. */
+export function PracticeBanner({ by, onEnd, disabled }: { by: string | null; onEnd: (() => void) | null; disabled: boolean }) {
   return (
-    <section aria-label="Practice" className="bg-primary text-primary-foreground flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl px-4 py-3 shadow-card">
+    <section aria-label="Practice" className="bg-primary text-primary-foreground flex flex-wrap items-center gap-x-2 gap-y-2 rounded-2xl px-3 py-2 sm:gap-x-3 sm:px-4 shadow-card">
       <Dumbbell className="size-6 shrink-0" aria-hidden />
       <div className="min-w-0 flex-1">
-        <p className="font-heading text-xl leading-tight font-bold tracking-wide uppercase">Practice</p>
+        <p className="font-heading text-base leading-tight font-bold whitespace-nowrap uppercase sm:text-lg">Practice mode</p>
         <p className="text-sm opacity-90" aria-live="polite">
-          {name}: nothing counts.{by && ` ${by} started it.`}
+          Nothing counts.{by && ` ${by} started it.`}
         </p>
       </div>
       {onEnd && (
@@ -39,38 +34,14 @@ export function PracticeBanner({ name, by, onEnd, disabled }: { name: string; by
   );
 }
 
-/** This phone's own practice run of the minigame, against the computer where it needs one. */
-export function PracticeRun({ id, you, people, help }: { id: MinigameId; you: string; people: MinigameProps['people']; help?: ReactNode }) {
-  const S = useMinigameScreens(id);
-  const game = MINIGAMES[id];
-  const Icon = minigameIcon(id);
-  const [run, setRun] = useState(0);
-  const frame = useRef<HTMLElement>(null);
-
-  // Focus on the frame, not a button, so a game's own keys (Space to jump) never press one.
-  // No scrolling to it, so the Practice banner above stays in sight.
-  useEffect(() => frame.current?.focus({ preventScroll: true }), [run]);
-
+/** Across the top of the TV while the room practices: the rest of the screen is the minigame's, as in a real round. */
+export function TvPracticeBanner({ name, className }: { name: string; className?: string }) {
   return (
-    <section ref={frame} tabIndex={-1} aria-label={`Practice: ${game.name}`} className="bg-card flex flex-col gap-3 rounded-3xl border p-4 outline-none sm:p-5">
-      <div className="flex items-center gap-2">
-        <Icon className="text-primary size-5 shrink-0" />
-        <h3 className="min-w-0 flex-1 truncate font-bold">{game.name}</h3>
-        <Badge>Practice</Badge>
-        {help}
-      </div>
-      <p className="text-muted-foreground text-sm">On this phone only. It doesn’t count.</p>
-      <Button variant="outline" onClick={() => setRun((n) => n + 1)} disabled={!S} className="self-start">
-        <RotateCcw /> Play again
-      </Button>
-      {S ? (
-        <S.Practice key={run} game={game} you={you} people={people} />
-      ) : (
-        <p className="text-muted-foreground flex items-center gap-2">
-          <Loader2 className="size-4 animate-spin" aria-hidden /> Getting it ready…
-        </p>
-      )}
-    </section>
+    <p className={cn('font-heading flex min-w-0 items-center justify-center gap-[1rem] rounded-full bg-[#1f8f4e] px-[2rem] text-[2rem] leading-none font-bold text-white ring-[0.2rem] ring-white/40', className)}>
+      <Dumbbell className="size-[2.2rem] shrink-0" aria-hidden />
+      <span className="shrink-0 tracking-[0.15em] uppercase">Practice mode</span>
+      <span className="truncate text-[1.6rem] font-semibold opacity-90">{name} · nothing counts</span>
+    </p>
   );
 }
 

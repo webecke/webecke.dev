@@ -1,8 +1,7 @@
 /**
- * The Library's screens while the room practices (src/games/quest/Library.tsx): the same as
- * full Quest's. Every phone has the Practice banner with End practice, each player's phone
- * plays its own run, the one sitting out is told the room is practicing, the host can't go
- * back to setup, and the TV's intro card says Practice. Rendered to HTML, no browser.
+ * The screens while the room practices (src/games/quest/Library.tsx, QuestPages.tsx): the
+ * minigame's own, on the phones and the TV, as in a real round, with the Practice mode banner
+ * on every one and End practice on the phones; then its places. Rendered to HTML, no browser.
  */
 import { createElement, type ComponentType } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -17,6 +16,11 @@ import { DEFAULT_SETTINGS, apply, start, view, type QuestData, type QuestMessage
 // screens load by a path tsc doesn't follow.
 const SCREENS = '../src/games/quest/Library';
 const { LibraryPhone, LibraryTv } = (await import(/* @vite-ignore */ SCREENS)) as Record<'LibraryPhone' | 'LibraryTv', ComponentType<Record<string, unknown>>>;
+
+// Each minigame's screens are their own download: here before they're drawn, as on a page a moment later.
+const LIST = '../src/games/quest/minigames/index';
+const { loadMinigame } = (await import(/* @vite-ignore */ LIST)) as { loadMinigame(id: string): Promise<unknown> };
+await loadMinigame('stopclock');
 
 const t = Date.parse('2026-12-26T19:00:00Z');
 let seed = 5;
@@ -88,28 +92,34 @@ describe('The Library practicing, on every screen', () => {
       expect(html).not.toContain('End practice');
     }
     expect(disabled(phone(d, 'ann'), 'Back to Quest setup')).toBe(false);
-    expect(tv(d)).not.toContain('Practicing on phones');
+    expect(tv(d)).not.toContain('Practice mode');
   });
 
-  it('during: every phone has the banner with End practice, each plays its own run, and the TV says so', () => {
-    const d = send(intro(), 'cat', { t: 'practice' });
+  it('during: every phone has the banner with End practice, and the minigame, and the TV shows it under Practice mode', () => {
+    const card = intro();
+    const d = send(card, 'cat', { t: 'practice' });
     for (const k of ['ann', 'ben', 'cat']) {
       const html = phone(d, k);
       expect(html, k).toContain('aria-label="Practice"');
       expect(html, k).toContain('End practice');
-      expect(html, k).toContain('aria-label="Practice: Stop the Clock"');
-      expect(html, k).toContain('On this phone only');
+      expect(html, k).not.toContain('</svg> Practice</button>');
     }
     expect(phone(d, 'cat')).toContain('You started it.');
     expect(phone(d, 'ann')).toContain('Cat started it.');
     // The host can't leave the card for setup until practice ends.
     expect(disabled(phone(d, 'ann'), 'Back to Quest setup')).toBe(true);
     const screen = tv(d);
-    expect(screen).toContain('Practicing on phones · Cat started it');
+    expect(screen).toContain('Practice mode');
     expect(screen).not.toContain('Tap Ready on your phone');
+    // Below the banner, it's what the TV shows in the real one.
+    const real = tv(send(card, 'ann', { t: 'start' }));
+    expect(real).not.toContain('Practice mode');
+    const stage = (html: string) => html.slice(html.indexOf('quest-card'));
+    expect(stage(screen)).toContain('Round 1 of');
+    expect(stage(screen)).toBe(stage(real));
   });
 
-  it('a duel: the one sitting it out gets the banner and is told the room is practicing', () => {
+  it('a duel: the one sitting it out gets the banner and watches', () => {
     const was = MINIGAMES.quickdraw;
     (MINIGAMES as Record<string, Minigame>).quickdraw = { ...was, round: false };
     try {
@@ -119,11 +129,21 @@ describe('The Library practicing, on every screen', () => {
       d = send(d, 'ben', { t: 'practice' });
       const html = phone(d, 'ann');
       expect(html).toContain('End practice');
-      expect(html).toContain('Everyone playing is practicing on their phone');
-      expect(html).not.toContain('On this phone only');
-      expect(phone(d, 'cat')).toContain('On this phone only');
+      expect(html).toContain('sitting this one out');
+      expect(phone(d, 'cat')).not.toContain('sitting this one out');
     } finally {
       (MINIGAMES as Record<string, Minigame>).quickdraw = was;
+    }
+  });
+
+  it('after the run: its places everywhere, still Practice mode', () => {
+    const on = send(intro(), 'cat', { t: 'practice' });
+    const d: QuestData = { ...on, phase: 'practiced', until: t + 8000, mg: { ...on.mg!, data: null }, last: { id: 'stopclock', places: [['cat'], ['ann', 'ben']], players: ['ann', 'ben', 'cat'] } };
+    for (const html of [phone(d, 'ann'), tv(d)]) {
+      expect(html).toContain('Practice mode');
+      expect(html).toContain('nothing counts');
+      expect(html).toContain('1st');
+      expect(html).not.toContain('Play again');
     }
   });
 

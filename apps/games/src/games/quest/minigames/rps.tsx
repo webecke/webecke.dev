@@ -7,20 +7,18 @@
  * - **TV:** the round's name on the way to the final, then every match this round: both
  *   faces, who has picked, the score, both hands thrown together at each reveal, and who
  *   goes through. A final (or a duel) is one match, big. Then the winner.
- * - **Practice:** a best of 3 against the computer, on this phone only.
  */
 import { Avatar, cn } from '@webecke/ui';
 import { Bot, Check, Crown, Hourglass } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { BEATS, HANDS, RPS_COMPUTER, RPS_THROW_MS, type Hand, type RpsMatchView, type RpsThrow, type RpsView } from '../../../../shared/quest/minigames/rps';
 import { screenTimeout } from '../../../party/clock';
-import { RulesPractice } from '../kits/practice';
 import { HAND_NAMES, HandArt } from './rps-art';
 import { nameOf, useSecondsLeft, type MinigameProps, type MinigameScreens } from './types';
 
 /** The phone's buttons, each its own color (and its own hand and name, so never color alone). */
 const BUTTON_COLORS: Record<Hand, string> = { rock: '#6b6157', paper: '#0369a1', scissors: '#be185d' };
-/** Hands on the TV with no team color (a practice run, a preview), and on the phone: you, then them. */
+/** Hands on the TV with no team color (a preview), and on the phone: you, then them. */
 const FALLBACK = ['#fbbf24', '#38bdf8', '#fb7185', '#34d399', '#a78bfa', '#f97316'];
 /** How long the fists pump before the hands open. */
 const SHAKE_MS = 900;
@@ -594,6 +592,5 @@ function RpsTv(p: MinigameProps) {
   );
 }
 
-/** Practice: a best of 3 against the computer (the rules give a lone player one), on this phone only. */
-const screens: MinigameScreens = { Phone: RpsPhone, Tv: RpsTv, Practice: (p) => <RulesPractice p={p} Phone={RpsPhone} /> };
+const screens: MinigameScreens = { Phone: RpsPhone, Tv: RpsTv };
 export default screens;

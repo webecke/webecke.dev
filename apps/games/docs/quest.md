@@ -317,17 +317,15 @@ wheel of minigames on the TV spins and lands on it before its intro card; phones
 only once it lands. The intro card has no clock: the host starts the minigame (or it starts
 once everyone playing is ready), and can skip it for another, when the wheel spins again.
 
-**Practice.** On the intro card, anyone playing the minigame can tap Practice, and the
-whole room goes into practice: a Practice banner across the top of every phone and the TV,
-and an End practice button for everyone in the game. Each phone playing it plays its own
-run, with Play again: the minigame's own rules, run on that phone with dice of its own, so
-it's never a preview of the real one, against the computer where it needs someone else.
-Nothing counts and nothing goes on the board; those sitting it out and the TV just see that
-the room is practicing. While it's on, Start, I'm ready and A different minigame wait (the
-host can still pause). Anyone tapping End practice takes everyone back to the intro card,
-with who's ready as it was (if the last one not ready left meanwhile, it starts then). A
-phone that reloads comes back into practice, and practice rolls nothing, so the real
-minigame is the same either way.
+**Practice.** On the intro card, anyone playing the minigame can tap Practice, and the whole
+room plays it for practice: the minigame itself, on the phones and the TV, just as in a real
+round, with a Practice mode banner across the top of every screen and an End practice button
+for everyone in the game. When it's over the TV and phones show its places for a few seconds,
+then everyone is back on the intro card, with who's ready as it was, to practice again or
+play. Nothing counts: no marbles, and no minigame won. The real one is a fresh run (its own
+course, puzzle or show), so practice is never a preview of it. While it's on, Start, I'm ready
+and A different minigame wait (the host can still pause). If the last one not ready left
+meanwhile, the real one starts when practice ends.
 
 **How to play.** The intro card's **?** opens how to play it: its line on how, the
 controls, how places pay in Quest and a few tips (each minigame's `tips`). The TV's intro
@@ -392,11 +390,9 @@ here; everyone is their own piece, for a color, up to 8, whatever the teams.
   Start, Practice, and the host's A different minigame, which goes back to the list), the
   minigame, then its places on the TV and every phone. The host gets **Play again** (the
   same minigame, a fresh seed) or **Pick another**; nobody else is told what's next.
-- **Practice** is the whole room's, as in Quest (above): anyone playing the minigame taps
-  it, every phone gets the Practice banner with End practice, each phone playing it plays
-  its own run, those sitting a duel out are told the room is practicing, and the TV's
-  intro card says Practice. Until someone ends it, the host can't go back to the list or
-  to setup.
+- **Practice** is the whole room's, as in Quest (above): the minigame plays on the phones
+  and the TV under a Practice mode banner, then it's back to the intro card. Until it ends,
+  the host can't go back to the list or to setup.
 - **The TV** shows "The Library", the room's code, every minigame (greyed where it doesn't
   fit) and who's here, then the wheel, the intro, the minigame and its places.
 - **One player:** a score race runs until you're out (or time's up), and a puzzle race

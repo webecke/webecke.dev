@@ -16,7 +16,7 @@
  * - **Secrets:** no view carries a pick before both are in: only who has picked. Your
  *   own pick comes back to you alone, so your phone shows it.
  *
- * A lone player (a practice run) plays the computer (`RPS_COMPUTER`), who picks at random
+ * A lone player (The Library) plays the computer (`RPS_COMPUTER`), who picks at random
  * the moment each throw opens. No React.
  */
 import { rankBy, type Minigame } from '../minigame';
@@ -265,7 +265,7 @@ export const rps: Minigame<RpsData, RpsMessage> = {
     'Nobody sees your pick until you’ve both picked.',
     'Go out later and you place higher. Games won break a tie.',
   ],
-  // One is enough (The Library): they play the computer, as a practice run does.
+  // One is enough (The Library): they play the computer.
   players: { min: 1, max: 24 },
   round: true,
   duel: true,
