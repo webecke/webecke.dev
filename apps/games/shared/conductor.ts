@@ -2,21 +2,25 @@
  * Conductor: train tracks crossing each other, and trains waiting at the edges. Tap one to
  * send it across, swipe it to send it faster, and don't let two meet. A train left waiting too
  * long goes by itself. One crash ends the run, and the score is how many trains got across.
- * This file is the rules: the tracks, the trains, what hits what, and the score. No React.
+ * This file is the rules: the trains, what hits what, and the score. The tracks are the maps'
+ * (shared/conductor-maps.ts). No React.
  *
  * It plays like the train mode of an old phone game (Rail Rush, in Traffic Rush), with its own
- * name, map and pictures.
+ * name, maps and pictures.
  *
- * The map is WORLD_W wide and WORLD_H tall, in its own units; the page scales it. Every track is
- * a straight line from edge to edge and runs one way (which way comes from the seed). A train is
- * where its nose is along its track (`head`, 0 at the edge it comes in by) and how long it is.
- * Trains on the same track never hit each other: the one behind slows down. Time moves in small
- * fixed steps (STEP_MS), so the same taps at the same moments always play the same run.
+ * A map is WORLD_W wide and WORLD_H tall, in its own units; the page scales it. Every track runs
+ * from edge to edge, one way (which way comes from the seed). A train is where its nose is along
+ * its track (`head`, 0 at the edge it comes in by) and how long it is; each of its cars is a box
+ * that turns with the track, and two trains crash when their boxes touch. A bridge keeps what's
+ * on it apart from what's under it. Trains on the same track never hit each other: the one
+ * behind slows down. Time moves in small fixed steps (STEP_MS), so the same taps at the same
+ * moments always play the same run.
  */
-import { Dice } from './arcade';
+import { Dice, type ConductorMap } from './arcade';
+import { DECK, MAPS, WORLD_H, WORLD_W, decksOf, dirAt, pathOf, pointAt, type Path, type Point } from './conductor-maps';
 
-export const WORLD_W = 360;
-export const WORLD_H = 480;
+export { WORLD_H, WORLD_W, dirAt, pointAt, type Path, type Point } from './conductor-maps';
+
 export const STEP_MS = 1000 / 120;
 
 /** How far a waiting train's nose pokes in from the edge. */
@@ -33,38 +37,6 @@ export const BOOST = 2.3;
 const PULL = 420;
 /** The last part of a wait, in seconds, when the train whistles that it's about to go. */
 export const URGENT = 2.5;
-
-export interface Point {
-  x: number;
-  y: number;
-}
-
-/** A track's two ends, on the edges of the map, and how many trains must be across before it opens. */
-interface Line {
-  a: Point;
-  b: Point;
-  opensAt: number;
-}
-
-const LINES: readonly Line[] = [
-  { a: { x: 0, y: 150 }, b: { x: WORLD_W, y: 150 }, opensAt: 0 },
-  { a: { x: 120, y: 0 }, b: { x: 120, y: WORLD_H }, opensAt: 0 },
-  { a: { x: 0, y: 330 }, b: { x: WORLD_W, y: 330 }, opensAt: 0 },
-  { a: { x: 250, y: 0 }, b: { x: 250, y: WORLD_H }, opensAt: 6 },
-  { a: { x: 0, y: 410 }, b: { x: WORLD_W, y: 70 }, opensAt: 18 },
-  { a: { x: 0, y: 240 }, b: { x: WORLD_W, y: 240 }, opensAt: 40 },
-];
-export const TRACKS = LINES.length;
-
-/** A track as this run has it: where trains come in, which way they go, and how long it is. */
-export interface Track {
-  from: Point;
-  to: Point;
-  /** The way trains go: one unit long. */
-  dir: Point;
-  length: number;
-  opensAt: number;
-}
 
 export type TrainKind = 'shunter' | 'local' | 'express' | 'freight';
 
@@ -114,7 +86,9 @@ export interface StopState {
   t: number;
   /** Time since the page opened, in ms, for things that just move. */
   clock: number;
-  tracks: Track[];
+  map: ConductorMap;
+  /** Which tracks run from their last point to their first. */
+  flips: boolean[];
   /** How many of the tracks are open, from the first. */
   open: number;
   trains: Train[];
@@ -137,22 +111,18 @@ export const paceAt = (score: number) => 1 + 0.25 * heat(score);
 /** The shortest time there can ever be between two trains, in seconds (the leaderboard's check uses it). */
 export const MIN_SPAWN_GAP = (2.4 - 1.25) * 0.8;
 
-export function newRun(seed: number): StopState {
-  const s: StopState = { seed, phase: 'ready', t: 0, clock: 0, tracks: [], open: 0, trains: [], nextId: 1, nextIn: 0.2, score: 0, crash: null, events: [], acc: 0 };
+export function newRun(map: ConductorMap, seed: number): StopState {
+  const s: StopState = { seed, phase: 'ready', t: 0, clock: 0, map, flips: [], open: 0, trains: [], nextId: 1, nextIn: 0.2, score: 0, crash: null, events: [], acc: 0 };
   const dice = new Dice(s);
-  s.tracks = LINES.map((l) => {
-    const [from, to] = dice.chance(0.5) ? [l.a, l.b] : [l.b, l.a];
-    const length = Math.hypot(to.x - from.x, to.y - from.y);
-    return { from, to, length, dir: { x: (to.x - from.x) / length, y: (to.y - from.y) / length }, opensAt: l.opensAt };
-  });
-  s.open = openAt(0);
+  s.flips = MAPS[map].lines.map(() => dice.chance(0.5));
+  s.open = openAt(map, 0);
   return s;
 }
 
-const openAt = (score: number) => LINES.filter((l) => l.opensAt <= score).length;
+const openAt = (map: ConductorMap, score: number) => MAPS[map].lines.filter((l) => l.opensAt <= score).length;
 
-/** The place `d` along a track. */
-export const pointAt = (t: Track, d: number): Point => ({ x: t.from.x + t.dir.x * d, y: t.from.y + t.dir.y * d });
+/** A track of this run, from where its trains come in. */
+export const trackOf = (s: Pick<StopState, 'map' | 'flips'>, track: number): Path => pathOf(s.map, track, s.flips[track]!);
 
 export const tailOf = (t: Pick<Train, 'head' | 'len'>) => t.head - t.len;
 
@@ -186,12 +156,15 @@ export function boost(s: StopState, id: number): boolean {
 
 /** How far a point is from a train's body: the part of it on the map. */
 export function distanceTo(s: StopState, t: Train, p: Point): number {
-  const track = s.tracks[t.track]!;
-  const along = (p.x - track.from.x) * track.dir.x + (p.y - track.from.y) * track.dir.y;
+  const track = trackOf(s, t.track);
   // A waiting train is mostly off the map, so the track just ahead of its nose counts as it too.
-  const front = t.state === 'going' ? t.head : t.head + 24;
-  const on = pointAt(track, Math.max(Math.max(0, tailOf(t)), Math.min(front, along)));
-  return Math.hypot(p.x - on.x, p.y - on.y);
+  const front = Math.min(track.length, t.state === 'going' ? t.head : t.head + 24);
+  let best = Infinity;
+  for (let d = Math.max(0, tailOf(t)); ; d = Math.min(front, d + 5)) {
+    const on = pointAt(track, d);
+    best = Math.min(best, Math.hypot(p.x - on.x, p.y - on.y));
+    if (d >= front) return best;
+  }
 }
 
 /** The train a finger at `p` means: the nearest within `reach`, of those `wanted` says yes to. */
@@ -234,12 +207,12 @@ function tick(s: StopState, dt: number) {
   }
 
   s.trains = s.trains.filter((t) => {
-    if (tailOf(t) < s.tracks[t.track]!.length) return true;
+    if (tailOf(t) < trackOf(s, t.track).length) return true;
     s.score += 1;
     s.events.push({ type: 'across', track: t.track, kind: t.kind });
     return false;
   });
-  const open = openAt(s.score);
+  const open = openAt(s.map, s.score);
   while (s.open < open) s.events.push({ type: 'opened', track: s.open++ });
 }
 
@@ -316,59 +289,65 @@ function kindFor(score: number, r: number): TrainKind {
   return 'local';
 }
 
-/** Where two tracks cross: how far along each, or null if they don't on the map. */
-export function crossing(a: Track, b: Track): { a: number; b: number; at: Point } | null {
-  const det = a.dir.x * b.dir.y - a.dir.y * b.dir.x;
-  if (Math.abs(det) < 1e-6) return null;
-  const dx = b.from.x - a.from.x;
-  const dy = b.from.y - a.from.y;
-  const da = (dx * b.dir.y - dy * b.dir.x) / det;
-  const db = (dx * a.dir.y - dy * a.dir.x) / det;
-  if (da < 0 || da > a.length || db < 0 || db > b.length) return null;
-  return { a: da, b: db, at: pointAt(a, da) };
+/** A train's car: the middle of its box, which way it points, and how far along the track it is. */
+export interface Car {
+  x: number;
+  y: number;
+  dir: Point;
+  d: number;
 }
 
-/** Only this much of each train either side of a crossing can touch the other. */
-const NEAR = 45;
+/** Each car of a train, the engine first. */
+export function carsOf(s: Pick<StopState, 'map' | 'flips'>, t: Pick<Train, 'track' | 'head' | 'cars'>): Car[] {
+  const track = trackOf(s, t.track);
+  return Array.from({ length: t.cars }, (_, i) => {
+    const d = t.head - CAR_LEN / 2 - i * (CAR_LEN + CAR_GAP);
+    return { ...pointAt(track, d), dir: dirAt(track, d), d };
+  });
+}
+
+const onMap = (c: Car) => c.x > 0 && c.x < WORLD_W && c.y > 0 && c.y < WORLD_H;
 
 function findCrash(s: StopState): StopState['crash'] {
+  const decks = decksOf(s.map, s.flips);
+  const cars = s.trains.map((t) => (t.head > 0 ? carsOf(s, t).filter(onMap) : []));
   for (let i = 0; i < s.trains.length; i++) {
     for (let j = i + 1; j < s.trains.length; j++) {
       const [a, b] = [s.trains[i]!, s.trains[j]!];
       if (a.track === b.track) continue;
-      const x = crossing(s.tracks[a.track]!, s.tracks[b.track]!);
-      if (x && touching(s, a, b, x)) return { at: x.at, trains: [a.id, b.id] };
+      const over = decks.filter((d) => (d.over === a.track && d.under === b.track) || (d.over === b.track && d.under === a.track));
+      for (const p of cars[i]!) {
+        for (const q of cars[j]!) {
+          if (Math.abs(p.x - q.x) > 32 || Math.abs(p.y - q.y) > 32) continue;
+          // One's on a bridge over the other.
+          if (over.some((d) => Math.abs((d.over === a.track ? p : q).d - d.d) < DECK)) continue;
+          if (touching(p, q)) return { at: { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }, trains: [a.id, b.id] };
+        }
+      }
     }
   }
   return null;
 }
 
-/** Whether two trains' bodies overlap at the crossing `x`: two thin boxes at an angle. */
-function touching(s: StopState, a: Train, b: Train, x: { a: number; b: number }): boolean {
-  const [a0, a1] = [Math.max(tailOf(a), x.a - NEAR), Math.min(a.head, x.a + NEAR)];
-  const [b0, b1] = [Math.max(tailOf(b), x.b - NEAR), Math.min(b.head, x.b + NEAR)];
-  if (a0 >= a1 || b0 >= b1) return false;
-  const [ta, tb] = [s.tracks[a.track]!, s.tracks[b.track]!];
-  const [ca, cb] = [pointAt(ta, (a0 + a1) / 2), pointAt(tb, (b0 + b1) / 2)];
-  const [ha, hb] = [(a1 - a0) / 2, (b1 - b0) / 2];
-  const d = { x: cb.x - ca.x, y: cb.y - ca.y };
-  // They're apart if any side's direction has a gap between them.
-  for (const n of [ta.dir, { x: -ta.dir.y, y: ta.dir.x }, tb.dir, { x: -tb.dir.y, y: tb.dir.x }]) {
-    const reach = (dir: Point, half: number) => half * Math.abs(dir.x * n.x + dir.y * n.y) + HALF_W * Math.abs(-dir.y * n.x + dir.x * n.y);
-    if (Math.abs(d.x * n.x + d.y * n.y) >= reach(ta.dir, ha) + reach(tb.dir, hb)) return false;
-  }
-  return true;
+/** Whether two cars' boxes overlap: they're apart if any side's direction has a gap between them. */
+function touching(a: Car, b: Car): boolean {
+  const reach = (c: Car, nx: number, ny: number) => (CAR_LEN / 2) * Math.abs(c.dir.x * nx + c.dir.y * ny) + HALF_W * Math.abs(-c.dir.y * nx + c.dir.x * ny);
+  const apart = (nx: number, ny: number) => Math.abs((b.x - a.x) * nx + (b.y - a.y) * ny) >= reach(a, nx, ny) + reach(b, nx, ny);
+  return !(apart(a.dir.x, a.dir.y) || apart(-a.dir.y, a.dir.x) || apart(b.dir.x, b.dir.y) || apart(-b.dir.y, b.dir.x));
 }
 
-/** Whether nothing would crash in the next `seconds` if nobody touched anything. For the tests' bot. */
-export function clearFor(s: StopState, seconds: number, first?: (copy: StopState) => void): boolean {
+/**
+ * How many seconds until something crashes if nobody touches anything more, looking at most
+ * `seconds` ahead, after `first`. For the tests' bot.
+ */
+export function clearTime(s: StopState, seconds: number, first?: (copy: StopState) => void): number {
   const copy = structuredClone(s);
   copy.nextIn = Infinity;
   first?.(copy);
   // Coarser steps than a real run: it only has to look ahead.
-  for (let t = 0; t < seconds; t += 1 / 30) {
-    tick(copy, 1 / 30);
-    if (copy.phase === 'over') return false;
+  for (let t = 0; t < seconds && copy.trains.length; t += 1 / 20) {
+    tick(copy, 1 / 20);
+    if (copy.phase === 'over') return t;
   }
-  return true;
+  return seconds;
 }

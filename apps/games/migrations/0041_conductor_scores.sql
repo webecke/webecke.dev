@@ -1,10 +1,12 @@
 -- Conductor's leaderboard: each signed-in person's best run on each day, the same shape
 -- as the other arcade games' (arcade_scores). That table only takes the games it names,
 -- and letting another in means making it again, so Conductor gets a table of its own.
+-- `game` is the map (conductor-meadow, conductor-mesa…): each has its own leaderboard, and a
+-- new map needs no migration.
 -- Nothing already saved changes.
 create table conductor_scores (
   user_id text not null,
-  game text not null check (game in ('conductor')),
+  game text not null check (game like 'conductor-%'),
   day text not null,
   score integer not null check (score >= 0),
   reached integer not null check (reached >= 0),

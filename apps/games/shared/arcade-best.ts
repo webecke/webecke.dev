@@ -22,7 +22,11 @@ export const BEST_SAVES = {
   buzzybee: 'buzzybee-best',
   puppatch: 'puppatch-best',
   turkeytrot: 'turkeytrot-best',
-  conductor: 'conductor-best',
+  'conductor-meadow': 'conductor-meadow-best',
+  'conductor-mesa': 'conductor-mesa-best',
+  'conductor-harbor': 'conductor-harbor-best',
+  'conductor-spiral': 'conductor-spiral-best',
+  'conductor-central': 'conductor-central-best',
 } as const satisfies Partial<Record<ArcadeGame, SaveId>>;
 
 export type BestGame = keyof typeof BEST_SAVES;

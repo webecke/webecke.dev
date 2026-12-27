@@ -1,11 +1,15 @@
 // Conductor: the tracks, sending and speeding up trains, crashes, the queue, and its leaderboard.
 import type { WebeckeUser } from '@webecke/sdk';
 import { describe, expect, it } from 'vitest';
-import { plausible, reachedLabel } from '../shared/arcade';
-import { BOOST, GAP, STEP_MS, STOP_AT, TRACKS, boost, clearFor, crossing, distanceTo, lengthOf, newRun, pointAt, send, start, step, tailOf, trainNear, waitLeft, type StopEvent, type StopState, type Train } from '../shared/conductor';
+import { CONDUCTOR_MAPS, plausible, reachedLabel, type ConductorMap } from '../shared/arcade';
+import { DECK, MAPS, crossings, decksOf, pathOf } from '../shared/conductor-maps';
+import { BOOST, GAP, STEP_MS, STOP_AT, WORLD_H, WORLD_W, boost, clearTime, distanceTo, lengthOf, newRun as newRunOn, pointAt, send, start, step, tailOf, trackOf, trainNear, waitLeft, type StopEvent, type StopState, type Train } from '../shared/conductor';
 import type { Env } from '../worker/env';
 import { routeApi } from '../worker/games';
 import { testDb } from './d1';
+
+/** The simplest map to put trains on: straight lines, two of them (4 and 5) crossing on a bridge. */
+const newRun = (seed: number) => newRunOn('central', seed);
 
 /** Steps on by `seconds`, collecting what happened. */
 function run(s: StopState, seconds: number): StopEvent[] {
@@ -28,50 +32,105 @@ function put(s: StopState, track: number, more: Partial<Train> = {}): Train {
 }
 
 /**
- * Plays like a careful person: ten looks a second, and one thing at each. It sends the train
- * that's waited longest if the way looks clear (fast if only that works), and if two trains
- * already going are about to meet, it speeds one up.
+ * Plays like a careful person: five looks a second, and one thing at each. It sends the train
+ * that's waited longest if the way looks clear (fast if only that works). If a crash is coming,
+ * it does whatever puts it off longest.
  */
-function bot(seed: number, max: number): StopState {
-  const s = newRun(seed);
+function bot(map: ConductorMap, seed: number, max: number): StopState {
+  const s = newRunOn(map, seed);
+  const AHEAD = 10;
   start(s);
   while (s.phase === 'play' && s.score < max) {
-    run(s, 0.1);
-    const alone = clearFor(s, 5);
+    run(s, 0.2);
     const waiting = s.trains.filter((t) => t.state === 'waiting').sort((a, b) => waitLeft(a) - waitLeft(b));
-    if (!alone) {
-      const fix = s.trains.find((t) => t.head > 0 && !t.boosted && clearFor(s, 5, (c) => boost(c, t.id))) ?? null;
-      if (fix) boost(s, fix.id);
-      else {
-        const go = waiting.find((t) => clearFor(s, 5, (c) => send(c, t.id)));
-        if (go) send(s, go.id);
-      }
-      continue;
+    const moves = [
+      ...waiting.flatMap((t) => [(c: StopState) => send(c, t.id), (c: StopState) => boost(c, t.id)]),
+      ...s.trains.filter((t) => t.state === 'going' && !t.boosted).map((t) => (c: StopState) => boost(c, t.id)),
+    ];
+    const now = clearTime(s, AHEAD);
+    let best: { move: (c: StopState) => boolean; time: number } | null = null;
+    for (const move of now === AHEAD ? moves.slice(0, waiting.length * 2) : moves) {
+      const time = clearTime(s, AHEAD, move);
+      if (time > (best?.time ?? (now === AHEAD ? AHEAD - 1e-9 : now + 0.5))) best = { move, time };
+      if (time === AHEAD) break;
     }
-    for (const t of waiting) {
-      if (clearFor(s, 5, (c) => send(c, t.id))) send(s, t.id);
-      else if (clearFor(s, 5, (c) => boost(c, t.id))) boost(s, t.id);
-      else continue;
-      break;
-    }
+    best?.move(s);
   }
   return s;
 }
 
 describe('Conductor', () => {
-  it('crosses its tracks well inside the map, with room to tap between the ends', () => {
-    for (let seed = 1; seed < 20; seed++) {
-      const { tracks } = newRun(seed);
-      expect(tracks).toHaveLength(TRACKS);
-      for (const [i, a] of tracks.entries()) {
-        for (const b of tracks.slice(i + 1)) {
-          const x = crossing(a, b);
-          // A waiting train's nose never reaches a crossing.
-          if (x) for (const d of [x.a, x.b]) expect(d).toBeGreaterThan(STOP_AT + 30);
-          expect(Math.hypot(a.from.x - b.from.x, a.from.y - b.from.y)).toBeGreaterThan(60);
+  it.each(CONDUCTOR_MAPS)('has a fair map in %s', (id) => {
+    const map = MAPS[id];
+    const paths = map.lines.map((_, i) => pathOf(id, i, false));
+    const ends = paths.flatMap((p) => [p.points[0]!, p.points.at(-1)!]);
+    for (const [i, a] of ends.entries()) {
+      expect(a.x === 0 || a.x === WORLD_W || a.y === 0 || a.y === WORLD_H).toBe(true);
+      for (const b of ends.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.y - b.y), `ends at ${a.x},${a.y} and ${b.x},${b.y}`).toBeGreaterThanOrEqual(65);
+    }
+    for (const [i, a] of paths.entries()) {
+      // No bend a train couldn't take: under 5 degrees every 3 units is a curve 35 or more round.
+      for (let k = 1; k < a.dirs.length; k++) expect(a.dirs[k]!.x * a.dirs[k - 1]!.x + a.dirs[k]!.y * a.dirs[k - 1]!.y, `bend in ${i}`).toBeGreaterThan(Math.cos((5 * Math.PI) / 180));
+      for (const [j, b] of paths.entries()) {
+        if (j < i) continue;
+        const found = crossings(a, b);
+        if (i === j) expect(found.length, `${i} crossing itself`).toBe(map.bridges.filter((br) => br.over === i && br.under === i).length);
+        for (const x of found) {
+          const where = `${i} and ${j} at ${Math.round(x.at.x)},${Math.round(x.at.y)}`;
+          expect(x.angle, where).toBeGreaterThan(40);
+          for (const d of [x.a, a.length - x.a, x.b, b.length - x.b]) expect(d, where).toBeGreaterThan(STOP_AT + 28);
+          for (const [hx, hy, w, h] of map.hills) expect(Math.hypot((x.at.x - hx) / (w + 12), (x.at.y - hy) / (h + 12)), `${where} in a hill`).toBeGreaterThan(1);
+        }
+        // Tracks only come close where they cross.
+        for (const [k, p] of a.points.entries()) {
+          if (found.some((x) => Math.hypot(p.x - x.at.x, p.y - x.at.y) < 45)) continue;
+          for (const [m, q] of b.points.entries()) if (i !== j || Math.abs(k - m) > 20) if (Math.hypot(p.x - q.x, p.y - q.y) < 26) expect.fail(`${i} and ${j} brush at ${Math.round(p.x)},${Math.round(p.y)}`);
         }
       }
     }
+  });
+
+  it.each(CONDUCTOR_MAPS)('hides no crossing under a bridge in %s', (id) => {
+    const map = MAPS[id];
+    const paths = map.lines.map((_, i) => pathOf(id, i, false));
+    for (const deck of decksOf(id, map.lines.map(() => false))) {
+      for (const [i, a] of paths.entries()) {
+        for (const [j, b] of paths.entries()) {
+          if (j <= i || (deck.over !== deck.under && [i, j].includes(deck.over) && [i, j].includes(deck.under))) continue;
+          for (const x of crossings(a, b)) {
+            const nearest = Math.min(...paths[deck.over]!.points.filter((_, k) => Math.abs(k * 3 - deck.d) < DECK).map((p) => Math.hypot(p.x - x.at.x, p.y - x.at.y)));
+            expect(nearest, `${i} and ${j}`).toBeGreaterThan(14);
+          }
+        }
+      }
+    }
+  });
+
+  it('keeps trains apart on a bridge, and a loop’s bridge on the same end whichever way it runs', () => {
+    for (const id of CONDUCTOR_MAPS) {
+      for (const br of MAPS[id].bridges) {
+        const none = MAPS[id].lines.map(() => false);
+        const at = (flips: boolean[]) => {
+          const [deck] = decksOf(id, flips);
+          return pointAt(pathOf(id, br.over, flips[br.over]!), deck!.d);
+        };
+        const [a, b] = [at(none), at(none.map(() => true))];
+        expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeLessThan(1);
+      }
+    }
+    const loop = MAPS.spiral.lines.map(() => false);
+    const flipped = loop.map(() => true);
+    expect(decksOf('spiral', loop)[0]!.d).toBeCloseTo(pathOf('spiral', 0, true).length - decksOf('spiral', flipped)[0]!.d, 0);
+
+    // Two trains reaching the bridge together: fine there, a crash without it.
+    const s = quiet();
+    s.open = 7;
+    const [x] = crossings(trackOf(s, 4), trackOf(s, 5));
+    put(s, 4, { state: 'going', v: 100, head: x!.a - 30 });
+    put(s, 5, { state: 'going', v: 100, head: x!.b - 30 });
+    run(s, 1);
+    expect(s.phase).toBe('play');
+    expect(DECK).toBeGreaterThan(30);
   });
 
   it('rolls trains up to the edge, where they wait for you', () => {
@@ -119,14 +178,16 @@ describe('Conductor', () => {
   });
 
   it('ends the run when two trains meet at a crossing, and only then', () => {
-    const at = crossing(quiet().tracks[0]!, quiet().tracks[1]!)!;
+    const at = crossings(trackOf(quiet(), 0), trackOf(quiet(), 1))[0]!;
     // Both noses reach the crossing together.
     const s = quiet();
     put(s, 0, { state: 'going', v: 100, head: at.a - 60 });
     put(s, 1, { state: 'going', v: 100, head: at.b - 60 });
     const events = run(s, 1);
     expect(s.phase).toBe('over');
-    expect(events.at(-1)).toEqual({ type: 'crash', at: { x: 120, y: 150 } });
+    const crash = events.at(-1) as Extract<StopEvent, { type: 'crash' }>;
+    expect(crash.type).toBe('crash');
+    expect(Math.hypot(crash.at.x - at.at.x, crash.at.y - at.at.y)).toBeLessThan(20);
     expect(send(s, 1)).toBe(false);
     // The second comes once the first's tail is by.
     const ok = quiet();
@@ -153,59 +214,59 @@ describe('Conductor', () => {
     const s = quiet();
     const a = put(s, 0);
     const b = put(s, 2, { state: 'going', head: 200 });
-    const nose = pointAt(s.tracks[0]!, STOP_AT);
+    const nose = pointAt(trackOf(s, 0), STOP_AT);
     expect(trainNear(s, { x: nose.x, y: nose.y + 20 }, 40)).toBe(a);
     expect(trainNear(s, { x: nose.x, y: nose.y + 20 }, 10)).toBeNull();
-    expect(distanceTo(s, b, pointAt(s.tracks[2]!, 150))).toBeCloseTo(0);
-    expect(trainNear(s, pointAt(s.tracks[2]!, 150), 40, (t) => t.state === 'waiting')).toBeNull();
+    expect(distanceTo(s, b, pointAt(trackOf(s, 2), 150))).toBeLessThan(3);
+    expect(trainNear(s, pointAt(trackOf(s, 2), 150), 40, (t) => t.state === 'waiting')).toBeNull();
   });
 
   it('opens more tracks as trains get across', () => {
     const s = quiet();
     expect(s.open).toBe(3);
-    s.score = 5;
+    s.score = 3;
     put(s, 0, { state: 'going', head: 430, v: 100 });
     expect(run(s, 1)).toEqual([{ type: 'across', track: 0, kind: 'local' }, { type: 'opened', track: 3 }]);
     s.score = 39;
     put(s, 0, { state: 'going', head: 430, v: 100 });
     run(s, 1);
-    expect(s.open).toBe(TRACKS);
+    expect(s.open).toBe(MAPS.central.lines.length);
   });
 
   it('plays the same run from the same seed and taps', () => {
-    const [a, b] = [bot(8, 15), bot(8, 15)];
+    const [a, b] = [bot('spiral', 8, 15), bot('spiral', 8, 15)];
     expect(a).toEqual(b);
   });
 
-  it('can be played a long way by someone careful, and not far by someone who does nothing', () => {
-    const played = [1, 2, 3, 4, 5, 6].map((seed) => bot(seed, 80).score).sort((a, b) => a - b);
+  it.each(CONDUCTOR_MAPS)('in %s, can be played a long way by someone careful, and not far by someone who does nothing', (map) => {
+    const played = [1, 2, 3, 4, 5, 6].map((seed) => bot(map, seed, 60).score).sort((a, b) => a - b);
     const idle = Array.from({ length: 20 }, (_, i) => {
-      const s = newRun(i + 1);
+      const s = newRunOn(map, i + 1);
       start(s);
       while (s.phase === 'play' && s.t < 600_000) run(s, 1);
       return s.score;
     }).sort((a, b) => a - b);
-    if (process.env.SHOW) console.log({ played, idle });
+    if (process.env.SHOW) console.log(map, { played, idle });
     expect(played[2]).toBeGreaterThanOrEqual(40);
     expect(played[2]).toBeGreaterThan(idle[10]! * 3);
   }, 120_000);
 
   it('only takes believable runs on the leaderboard', () => {
-    expect(plausible('conductor', 0, 0, 3)).toBe(true);
-    expect(plausible('conductor', 30, 30, 60)).toBe(true);
-    expect(plausible('conductor', 30, 29, 60)).toBe(false);
-    expect(plausible('conductor', 300, 300, 60)).toBe(false);
-    const s = bot(2, 60);
-    expect(plausible('conductor', s.score, s.score, Math.round(s.t / 1000))).toBe(true);
-    expect(reachedLabel('conductor', 1)).toBe('1 train');
-    expect(reachedLabel('conductor', 12)).toBe('12 trains');
+    expect(plausible('conductor-mesa', 0, 0, 3)).toBe(true);
+    expect(plausible('conductor-mesa', 30, 30, 60)).toBe(true);
+    expect(plausible('conductor-mesa', 30, 29, 60)).toBe(false);
+    expect(plausible('conductor-mesa', 300, 300, 60)).toBe(false);
+    const s = bot('mesa', 2, 60);
+    expect(plausible('conductor-mesa', s.score, s.score, Math.round(s.t / 1000))).toBe(true);
+    expect(reachedLabel('conductor-mesa', 1)).toBe('1 train');
+    expect(reachedLabel('conductor-mesa', 12)).toBe('12 trains');
   }, 60_000);
 });
 
 const ann = { id: 'dev:ann@example.com', name: 'ann', email: 'ann@example.com', picture: null, groups: [], role: 'member' } as unknown as WebeckeUser;
 
 describe("Conductor's leaderboard", () => {
-  it('keeps its runs in a table of its own', async () => {
+  it('keeps each map’s runs apart, in a table of its own', async () => {
     const { db, raw } = testDb();
     const env = { DB: db } as unknown as Env;
     const day = new Date().toISOString().slice(0, 10);
@@ -214,12 +275,16 @@ describe("Conductor's leaderboard", () => {
       const res = await routeApi(new Request(`https://games.webecke.dev/api/conductor/${path}`, init), env, user, new Date());
       return { status: res.status, body: (await res.json()) as Record<string, unknown> };
     };
-    expect((await call(null, 'boards/best')).status).toBe(401);
-    expect(await call(ann, 'scores', { day, score: 42, reached: 42, seconds: 90 })).toMatchObject({ status: 200, body: { counted: true } });
-    expect(await call(ann, 'scores', { day, score: 30, reached: 30, seconds: 60 })).toMatchObject({ status: 200, body: { counted: false, reason: 'lower' } });
-    expect((await call(ann, 'scores', { day, score: 9000, reached: 9000, seconds: 25 })).status).toBe(400);
-    expect((await call(ann, 'boards/best')).status).toBe(200);
-    expect(raw.prepare('select user_id, game, score from conductor_scores').all()).toEqual([{ user_id: ann.id, game: 'conductor', score: 42 }]);
+    expect((await call(null, 'mesa/boards/best')).status).toBe(401);
+    expect(await call(ann, 'mesa/scores', { day, score: 42, reached: 42, seconds: 90 })).toMatchObject({ status: 200, body: { counted: true } });
+    expect(await call(ann, 'mesa/scores', { day, score: 30, reached: 30, seconds: 60 })).toMatchObject({ status: 200, body: { counted: false, reason: 'lower' } });
+    expect((await call(ann, 'mesa/scores', { day, score: 9000, reached: 9000, seconds: 25 })).status).toBe(400);
+    expect((await call(ann, 'mesa/boards/best')).status).toBe(200);
+    expect(await call(ann, 'harbor/scores', { day, score: 7, reached: 7, seconds: 20 })).toMatchObject({ status: 200, body: { counted: true } });
+    expect(await call(ann, 'mesa/boards/best')).toMatchObject({ body: { me: { score: 42 } } });
+    expect(await call(ann, 'harbor/boards/best')).toMatchObject({ body: { me: { score: 7 } } });
+    for (const path of ['boards/best', 'nowhere/boards/best', 'toString/boards/best']) expect((await call(ann, path)).status).toBe(404);
+    expect(raw.prepare('select user_id, game, score from conductor_scores order by score').all()).toEqual([{ user_id: ann.id, game: 'conductor-harbor', score: 7 }, { user_id: ann.id, game: 'conductor-mesa', score: 42 }]);
     expect(raw.prepare('select count(*) as n from arcade_scores').get()).toEqual({ n: 0 });
   });
 });

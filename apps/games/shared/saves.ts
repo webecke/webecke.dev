@@ -18,7 +18,7 @@
  */
 
 /** Every save, by its id in the API (`/api/saves/<id>`) and the database. */
-export const SAVE_IDS = ['gatecrash', 'chalice-record', 'ember-record', 'beacon', 'pulse-bests', 'weave', 'lowstar', 'rounds-progress', 'rounds-custom', 'maki', 'dash-best', 'parry-best', 'slinger-best', 'tiles-best', 'buzzybee-best', 'puppatch-best', 'turkeytrot-best', 'conductor-best', 'waddle-progress', 'birdle-days', 'gemnook', 'wordwood', 'ninefold', 'favorites', 'nightshift', 'bannerfall', 'gambit', 'tutorials-seen'] as const;
+export const SAVE_IDS = ['gatecrash', 'chalice-record', 'ember-record', 'beacon', 'pulse-bests', 'weave', 'lowstar', 'rounds-progress', 'rounds-custom', 'maki', 'dash-best', 'parry-best', 'slinger-best', 'tiles-best', 'buzzybee-best', 'puppatch-best', 'turkeytrot-best', 'conductor-meadow-best', 'conductor-mesa-best', 'conductor-harbor-best', 'conductor-spiral-best', 'conductor-central-best', 'waddle-progress', 'birdle-days', 'gemnook', 'wordwood', 'ninefold', 'favorites', 'nightshift', 'bannerfall', 'gambit', 'tutorials-seen'] as const;
 export type SaveId = (typeof SAVE_IDS)[number];
 
 export const isSaveId = (v: unknown): v is SaveId => typeof v === 'string' && (SAVE_IDS as readonly string[]).includes(v);
@@ -46,7 +46,11 @@ export const SAVE_KEYS: Record<SaveId, string> = {
   'buzzybee-best': 'games:buzzybee:v1:best',
   'puppatch-best': 'games:puppatch:v1:best',
   'turkeytrot-best': 'games:turkeytrot:v1:best',
-  'conductor-best': 'games:conductor:v1:best',
+  'conductor-meadow-best': 'games:conductor-meadow:v1:best',
+  'conductor-mesa-best': 'games:conductor-mesa:v1:best',
+  'conductor-harbor-best': 'games:conductor-harbor:v1:best',
+  'conductor-spiral-best': 'games:conductor-spiral:v1:best',
+  'conductor-central-best': 'games:conductor-central:v1:best',
   'waddle-progress': 'games:waddle:v1:progress',
   'birdle-days': 'games:birdle:v1:days',
   gemnook: 'games:gemnook:v1',

@@ -42,7 +42,8 @@ describe('addresses', () => {
     expect(await call('/api/waddle/boards/furthest')).toMatchObject({ status: 200, body: { board: 'furthest' } });
     expect(await call('/api/wordwood/boards/furthest')).toMatchObject({ status: 200, body: { board: 'furthest' } });
     expect(await call('/api/birdle/boards/wins')).toMatchObject({ status: 200, body: { board: 'wins' } });
-    for (const game of gamesOfType('arcade').filter((g) => g !== 'pulse' && g !== 'starslice' && g !== 'beacon' && g !== 'gatecrash' && g !== 'nightshift')) expect(await call(`/api/${game}/boards/best`)).toMatchObject({ status: 200, body: { board: 'best' } });
+    for (const game of gamesOfType('arcade').filter((g) => g !== 'pulse' && g !== 'starslice' && g !== 'beacon' && g !== 'gatecrash' && g !== 'nightshift' && g !== 'conductor')) expect(await call(`/api/${game}/boards/best`)).toMatchObject({ status: 200, body: { board: 'best' } });
+    expect(await call('/api/conductor/meadow/boards/best')).toMatchObject({ status: 200, body: { board: 'best' } });
     expect((await call('/api/chess/games')).status).toBe(200);
     expect((await call('/api/tack/records')).status).toBe(200);
     expect((await call('/api/mafia/records')).status).toBe(200);

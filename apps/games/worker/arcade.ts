@@ -12,7 +12,7 @@
  * before to the day after, as Waddles' and Birdle's do.
  */
 import type { WebeckeUser } from '@webecke/sdk';
-import { parseArcadeBoard, plausible, type ArcadeEntry, type ArcadeGame, type ArcadeResult } from '../shared/arcade';
+import { arcadePath, parseArcadeBoard, plausible, type ArcadeEntry, type ArcadeGame, type ArcadeResult } from '../shared/arcade';
 import { dailyIsOpen, isDay, playedAtFrom } from '../shared/boards';
 import { rankOf, readBoard, type Ranking } from './boards';
 import type { Env } from './env';
@@ -22,7 +22,7 @@ export async function handleArcade(game: ArcadeGame, request: Request, env: Env,
   const { pathname } = new URL(request.url);
   if (!user) return fail('Sign in to see the leaderboards.', 401);
 
-  if (pathname === `/api/${game}/scores` && request.method === 'POST') {
+  if (pathname === `/api/${arcadePath(game)}/scores` && request.method === 'POST') {
     const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
     // Pages say which game in the body too: it has to be this one.
     if (!body || (body.game !== undefined && body.game !== game)) return bad('Which game was it?');
@@ -51,7 +51,7 @@ export async function handleArcade(game: ArcadeGame, request: Request, env: Env,
     return json(out);
   }
 
-  const board = pathname.startsWith(`/api/${game}/boards/`) ? pathname.slice(`/api/${game}/boards/`.length) : null;
+  const board = pathname.startsWith(`/api/${arcadePath(game)}/boards/`) ? pathname.slice(`/api/${arcadePath(game)}/boards/`.length) : null;
   if (board && !board.includes('/') && request.method === 'GET') {
     const name = decodeURIComponent(board);
     const which = parseArcadeBoard(name);
@@ -63,7 +63,7 @@ export async function handleArcade(game: ArcadeGame, request: Request, env: Env,
 }
 
 /** Buzzy Bee, Puppy Patch, Turkey Trot and Conductor keep their runs in tables of their own (migrations/0021, 0033, 0040, 0041). */
-const table = (game: ArcadeGame) => (game === 'buzzybee' ? 'buzzybee_scores' : game === 'puppatch' ? 'puppatch_scores' : game === 'turkeytrot' ? 'turkeytrot_scores' : game === 'conductor' ? 'conductor_scores' : 'arcade_scores');
+const table = (game: ArcadeGame) => (game === 'buzzybee' ? 'buzzybee_scores' : game === 'puppatch' ? 'puppatch_scores' : game === 'turkeytrot' ? 'turkeytrot_scores' : game.startsWith('conductor-') ? 'conductor_scores' : 'arcade_scores');
 
 type Which = { kind: 'best' } | { kind: 'daily'; day: string };
 type Row = { userId: string; score: number; reached: number; seconds: number; rank: number };

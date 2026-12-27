@@ -28,7 +28,8 @@
  *                  /royale/<CODE>(/tv)  an old party mode link: goes to wherever the code is now
  *         /rangriot  Rang Riot;  /rangriot/play  a match on this screen;  /rangriot/<CODE>(/tv)  old party mode links, forwarded
  *         /weave  Spellweave's map of levels;  /weave/<n>  level n;  /weave/leaderboard(/stars|/score)  its leaderboards
- *         /dash, /parry, /slinger, /tiles, /buzzybee, /turkeytrot, /conductor  the arcade games: Dungeon Dash, Parry, Spell Slinger, Tiles, Buzzy Bee, Turkey Trot, Conductor;
+ *         /conductor             Conductor's maps;  /conductor/<map>  playing one;  /conductor/<map>/leaderboard(/today)
+ *         /dash, /parry, /slinger, /tiles, /buzzybee, /turkeytrot  the arcade games: Dungeon Dash, Parry, Spell Slinger, Tiles, Buzzy Bee, Turkey Trot;
  *         /<game>/leaderboard(/today)  their leaderboards, all time and today (/best is all time too)
  *         /questions  36 Questions: the packs and your game so far;  /questions/make  make your own deck;
  *                     /questions/play  the game on this phone
@@ -87,7 +88,7 @@ import { LeaderboardPage } from './games/waddle/LeaderboardPage';
 import { isDay, today } from '../shared/boards';
 import { dailyRound, levelRound } from './games/waddle/levels';
 import { loadProgress } from './games/waddle/storage';
-import type { ArcadeGame } from '../shared/arcade';
+import { CONDUCTOR_MAPS, conductorGame, type ArcadeGame } from '../shared/arcade';
 import { levelAt } from '../shared/weave-levels';
 import { isLevelNumber as gemnookLevel } from '../shared/gemnook-levels';
 import { isBotId as gambitBot, isTheme as gambitTheme } from '../shared/gambit/names';
@@ -195,6 +196,7 @@ const LowstarHero = lazy(() => import('./games/lowstar/LowstarPages').then((m) =
 const LowstarFight = lazy(() => import('./games/lowstar/LowstarFight').then((m) => ({ default: m.LowstarFight })));
 const BuzzyBeePlay = lazy(() => import('./games/buzzybee/BuzzyBeePlay').then((m) => ({ default: m.BuzzyBeePlay })));
 const ConductorPlay = lazy(() => import('./games/conductor/ConductorPlay').then((m) => ({ default: m.ConductorPlay })));
+const ConductorMaps = lazy(() => import('./games/conductor/ConductorMaps').then((m) => ({ default: m.ConductorMaps })));
 const TurkeyTrotPlay = lazy(() => import('./games/turkeytrot/TurkeyTrotPlay').then((m) => ({ default: m.TurkeyTrotPlay })));
 const PuppatchHome = lazy(() => import('./games/puppatch/PuppatchPages').then((m) => ({ default: m.PuppatchHome })));
 const PuppatchPlay = lazy(() => import('./games/puppatch/PuppatchPages').then((m) => ({ default: m.PuppatchPlay })));
@@ -993,11 +995,27 @@ function Page({ path: asked }: { path: string }) {
         <PuppatchPlay key={path} level={Number(puppatch[1])} />
       </Loading>
     );
-  const arcade = path.match(/^\/(dash|parry|slinger|tiles|buzzybee|turkeytrot|conductor)(\/leaderboard(?:\/(best|today))?)?$/);
+  if (path === '/conductor')
+    return (
+      <Loading>
+        <ConductorMaps />
+      </Loading>
+    );
+  const conductor = path.match(/^\/conductor\/([a-z]+)(\/leaderboard(?:\/(best|today))?)?$/);
+  const railway = CONDUCTOR_MAPS.find((m) => m === conductor?.[1]);
+  if (conductor && railway) {
+    if (conductor[2]) return <ArcadeLeaderboardPage key={railway} game={conductorGame(railway)} board={conductor[3] === 'today' ? 'today' : 'best'} />;
+    return (
+      <Loading>
+        <ConductorPlay key={railway} map={railway} />
+      </Loading>
+    );
+  }
+  const arcade = path.match(/^\/(dash|parry|slinger|tiles|buzzybee|turkeytrot)(\/leaderboard(?:\/(best|today))?)?$/);
   if (arcade) {
     const game = arcade[1] as ArcadeGame;
     if (arcade[2]) return <ArcadeLeaderboardPage key={game} game={game} board={arcade[3] === 'today' ? 'today' : 'best'} />;
-    const Play = { dash: DashPlay, parry: ParryPlay, slinger: SlingerPlay, tiles: TilesPlay, buzzybee: BuzzyBeePlay, turkeytrot: TurkeyTrotPlay, conductor: ConductorPlay }[game as Exclude<ArcadeGame, 'weave' | 'puppatch'>];
+    const Play = { dash: DashPlay, parry: ParryPlay, slinger: SlingerPlay, tiles: TilesPlay, buzzybee: BuzzyBeePlay, turkeytrot: TurkeyTrotPlay }[game as Exclude<ArcadeGame, 'weave' | 'puppatch' | `conductor-${string}`>];
     return (
       <Loading>
         <Play key={game} />

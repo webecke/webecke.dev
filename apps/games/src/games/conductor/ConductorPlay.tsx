@@ -1,5 +1,5 @@
 /**
- * Conductor's page: the railway on a canvas, drawn every frame. The rules are in
+ * A map of Conductor being played: the railway on a canvas, drawn every frame. The rules are in
  * shared/conductor.ts; this runs the clock, draws, and passes your taps in.
  *
  * Tap a waiting train to send it; swipe a train, waiting or going, to make it faster. On a
@@ -9,8 +9,8 @@
 import { Button } from '@webecke/ui';
 import { Volume2, VolumeX } from 'lucide-react';
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
-import { newSeed } from '../../../shared/arcade';
-import { WORLD_H, WORLD_W, boost, newRun, send, start, step, trainNear, type Point, type StopEvent, type StopState, type Train } from '../../../shared/conductor';
+import { conductorGame, newSeed, type ConductorMap } from '../../../shared/arcade';
+import { WORLD_H, WORLD_W, boost, dirAt, newRun, send, start, step, trackOf, trainNear, type Point, type StopEvent, type StopState, type Train } from '../../../shared/conductor';
 import { Fit } from '../../components/PlayFrame';
 import { trackPlay } from '../../plays';
 import { ArcadePage, RunOver, finishRun, useKeys, type FinishedRun } from '../arcade/Arcade';
@@ -35,8 +35,9 @@ const DARK = '(prefers-color-scheme: dark)';
 const SWIPE = 18;
 const REACH = 38;
 
-export function ConductorPlay() {
-  const sim = useRef<StopState>(newRun(newSeed()));
+export function ConductorPlay({ map }: { map: ConductorMap }) {
+  const game = conductorGame(map);
+  const sim = useRef<StopState>(newRun(map, newSeed()));
   const fx = useRef<Fx>(freshFx());
   const canvas = useRef<HTMLCanvasElement>(null);
   const sounds = useRef<ReturnType<typeof stopSounds> | null>(null);
@@ -45,7 +46,7 @@ export function ConductorPlay() {
   const [, setTick] = useState(0);
   const [over, setOver] = useState<{ run: FinishedRun; newBest: boolean } | null>(null);
   const [refresh, setRefresh] = useState(0);
-  const [best, setBest] = useState(() => loadBest('conductor'));
+  const [best, setBest] = useState(() => loadBest(game));
   const [sound, setSound] = useState(loadSound);
   const soundOn = useRef(sound);
   soundOn.current = sound;
@@ -74,7 +75,7 @@ export function ConductorPlay() {
         play('boost');
       } else if (e.type === 'urgent') play('urgent');
       else if (e.type === 'across') {
-        across(f, cur.tracks[e.track]!);
+        across(f, trackOf(cur, e.track));
         play('across');
       } else if (e.type === 'opened') {
         f.flash.set(e.track, 2.5);
@@ -106,7 +107,7 @@ export function ConductorPlay() {
   }
 
   function again() {
-    sim.current = newRun(newSeed());
+    sim.current = newRun(map, newSeed());
     fx.current = freshFx();
     fingers.current.clear();
     setOver(null);
@@ -141,7 +142,7 @@ export function ConductorPlay() {
       if (far < SWIPE * unit) return;
       // Only a train going roughly the finger's way: so a swipe where two are close picks the right one.
       const along = (t: Train) => {
-        const d = sim.current.tracks[t.track]!.dir;
+        const d = dirAt(trackOf(sim.current, t.track), t.head);
         return !t.boosted && (dx * d.x + dy * d.y) / far > 0.5;
       };
       const mine = sim.current.trains.find((t) => t.id === f.train && along(t));
@@ -229,13 +230,13 @@ export function ConductorPlay() {
     const id = window.setTimeout(() => {
       const cur = sim.current;
       const run = { score: cur.score, reached: cur.score, seconds: cur.t / 1000 };
-      const newBest = finishRun('conductor', run);
+      const newBest = finishRun(game, run);
       setOver({ run, newBest });
-      setBest(loadBest('conductor'));
+      setBest(loadBest(game));
       setRefresh((n) => n + 1);
     }, 1100);
     return () => window.clearTimeout(id);
-  }, [crashed]);
+  }, [crashed, game]);
 
   function toggleSound() {
     const on = !sound;
@@ -249,7 +250,8 @@ export function ConductorPlay() {
 
   return (
     <ArcadePage
-      game="conductor"
+      game={game}
+      back={{ href: '/conductor', label: 'All maps' }}
       best={best}
       refresh={refresh}
       status={
@@ -277,7 +279,7 @@ export function ConductorPlay() {
               <p className="rounded-full bg-white/85 px-3 py-1 text-xs font-semibold text-[#14502f]">tap a train to send it · swipe to go faster</p>
             </div>
           )}
-          {over && <RunOver game="conductor" run={over.run} newBest={over.newBest} onAgain={again} />}
+          {over && <RunOver game={game} run={over.run} newBest={over.newBest} onAgain={again} />}
         </Fit>
       }
       howTo={
@@ -288,10 +290,10 @@ export function ConductorPlay() {
           <p>
             The ring by a train is how long it will wait. When it turns red the train is about to go <b>by itself</b>, ready or not.
           </p>
-          <p>Little shunters, blue locals, quick expresses and long, slow freights all take a different time to clear a crossing. Trains on the same track never hit each other.</p>
-          <p>More tracks open as you go, and trains come quicker. One crash ends the run: your score is how many got across.</p>
+          <p>Little shunters, blue locals, quick expresses and long, slow freights all take a different time to clear a crossing. Trains on the same track never hit each other, and a <b>bridge</b> keeps the two tracks on it apart.</p>
+          <p>More tracks open as you go, and trains come quicker. One crash ends the run: your score is how many got across. Each map has its own leaderboard.</p>
           <p>
-            On a keyboard, each track has a number on its ring: press <kbd>1</kbd> to <kbd>6</kbd> to send its train, and again (or with <kbd>Shift</kbd>) to speed it up.
+            On a keyboard, each track has a number on its ring: press <kbd>1</kbd> to <kbd>7</kbd> to send its train, and again (or with <kbd>Shift</kbd>) to speed it up.
           </p>
         </>
       }

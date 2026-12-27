@@ -522,7 +522,7 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     slug: 'conductor',
     name: 'Conductor',
     hook: 'Send the trains, skip the crash',
-    tagline: 'Train tracks crossing every which way. Tap a train to send it, swipe to speed it up, and get as many across as you can without a crash.',
+    tagline: 'Train tracks crossing every which way. Tap a train to send it, swipe to speed it up, and get as many across as you can without a crash. Five maps, with bridges, tunnels and a spiral.',
     Icon: ConductorIcon,
     players: { min: 1, max: 1 },
     theme: { name: 'railway', color: '#1d6b45' },
