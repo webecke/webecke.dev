@@ -23,6 +23,7 @@ import { RangRiotIcon } from './rangriot/art';
 import { Connect4Icon } from './connect4/Connect4Icon';
 import { FillerIcon } from './filler/FillerIcon';
 import { DotsIcon } from './dots/DotsIcon';
+import { PenPalsIcon } from './penpals/art';
 import { SkyfleetIcon } from './skyfleet/SkyfleetIcon';
 import { TidepoolIcon } from './tidepool/TidepoolIcon';
 import { ParryIcon } from './parry/ParryIcon';
@@ -37,6 +38,7 @@ import { UndertowIcon } from './undertow/art';
 import { TunedIcon } from './tuned/art';
 import { QuestIcon } from './quest/art';
 import { QuipsIcon } from './quips/art';
+import { OffBriefIcon } from './offbrief/art';
 import { WaddleIcon } from './waddle/WaddleIcon';
 import { QuestionsIcon } from './questions/art';
 import { TwentyIcon } from './twenty/art';
@@ -261,6 +263,15 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     players: { min: 3, max: 16 },
     theme: { name: 'quips', color: '#4a2a7a' },
   },
+  offbrief: {
+    slug: 'offbrief',
+    name: 'Off Brief',
+    hook: 'Draw the ad, fake the brief',
+    tagline: 'Draw ads for ridiculous clients, then bluff about what they really asked for. 3 to 8 players, in a Webecke Party.',
+    Icon: OffBriefIcon,
+    players: { min: 3, max: 8 },
+    theme: { name: 'offbrief', color: '#17324d' },
+  },
   quest: {
     slug: 'quest',
     name: 'Webecke Quest',
@@ -377,6 +388,15 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     Icon: DotsIcon,
     players: { min: 1, max: 2, computer: true },
     theme: { name: 'dots', color: '#1f4e5f' },
+  },
+  penpals: {
+    slug: 'penpals',
+    name: 'Pen Pals',
+    hook: 'Draw for each other',
+    tagline: 'Draw a word, they guess it, then swap. Keep every drawing in a sketchbook for two.',
+    Icon: PenPalsIcon,
+    players: { min: 2, max: 2 },
+    theme: { name: 'penpals', color: '#2f4f75' },
   },
   royale: {
     slug: 'royale',

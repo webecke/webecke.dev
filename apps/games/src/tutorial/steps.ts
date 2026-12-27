@@ -85,6 +85,9 @@ export const ART_NAMES = [
   'dots-1',
   'dots-2',
   'dots-3',
+  'penpals-1',
+  'penpals-2',
+  'penpals-3',
   'sumo-1',
   'sumo-2',
   'sumo-3',
@@ -108,6 +111,10 @@ export const ART_NAMES = [
   'tuned-2',
   'tuned-3',
   'tuned-4',
+  'offbrief-1',
+  'offbrief-2',
+  'offbrief-3',
+  'offbrief-4',
   'quips-1',
   'quips-2',
   'quips-3',
@@ -594,6 +601,23 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
       art: 'dots-3',
     },
   ],
+  penpals: [
+    {
+      title: 'Pick a word and draw it',
+      text: 'It’s for two people. Pick one of three words: harder ones are worth more. There’s no clock, so take your time.',
+      art: 'penpals-1',
+    },
+    {
+      title: 'They guess it',
+      text: 'They watch it draw itself and guess as often as they like, with hints if they’re stuck. Each one guessed grows your streak together.',
+      art: 'penpals-2',
+    },
+    {
+      title: 'Then swap',
+      text: 'Now they draw one for you. Play on a call and see each other’s lines appear. Every drawing is kept in your sketchbook.',
+      art: 'penpals-3',
+    },
+  ],
   sumo: [
     {
       title: 'Your arrow spins',
@@ -719,6 +743,28 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
       title: 'Score by the bands',
       text: 'Right on it scores 5, then 3, 2 and 1 further out. Whoever gave the clue gets double the middle score.',
       art: 'tuned-4',
+    },
+  ],
+  offbrief: [
+    {
+      title: 'Draw the ad',
+      text: 'It’s played in a Webecke Party. Your phone shows a secret brief from a ridiculous client. Draw an ad for it, with no words.',
+      art: 'offbrief-1',
+    },
+    {
+      title: 'Fake the brief',
+      text: 'The ads go up one at a time. For each, make up what the client asked for, and make it sound real.',
+      art: 'offbrief-2',
+    },
+    {
+      title: 'Find the real one',
+      text: 'Everyone but the artist votes for the brief they think is real.',
+      art: 'offbrief-3',
+    },
+    {
+      title: 'Get paid',
+      text: 'You’re paid for finding the real brief, for fooling people with yours, and for drawing an ad people understand.',
+      art: 'offbrief-4',
     },
   ],
   quips: [

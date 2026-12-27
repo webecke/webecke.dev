@@ -12,8 +12,8 @@ header; the app never builds a login.
 The games come in seven **game types** (`shared/games.ts`), by whether you think or react,
 alone or together: **puzzle** (Waddles, Birdle, Maki Loop, Rounds, Spellweave, Gem Nook, Wordwood, Sudoku), **arcade** (Dungeon Dash, Parry,
 Spell Slinger, Tiles, Pulse, Star Slice, Beacon, Gatecrash, Night Shift, Puppy Patch, Turkey Trot, Conductor), **turn based** (Tack, and the table games below: Chess,
-Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night, Four Crowns, Mahjong, Connect 4, Filler and Dots and Boxes, Emberwild, Chalice and Gambit Grove), **brawl**
-(Goat Sumo, Goat Royale, Rang Riot, Bannerfall, Sol & Nox), **party** (Mafia, Undertow, Tuned In, Webecke Quest), **talk** (36 Questions, 20 Questions) and
+Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night, Four Crowns, Mahjong, Connect 4, Filler, Dots and Boxes and Pen Pals, Emberwild, Chalice and Gambit Grove), **brawl**
+(Goat Sumo, Goat Royale, Rang Riot, Bannerfall, Sol & Nox), **party** (Mafia, Undertow, Tuned In, Off Brief, Webecke Quest), **talk** (36 Questions, 20 Questions) and
 **scores**, shown as Score tracker (Skull King: score trackers for games played with real cards).
 
 **The front page** (`src/Hub.tsx`) is, from the top: the join box, **Back to your party** under it
@@ -36,7 +36,7 @@ for that game.
 **Your games** comes from **seats** (`shared/seats.ts`, `worker/seats.ts`): every online
 game where people take turns writes, each time it saves, who's in it and whose move it is
 (`seatStatements`, in the same batch as its own rows; a write lands only if it's newer).
-The shared table does it for every table game, and Tack for its own. A new game that does
+The shared table does it for every table game, and Tack and Pen Pals for their own. A new game that does
 the same adds its link to `SEAT_PATHS` and calls `seatStatements`; `tests/seats.test.ts`
 checks every game listed there writes them. `GET /api/seats` gives your open games from
 the last 30 days, ids only; the page looks names up with `usePeople()`.
@@ -820,7 +820,7 @@ with the shelf's games going by while none is picked (`.party-marquee` in
 - **The rest of the shelf** (`shared/<game>/activity.ts`, screens in each game's folder):
   **Mafia** and **Undertow** run on the server (Mafia keeps its records; Undertow's clock
   is the room's, and its Leave leaves the dive, not the room: you count as gone, watch the
-  rest and get no win; the room's errors show over the dive), as does **Clash of Quips** (`shared/quips/`: prompts in `prompts.ts`).
+  rest and get no win; the room's errors show over the dive), as does **Clash of Quips** (`shared/quips/`: prompts in `prompts.ts`), and **Off Brief** (`shared/offbrief/`, `src/games/offbrief/`, [docs/offbrief.md](docs/offbrief.md): draw ads for ridiculous clients, then bluff about the brief; its briefs are in `briefs.ts`).
   **Goat Royale** and **Rang Riot** run on the lead TV, the phones' controls streaming to
   it (`shared/tv-brawl.ts`). **Sol & Nox**'s world is the server's, and positions stream
   to everyone; it starts with a step to pick your seat (and partner), and the host's level
@@ -1418,6 +1418,24 @@ rules and computer players are `shared/dots.ts` (hard counts chains, leaves the 
 of one to keep control, and searches the endgame); the board is `src/games/dots/Board.tsx`:
 a tap picks a line and **Send** draws it (or Auto-send, as in Connect 4), and a run of
 boxes replays line by line.
+
+**Pen Pals** (`/penpals`) is two people sharing a book: one picks a word of three (worth
+1, 2 or 3) and draws it, the other guesses as often as they like, then they swap. It never
+ends. A solved drawing grows the pair's streak; only giving up ends it. Hints cost nothing.
+It isn't a table game: the rules are `shared/penpals/game.ts` and everything goes through
+`/api/penpals/` (`worker/penpals/api.ts`), saved in D1 (migration `0042`).
+
+- **The guesser's page never gets the word** (or the word list, or the drawing before it's
+  sent): `view()` leaves them out, and tests check the API's answers. Notifications never
+  say it either. The words themselves (`words.ts`) are only in the Worker, never the page.
+- Every request checks the person is one of the book's two. A book still waiting for
+  someone shows its link's holder only who sent it; the first to join gets it.
+- Each move names its drawing (`n`), and saves only if nothing changed since it was read
+  (`save()` in `store.ts`), so a double tap counts once.
+- `PenPalsLive`, a small Durable Object per book, only passes strokes between open pages
+  and tells them "changed", so they fetch again. It keeps nothing. An artist's own page is
+  the only place an unsent drawing is saved (`storage.ts`).
+- Finished drawings stay in the pair's sketchbook until one of them deletes one.
 
 **Goat Sumo** (`/sumo`) is two goats in a shrinking ring, live on one phone laid flat
 between two players (`/sumo/play/friend`: the bottom half of the screen is Red's button,
@@ -2139,6 +2157,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/games/connect4/` | Connect 4's pages (`Connect4Pages.tsx`; they load lazily), the board (`Board.tsx`), its discs (`Disc.tsx`) and icon |
 | `src/games/filler/` | Filler's pages (`FillerPages.tsx`; they load lazily), the board and color buttons (`Board.tsx`), the tiles drawn (`Tiles.tsx`, which Speed Filler shares), the colors and their symbols (`candy.tsx`) and icon |
 | `src/games/dots/` | Dots and Boxes' pages (`DotsPages.tsx`; they load lazily), the paper (`Board.tsx`), its drawing (`draw.tsx`: lines, dots, boxes and marks, which Speed Dots shares) and icon |
+| `src/games/penpals/` | Pen Pals' pages: home and start (`PenPalsPages.tsx`), the book (`BookPage.tsx`), the sketchbook, a book kept up to date (`useBook.ts`), the draft on the phone (`storage.ts`) and its art |
 | `src/games/crowns/` | Four Crowns' pages (`CrownsPages.tsx`; they load lazily), the realm (`Realm.tsx`: the map, giving orders, the kingdoms, the chronicle) and the icon (`art.tsx`) |
 | `src/games/undertow/` | Undertow's pages (`UndertowPages.tsx`; they load lazily): the front page (`Home.tsx`: Host a game opens a party room with Undertow picked) and practice (`Practice.tsx`). Its screens in a party room (`Party.tsx`: the phone, the host's rules (`Rules.tsx`) and the TV), the dive (`Screen.tsx`: the reveal, play, meetings and the end), the map on a canvas (`Stage.tsx`: lamps, walking, who's near), its lighting (`light.ts`: fog, soft shadow edges, drifting specks), the buttons and stick over it (`PlayField.tsx`), the small map, the big one and the host's map picker (`MapView.tsx`), the job games (`Minigames.tsx`), meetings (`Meeting.tsx`), the TV's screen (`TvGame.tsx`), how a sabotage looks on both (`Emergency.tsx`: the alarm frame, the splash when one starts or is fixed, what to fix) and the art (`art.tsx`) |
 | `src/games/quest/` | Webecke Quest's pages (`QuestPages.tsx`: `/quest`, and its banner, settings, phone and TV in a party room, `src/party/screens/quest.tsx`), the TV's playback of the game's events (`usePlayback.ts`), the minigames' screens (`minigames/`: one file each, `index.tsx` lists them and loads them when picked, `types.tsx` what they all get) and the kits' (`kits/`), the board (`board/`, with how pieces move in `motion.ts` and `usePieces.ts`), each fork's way labels (`ways.ts`), the props (`box.tsx`, `marbles.tsx`, `dice.tsx`, `tokens.tsx`, `piece.tsx`, `art.tsx`, `props.ts`), the pick step on a phone (`Pick.tsx`), practice's banners and the intro card's ? (`Practice.tsx`, the how-to lines in `howto.ts`), the TV's big moments (`moments/`, the pick step's `Picking.tsx` too, laid out by `pickLayout.ts`) and sounds (`sound.ts`) |
@@ -2230,6 +2249,8 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/connect4.ts` | Connect 4's rules and computer players (no React) |
 | `shared/filler.ts` | Filler's deal, flooding and computer players (no React) |
 | `shared/dots.ts` | Dots and Boxes' lines, boxes and computer players (no React) |
+| `shared/penpals/` | Pen Pals' rules, guess matching, hints and what each person sees (`game.ts`), and its words (`words.ts`, Worker only; the levels are `levels.ts`) |
+| `worker/penpals/` | Pen Pals' API, its D1 reads and writes (`store.ts`), and the live strokes (`live.ts`, `object.ts`) |
 | `shared/crowns.ts` | Four Crowns' realm, orders and battles, harvests, and computer kingdoms (no React) |
 | `shared/rangriot/` | Rang Riot's arenas (`maps.ts`), rules and physics (`rules.ts`), computer critters (`bots.ts`), critters' colors (`online.ts`) and Rang Riot in a party room (`activity.ts`) (no React) |
 | `shared/royale.ts` | Goat Royale's rules, physics and computer goats (no React) |
@@ -2351,6 +2372,8 @@ and Tailwind classes. Need one it doesn't have? Copy it from https://ui.shadcn.c
   - Connect 4: `connect4`, a blue board on pale sky, with red star and yellow moon discs.
   - Filler: `filler`, glossy candy tiles on pale violet; a dark plum by night.
   - Dots and Boxes: `dots`, blue and orange ink on graph paper; a dark slate by night.
+  - Pen Pals: `penpals`, airmail red and blue on ruled writing paper; a lamplit desk by
+    night. Envelopes, polaroids and drawing paper stay light.
   - Four Crowns: `heraldry`, wine red and crown gold on vellum, serif headings; a
     candlelit great hall by night. The realm itself is the same in both modes.
   - Bannerfall: `bannerfall`, banner blue and gold on pale meadow; a dark camp by night.
@@ -2777,6 +2800,15 @@ session. Every game reports its own, the same way, from `src/plays.ts`:
   counted with no extra work.
 
 `tests/plays.test.ts` fails if a game in `shared/games.ts` has no call with its id.
+
+## Drawing
+
+Games where people draw share one sketchpad. A drawing (`shared/sketch.ts`) is its strokes
+as short text, never a picture, so it's small, sharp on a TV and can draw itself again.
+`SketchPad` (`src/sketch/`) is what people draw on, `SketchView` shows a drawing, with
+`playMs` for the replay. Check what a page sends with `parseSketch`, which also caps its
+size. Saved drawings name inks and brushes by place, so only add to the end of those lists.
+In a Webecke Party, a game that sends drawings sets `bigActs` in its activity.
 
 ## Adding a game
 

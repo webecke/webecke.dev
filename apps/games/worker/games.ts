@@ -20,6 +20,7 @@ import { handleTable } from './table/api';
 import { handleTack } from './tack/api';
 import { handleUndertow } from './undertow/api';
 import { handleParty } from './party/api';
+import { handlePenPals } from './penpals/api';
 import { handlePlays } from './plays';
 import { handleSaves } from './saves';
 import { handleSeats } from './seats';
@@ -71,6 +72,7 @@ export const GAME_APIS: Record<GameId, GameApi> = {
   connect4: (request, env, user) => handleTable('connect4', request, env, user),
   filler: (request, env, user) => handleTable('filler', request, env, user),
   dots: (request, env, user) => handleTable('dots', request, env, user),
+  penpals: handlePenPals,
   // Goat Royale's party mode is a Webecke Party room now (/api/party/); a brawl here keeps nothing on the server.
   royale: async () => fail('Not found', 404),
   // Rang Riot's party mode is a Webecke Party room (/api/party/); a match here keeps nothing on the server.
@@ -85,6 +87,8 @@ export const GAME_APIS: Record<GameId, GameApi> = {
   tuned: async () => fail('Not found', 404),
   // Clash of Quips is played only in a Webecke Party room (/api/party/): it has no API of its own.
   quips: async () => fail('Not found', 404),
+  // Off Brief too.
+  offbrief: async () => fail('Not found', 404),
   quest: async () => fail('Not found', 404),
   // 36 Questions is played on one phone: it keeps nothing on the server.
   questions: async () => fail('Not found', 404),

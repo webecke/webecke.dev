@@ -18,6 +18,8 @@ import { routeApi } from './games';
 export { TackGame } from './tack/object';
 // Every game joined by a code (tables, Mafia, Undertow, Webecke Party rooms), one Durable Object per code.
 export { GameVenue } from './venue/object';
+// Pen Pals' live strokes, one Durable Object per book.
+export { PenPalsLive } from './penpals/object';
 
 /**
  * Where pages may load things from. Widen it when the app needs another source (and
