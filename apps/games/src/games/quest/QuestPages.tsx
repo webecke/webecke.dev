@@ -852,6 +852,14 @@ export function MinigamePhone({ v, room, send, stream, disabled }: { v: QuestVie
   );
 }
 
+/** How the lead TV speaks to the rules (`run` in MinigameProps), or undefined on any other page. */
+function useRunner(room: RoomView, connected: boolean, send: Send | undefined): MinigameProps['run'] {
+  const on = room.runner && connected && !!send;
+  const latest = useRef(send);
+  latest.current = send;
+  return useMemo(() => (on ? (m: unknown) => latest.current?.({ t: 'run', m }) : undefined), [on]);
+}
+
 /** A minigame on the TV, once its screens are here. */
 export function MinigameTv({ id, stream, ...props }: MinigameProps & { id: MinigameId }) {
   const S = useMinigameScreens(id);
@@ -1738,8 +1746,10 @@ function useEndAt(ms: number | null, view: unknown): number | null {
   return useMemo(() => (ms === null ? null : screenNow() + ms), [ms, view]);
 }
 
-export function QuestTv({ view, room, connected, corner, stream }: { view: unknown; room: RoomView; connected: boolean; corner: ReactNode; stream?: StreamPort }) {
+export function QuestTv({ view, room, connected, corner, send, stream }: { view: unknown; room: RoomView; connected: boolean; corner: ReactNode; send?: Send; stream?: StreamPort }) {
   const v = view as QuestView;
+  // The lead TV runs a minigame that runs on the TV, and tells the rules what happened.
+  const run = useRunner(room, connected, send);
   const full = useFullscreen();
   const sound = useSound();
   const play = usePlayback(v, sound.play);
@@ -1818,7 +1828,7 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
       </main>
     );
 
-  if (v.library) return <LibraryTv v={v} connected={connected} corner={corner} stream={stream} sound={sound} full={full} />;
+  if (v.library) return <LibraryTv v={v} connected={connected} corner={corner} run={run} stream={stream} sound={sound} full={full} />;
   // A duel's screens come during the face-off, so they're here when it starts.
   if (v.phase === 'faceoff' && mg) void loadMinigame(mg.id).catch(() => {});
   // The big moments fill the whole TV; the minigame itself sits beside the standings.
@@ -1870,7 +1880,7 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
             <span className="text-2xl opacity-80">for {mg.duel.stakes === 'box' ? 'a Box' : `${DUEL_MARBLES} marbles`}</span>
           </div>
         )}
-        <MinigameTv id={mg.id} view={mg.view} people={people} players={mg.players} you={null} send={() => {}} stream={stream} disabled colors={Object.fromEntries(mg.players.map((k) => [k, colorOf(v.pieces[pieceOfKey(k)])]))} />
+        <MinigameTv id={mg.id} view={mg.view} people={people} players={mg.players} you={null} send={() => {}} run={run} stream={stream} disabled colors={Object.fromEntries(mg.players.map((k) => [k, colorOf(v.pieces[pieceOfKey(k)])]))} />
       </div>
     );
   } else if (v.phase === 'practiced' && v.last) {

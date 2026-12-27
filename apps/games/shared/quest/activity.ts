@@ -7,7 +7,7 @@
  */
 import type { Activity } from '../party/activity';
 import { MINIGAMES } from './minigames/index';
-import { DEFAULT_SETTINGS, MAX_PIECES, apply, deadline, join, leave, parseMessage, parseSettings, result, start, timeout, upgrade, view, type QuestData, type QuestMessage, type QuestSettings } from './rules';
+import { DEFAULT_SETTINGS, MAX_PIECES, apply, deadline, fromRunner, join, leave, parseMessage, parseSettings, result, start, timeout, upgrade, view, type QuestData, type QuestMessage, type QuestSettings } from './rules';
 
 export const questActivity: Activity<QuestData, QuestSettings, QuestMessage> = {
   id: 'quest',
@@ -35,6 +35,8 @@ export const questActivity: Activity<QuestData, QuestSettings, QuestMessage> = {
     const next = timeout(upgrade(d), ctx);
     return next ? { data: next } : null;
   },
+  // A minigame that runs on the TV (Saucer Attack): what the lead TV says of it.
+  runner: (d, raw, ctx) => fromRunner(upgrade(d), raw, ctx),
   view: (d, looking) => view(upgrade(d), looking),
   result: (d) => result(upgrade(d)),
   // A minigame's live moves (where each bee is, ten times a second), from a player to the

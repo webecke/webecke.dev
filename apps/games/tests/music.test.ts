@@ -208,12 +208,12 @@ describe('Webecke Quest’s music', () => {
   });
 
   it('knows every minigame’s kind, matching the kit it’s built on', () => {
-    const KIT: Record<string, string> = { scoreRace: 'score', puzzleRace: 'puzzle', speedDuel: 'duel', watchGame: 'watch' };
+    const KIT: Record<string, string> = { scoreRace: 'score', puzzleRace: 'puzzle', speedDuel: 'duel', watchGame: 'watch', liveGame: 'live' };
     for (const id of MINIGAME_IDS) {
       const src = read(`../shared/quest/minigames/${id}.ts`);
       const kit = Object.keys(KIT).find((k) => new RegExp(`\\b${k}\\s*[<(]`).test(src));
       if (kit) expect(KINDS[id], id).toBe(KIT[kit]);
-      else expect(['quickdraw', 'rps'], id).toContain(id);
+      else expect(['quickdraw', 'rps', 'trollbridge'], id).toContain(id);
       expect(KINDS[id], id).toBeDefined();
       // Every cue it plays has a song.
       const cue = minigameCue(id);

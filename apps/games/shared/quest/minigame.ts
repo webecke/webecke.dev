@@ -14,6 +14,24 @@
  */
 import type { ActivityChange, ActivityCtx, ActivitySeat, Looking, Result, RunsOn } from '../party/activity';
 
+/** How a minigame with two sides splits the room: `few` is one or two teams against everyone else, `half` is half against half. */
+export type SidesShape = 'few' | 'half';
+
+/** Who's on each side, by seat. In a `few` minigame, `a` is the few and `b` the crowd. */
+export interface Sides {
+  shape: SidesShape;
+  a: string[];
+  b: string[];
+}
+
+/** One side of a minigame: what to call one of them and all of them, and what they do. */
+export interface SideRole {
+  one: string;
+  many: string;
+  /** One line for their phones' intro card. */
+  how: string;
+}
+
 export interface Minigame<D = any, M = any> {
   /** Its key in the list (`minigames/index.ts`), which checks they match. */
   id: string;
@@ -33,17 +51,31 @@ export interface Minigame<D = any, M = any> {
   round: boolean;
   /** It can settle a duel: exactly two players. */
   duel: boolean;
+  /**
+   * It's played by two sides (shared/quest/sides.ts), and only ever that way: `round` and
+   * `duel` are false. `start` gets who's on each, and `result` puts the winning side first,
+   * the other second.
+   */
+  sides?: { shape: SidesShape; a: SideRole; b: SideRole };
   runsOn: RunsOn;
-  start(players: ActivitySeat[], ctx: ActivityCtx): D;
+  start(players: ActivitySeat[], ctx: ActivityCtx, sides?: Sides): D;
   parse(raw: unknown): M | null;
   apply(d: D, seat: string, msg: M, ctx: ActivityCtx): ActivityChange<D>;
   /** Someone left the room mid-minigame. */
   leave(d: D, seat: string, ctx: ActivityCtx): D;
+  /** For one that runs on the TV: a message from the page running it (check it), like an activity's. */
+  runner?(d: D, raw: unknown, ctx: ActivityCtx): ActivityChange<D>;
   deadline(d: D): number | null;
   timeout(d: D, ctx: ActivityCtx): D | null;
   view(d: D, looking: Looking): unknown;
   /** Its places once it's over, or null while it's going. */
   result(d: D): Result | null;
+}
+
+/** A sided minigame's places: the winning side together, then the other. Anyone who left is in neither. */
+export function sidePlaces(sides: Pick<Sides, 'a' | 'b'>, winner: 'a' | 'b'): Result {
+  const [won, lost] = winner === 'a' ? [sides.a, sides.b] : [sides.b, sides.a];
+  return { winners: won, places: [won, lost].filter((side) => side.length) };
 }
 
 /** Competition ranking: equal scores share a place, and the next place skips past them. */

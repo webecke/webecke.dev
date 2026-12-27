@@ -25,6 +25,11 @@ export interface MinigameProps {
    * the sender's seat (only this minigame's). Missing where there's no room (a preview).
    */
   stream?: StreamPort;
+  /**
+   * On the lead TV only, for a minigame that runs there (kits/live.tsx): tells the rules what
+   * happened. Missing on any other page.
+   */
+  run?: (m: unknown) => void;
 }
 
 export interface MinigameScreens {

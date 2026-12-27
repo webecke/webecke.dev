@@ -342,6 +342,7 @@ export function LibraryTv({
   v,
   connected,
   corner,
+  run,
   stream,
   sound,
   full,
@@ -349,6 +350,8 @@ export function LibraryTv({
   v: QuestView;
   connected: boolean;
   corner: ReactNode;
+  /** How the lead TV tells the rules what happened, in a minigame it runs. */
+  run?: (m: unknown) => void;
   stream?: StreamPort;
   sound: Sound;
   full: ReturnType<typeof useFullscreen>;
@@ -405,7 +408,7 @@ export function LibraryTv({
           </header>
           {playing ? (
             <div className="quest-card relative mt-[0.8rem] min-h-0 flex-1 overflow-hidden rounded-[2rem] bg-slate-950/92 text-white">
-              <MinigameTv id={playing.id} view={playing.view} people={byKey} players={playing.players} you={null} send={() => {}} stream={stream} disabled colors={Object.fromEntries(playing.players.map((k) => [k, byKey[k]?.color ?? colorFor(null).hex]))} />
+              <MinigameTv id={playing.id} view={playing.view} people={byKey} players={playing.players} you={null} send={() => {}} run={run} stream={stream} disabled colors={Object.fromEntries(playing.players.map((k) => [k, byKey[k]?.color ?? colorFor(null).hex]))} />
             </div>
           ) : (v.phase === 'results' || v.phase === 'practiced') && v.last ? (
             <TvResults v={v} />
