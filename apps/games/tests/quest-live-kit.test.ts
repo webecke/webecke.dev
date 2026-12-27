@@ -8,7 +8,7 @@ import type { ActivityCtx, ActivitySeat, Looking } from '../shared/party/activit
 import type { RoomView, ServerMessage } from '../shared/party/online';
 import type { RoomData, Who } from '../shared/party/room';
 import { LIVE_COUNT_MS, LIVE_END_MS, LIVE_GRACE_MS, countPresses, liveGame, liveRandom, parsePad, parseSpots, type LiveData, type LiveView } from '../shared/quest/kits/live';
-import { heardGo, shouldTell, type GoAt } from '../src/games/quest/kits/live-clock';
+import { heardGo, roomToDraw, shouldTell, type GoAt } from '../src/games/quest/kits/live-clock';
 import { DEFAULT_SETTINGS, type QuestData } from '../shared/quest/rules';
 import { PartyHost, type PartySocket } from '../worker/party/host';
 import { testDb } from './d1';
@@ -218,5 +218,16 @@ describe('in a party room', () => {
     expect(JSON.stringify(second.last().activity!.view)).toContain(`"hud":{"out":["${ka}"]}`);
     await run(second, { t: 'over', winner: 'a', hud: { out: [ka, kc] } });
     expect(mg()).toMatchObject({ phase: 'end', winner: 'a' });
+  });
+});
+
+describe('the TV’s canvas', () => {
+  it('isn’t drawn on till it has room, at any TV’s size', () => {
+    // Before the page is laid out: no height, or less than the strip along the top.
+    expect(roomToDraw(0, 0, 14)).toBe(false);
+    expect(roomToDraw(1240, 0, 14)).toBe(false);
+    expect(roomToDraw(1240, 70, 14)).toBe(false);
+    expect(roomToDraw(1240, 620, 14)).toBe(true);
+    expect(roomToDraw(3700, 1900, 42)).toBe(true);
   });
 });

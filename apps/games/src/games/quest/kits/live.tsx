@@ -14,7 +14,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { LIVE_HZ, countPresses, parsePad, parseSpots, type LiveSim, type LiveSpots, type LiveView, type PadInput, type PressCount } from '../../../../shared/quest/kits/live';
 import { screenNow, useScreenNow } from '../../../party/clock';
 import { useClockBeeps, type MinigameProps, type MinigameScreens } from '../minigames/types';
-import { heardGo, shouldTell, type GoAt } from './live-clock';
+import { heardGo, roomToDraw, shouldTell, type GoAt } from './live-clock';
 import { LivePad } from './live-pad';
 
 /** A phone that's said nothing this long has let go of its stick. */
@@ -149,6 +149,8 @@ export function liveScreens<S, H>(g: LiveScreens<S, H>): MinigameScreens {
           }
         }
         const { clientWidth: w, clientHeight: h } = el;
+        const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+        if (!roomToDraw(w, h, rem)) return;
         const dpr = Math.min(2, window.devicePixelRatio || 1);
         if (el.width !== Math.round(w * dpr) || el.height !== Math.round(h * dpr)) {
           el.width = Math.round(w * dpr);
@@ -157,7 +159,7 @@ export function liveScreens<S, H>(g: LiveScreens<S, H>): MinigameScreens {
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.clearRect(0, 0, w, h);
         ctx.save();
-        g.draw(s, { ctx, w, h, dt, time: now / 1000, rem: parseFloat(getComputedStyle(document.documentElement).fontSize) || 16, p });
+        g.draw(s, { ctx, w, h, dt, time: now / 1000, rem, p });
         ctx.restore();
       };
       raf = requestAnimationFrame(frame);

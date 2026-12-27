@@ -24,3 +24,9 @@ export const heardGo = (prev: GoAt, view: { goIn: number }, now: number): GoAt =
 export function shouldTell(says: string, known: boolean, told: { says: string; at: number }, now: number): boolean {
   return !known && now - told.at > (says === told.says ? 1_000 : 100);
 }
+
+/**
+ * Whether the TV's canvas is big enough to draw on. It has no height for its first frame or so,
+ * and a game's drawing leaves room along the top, so its sizes would come out below nothing.
+ */
+export const roomToDraw = (w: number, h: number, rem: number): boolean => w > 10 * rem && h > 10 * rem;
