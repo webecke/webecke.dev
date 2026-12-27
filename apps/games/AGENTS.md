@@ -799,8 +799,8 @@ with the shelf's games going by while none is picked (`.party-marquee` in
     stands still counts as blocked, and the next press replaces it (the music starts
     again on the new one). `src/soundEngine.ts` has the reasons, and
     `tests/sound-engine.test.ts` plays them with a fake context. Opening a TV at
-    `/party/<CODE>/tv?sounddebug` shows what the browser reports, with a **Test beep**
-    straight to the speakers (`src/components/SoundDebug.tsx`).
+    `/party/<CODE>/tv?sounddebug` shows what the browser reports (how long it says sound takes to reach the speakers
+    among it), with a **Test beep** straight to the speakers (`src/components/SoundDebug.tsx`).
   - **Music** plays only on TVs (`useMusic` in `src/music/player.ts`): one song at a time,
     fetched and decoded the first time it's wanted, looping with no gap between its loop
     points, crossfading over 1.5 seconds to the next cue, fading out and in again from the
@@ -882,17 +882,14 @@ then marbles: they "won all the marbles".
   steps left. **Landing on a Box space pays `BOX_SPACE_MARBLES` (10), the Box there or
   not** (a `space` event of kind `boxspot`, or `summit`), first, so the offer comes after
   it with the 10 counted. **Landing on Start pays `START_MARBLES` (8)** (kind `start`;
-  every map's first space, where the goats begin); passing it doesn't, and nor does a
-  rockslide or a gust putting a goat there. The one slide that pays is Goat Mountain's,
-  below, for a move that ended right on the summit.
+  every map's first space, where the goats begin); passing it doesn't, and nor does any
+  slide or gust that puts a goat there, Goat Mountain's from the summit included.
   - **Goat Mountain** (a line): a trail with two forks, each a steep short way and a long
     easy way. The Box waits at the summit, its Box space; a climb always ends there. Landing
     right on it pays the 10, then the offer if they can pay; bought or not, every goat
-    slides back to the start after, then walks on with any steps left. A move that ended
-    right on the summit (no steps left) lands on Start at the bottom: `slideBack` pays Start's
-    8 (`payStart`, the same `space` event of kind `start`) after the slide's `move`, so the
-    TV's playback shows the +8 once the goat is down. A goat that passed the summit with steps
-    left gets nothing for the slide and walks on.
+    slides back to the start after (`slideBack`), then walks on with any steps left, and the
+    space they end on acts. The slide is never a landing on Start and pays nothing; with no
+    steps left the move is over.
   - **Treasure Isles** (a loop, 34 spaces): round a lagoon, two forks over a reef or round
     an island. **Star Station** (a grid, 38 spaces): one-way corridors, five airlock forks.
     On both the Box sits on one of the map's few `boxspot` spaces (3 or 4, spread round
@@ -911,9 +908,10 @@ then marbles: they "won all the marbles".
   - Spaces: marbles, thorns, power-ups, the Shop, duels, surprises and Box spots (`land`
     in `shared/quest/rules.ts`). Each map dresses the tiles its own way (`board/SpaceMark.tsx`),
     except the Box's spaces: the summit, a beach and a room are the same gold tile with a
-    cardboard box on it on every map, the Box there or not. The TV draws the Box standing on its space (`BoxOnSpot`,
-    `Delivery` and `boxBase` in `QuestPages.tsx`; the summit's too), and goats on the
-    Box's space stand either side of it (`goatXY`), on the left only by the standings. The pages' words for each map (fork names, its Box rule,
+    cardboard box on it on every map, the Box there or not. On every map the TV draws the Box standing on its space's tile (`BoxOnSpot`
+    and `Delivery` in `QuestPages.tsx`; `boxFoot` in `board/motion.ts`). It never makes way: goats
+    stand on that tile and hop over it as anywhere, drawn in front of the Box and covering it
+    (`boxLayer`, which also puts it before or behind goats on nearby spaces). The pages' words for each map (fork names, its Box rule,
     the goats' outfit) are `src/games/quest/maps.tsx`; each map's scene and way between
     spaces are in `board/` (`QuestBoard` picks them). `tests/quest-maps.test.ts` checks
     every map.
@@ -989,14 +987,19 @@ then marbles: they "won all the marbles".
     that isn't about time. **Tiles Race**, **Dash Race**, **Parry Race**, **Slinger
     Race**, **Buzzy Bee Race**, **Turkey Trot Race** and **Star Slice Race** so far, each drawn with its game's
     own drawing (`tiles/draw.ts`, `dash/Board.tsx`, `parry/draw.ts`, `slinger/draw.ts`,
-    `buzzybee/draw.ts`, `turkeytrot/draw.ts`, Star Slice's `PlayField.tsx`). Tiles Race keeps Tiles' 3 hearts, shown over the keys. A race has no boon picks: going down
+    `buzzybee/draw.ts`, `turkeytrot/draw.ts`, Star Slice's `PlayField.tsx`). Tiles Race keeps Tiles' 3 hearts, shown over the keys. Its runs start
+    when each player taps Start, so lasting longest says nothing: it sets `byScore`, which
+    counts tiles hit (not Tiles' points) and places by them alone, in or out. The last one in
+    plays on until they've passed everyone else, and the TV and phones say how many they need. Dash Race sets
+    `byScore` too: its monsters move only when you do, so standing still is safe. It counts Dungeon Dash's
+    points (gold, and 100 a floor). A race has no boon picks: going down
     or clearing a wave gives a heart back, and Dash's floors come from the seed and the
     depth, so everyone gets the same ones. In Buzzy Bee every bee takes off at GO and a bump is
     out; it's trunks, not time (no clock, a 5 minute cap), and the TV shows everyone's bee in
     one meadow (`glide` in `shared/buzzybee.ts` moves only the meadow), drawn as wide as the stage so the trunks passed stay in view behind, each bee's name beside it and moved up or down where bees bunch up, never covering another (`placeTags`). One meadow rather than a lane each: the bees all fly the same course at the same height range, so lanes would only make each bee tiny. From trunk 25 the race's
     meadow speeds up and the trunks come closer, up to 1.35 times as fast and 0.8 as far apart
     by trunk 60 (`ramp`, `BUZZYBEE_OPTIONS`; by trunks passed, so every phone and the TV's
-    `glide` agree); Buzzy Bee's own page never ramps. In Dash Race the TV draws the floors people are on from the seed (`dashFloor`, at most 4, the deepest), in a row or in rows, whichever makes them biggest, never overlapping, with everyone's picture and name on their square. Star Slice Race is sudden death (one heart) with a
+    `glide` agree); Buzzy Bee's own page never ramps. In Dash Race the TV draws the floors people are on from the seed (`dashFloor`, at most 4, the deepest), in a row or in rows, whichever makes them biggest, never overlapping, with everyone's picture and name on their square, and the leader's floor in gold. Star Slice Race is sudden death (one heart) with a
     steady sky that starts like level 4 and speeds up as it goes (`ramp`): stars, not time, so no clock. In Turkey Trot
     Race Fred sets off by himself at GO and one hit is out; everyone runs the same farm at the same speed, so the last
     one running wins (metres, no clock). The TV draws the farm from the seed (`glide` in `shared/turkeytrot.ts`) in a lane for
@@ -1150,9 +1153,13 @@ then marbles: they "won all the marbles".
   from when the TV will have shown them all (`showUntil`), so phones never run ahead of the
   board. On the TV (`QuestTv` in `QuestPages.tsx`) `usePlayback` plays them in order: the
   die tumbling, goats hopping space by space (a bubble over the walking one counts down the
-  spaces still to go as it touches down, `steps`; slides don't count), what each space did,
+  spaces still to go as it touches down, `steps`; slides don't count; a TV that reloads
+  mid-turn takes it from the game; `tests/quest-steps.test.ts`), what each space did,
   the counts in the standings moving as it happens. It keeps its own count of when it should
   have shown everything, as the rules do, and hurries only when it's behind that (it was away).
+  Each game gets a TV of its own (`key` in `src/party/screens/quest.tsx`), since events
+  count from 1 again after Play again. Letters and numbers on the board are drawn as
+  paths, never HTML in a `<foreignObject>`: Safari can draw that in the wrong place.
   **How pieces move** (`board/motion.ts`, plain math; `board/usePieces.ts` draws them;
   `tests/quest-moves.test.ts`): a walk is one hop a space, `HOP_MS` each on one steady clock,
   along the way the board draws (the trail's curve, a straight corridor): a crouch, an arc
@@ -1162,7 +1169,7 @@ then marbles: they "won all the marbles".
   space), and `blown` (a gust) floats straight there through the air; both take
   `slideMs(legs)`, and the camera shows where the slide starts and ends. `showMs` gives a
   move exactly that and `MOVE_REST_MS` more (`movePlan`; the test plays whole games to check
-  it). Pieces on one space stand side by side in the order they got there (on the Box's space either side of the Box, `besideBox`, and one hopping past goes beside it), and shuffle over
+  it). Pieces on one space stand side by side in the order they got there (the Box's space too, in front of the Box), and shuffle over
   smoothly (`SHUFFLE_MS`) to make room before one lands where it'll stand, and to close up
   after one leaves; lower ones are drawn in front by the ground under them. People who reduce
   motion get steps: no arcs, squash or shuffling. The big moments fill the screen (`moments/`): the round
@@ -1178,6 +1185,12 @@ then marbles: they "won all the marbles".
   not a CSS counter, which Safari leaves on 0 until it's done; one shows its real total until its turn, never a 0. They're set in the map's scene (`moments/scene.tsx`: Goat Mountain
   at dusk, sunset over the Isles, space round the Station). On a map where the Box moves, the board then shows it drifting
   across the water to its new beach or beaming out and into its new room (`Delivery`). Sounds are made on the page (`sound.ts`), on until turned off.
+  **Sounds on time** (`ahead.ts`, `cueLine.ts`, `tests/quest-sound-ahead.test.ts`): a sound whose moment is known
+  (the die landing, each hop, what's at the end of a walk, the wheel's pegs and ding, a payout's marbles, a countdown's
+  beeps, Copycat's lights, Stop the Clock's count) is asked for with `inMs` and set on the audio clock a little early. It
+  makes up for the delay the browser reports, but never more than 45 ms of it (`outputLead` in `src/soundEngine.ts`): over
+  AirPlay the picture may be late too, and sounds would come early. A pause, a mute or the page going takes back what
+  hasn't played. A new sound with a known moment does the same; notes start at full in 3 ms, with no quiet lead-in.
   **Music** (`src/games/quest/music.ts`, `tests/music.test.ts`): the theme while everyone
   picks pieces and teams, carrying straight on into round 1's card, and for the final
   standings; Team Selection (`lobby`) in The Library's list, wheel and results; the map's song on the board, the wheel and the payout, and its
@@ -1207,6 +1220,11 @@ then marbles: they "won all the marbles".
   the map's edges; people who reduce motion get cuts, only when the goat would leave the view. The
   framing is plain math (`board/camera.ts`, `tests/quest-camera.test.ts`); `board/useCamera.ts`
   glides between views on the board's `<g>`, so everything drawn in map units moves with it.
+  While a turn waits on a choice (`choosingPhase`), anyone on its piece can zoom the TV out to the
+  whole map and back from their phone (`LookButton` sends `{ t: 'look', wide }`): `turn.wide`, which
+  the rules clear whenever the turn moves on (`decide`, `moved`) and which touches no clock, dice or
+  event. The TV waits for the goat to get there first (`wideNow`), and hides the turn's ribbon and the
+  Shop, Box offer and duel panels while it's out.
   **The minigame wheel:** the rules pick the round's minigame, then phase `wheel` gives the
   TV `WHEEL_MS` to spin a wheel of the minigames that fit onto it (`shared/quest/wheel.ts`:
   slices and spin from the round, the pick and the start, so every TV, even one opened

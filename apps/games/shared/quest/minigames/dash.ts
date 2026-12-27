@@ -1,6 +1,9 @@
 /**
  * Dungeon Dash as a score race (docs/quest.md, "Minigames"): everyone dives from the same
- * first floor for 45 seconds, scoring as Dungeon Dash does (gold, and 100 a floor). There's
+ * first floor for up to 45 seconds, scoring as Dungeon Dash does (gold, from the floor and
+ * from monsters, and 100 a floor: it only goes up). Monsters move only when you do, so
+ * lasting longest says nothing: places go by score, in or out (`byScore`), and the last one
+ * in plays on until they've passed the rest. There's
  * no boon pick: going down fills your hearts, and each floor comes from the race's seed and
  * its depth, so floor 3 is the same for everyone however they got there.
  */
@@ -37,14 +40,15 @@ export const DASH_MAX_SCORE = 5_500;
 export const dash = scoreRace({
   id: 'dash',
   name: 'Dash Race',
-  how: 'Find the stairs, grab the gold, mind the monsters. Out of hearts and you’re out. The last one standing wins, or the most points at 45 seconds.',
+  how: 'Find the stairs, grab the gold, mind the monsters. Out of hearts and you’re out. The most points wins: if you’re the last one in, keep going until you’ve scored more than anyone else.',
   controls: 'Swipe or use the pad; tap the hourglass to wait',
   tips: [
     'Every floor down fills your hearts again, so the stairs are your best friend.',
     'Gold scores, and so does every floor down: 100 each.',
     'Everyone gets the same floors, so the quickest diver usually wins.',
-    'If time runs out, the most points wins.',
+    'It’s points that count, not staying alive. Standing still scores nothing, and it all stops at 45 seconds.',
   ],
   runMs: DASH_RUN_MS,
   maxScore: DASH_MAX_SCORE,
+  byScore: true,
 });

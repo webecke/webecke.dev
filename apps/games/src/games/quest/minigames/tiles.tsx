@@ -1,7 +1,7 @@
 /**
  * Tiles Race on the phones and the TV (shared/quest/minigames/tiles.ts): Tiles' own rules
  * (shared/tiles.ts) and drawing (src/games/tiles/draw.ts), from the race's seed, so everyone
- * gets the same keys. No sound: a room of phones playing notes at once is a lot.
+ * gets the same tiles. The race counts tiles hit, not Tiles' own points. No sound: a room of phones playing notes at once is a lot.
  */
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { LANES, MAX_HEARTS, newRun, step, tap, type TilesState } from '../../../../shared/tiles';
@@ -44,7 +44,7 @@ function Run({ seed, playing, onScore, onOut }: ScoreRunProps) {
       if (e.type === 'heal') fx.current.heal = 1;
     }
     if (s.events.length) {
-      report.current.onScore(s.score);
+      report.current.onScore(s.tiles);
       setTick((n) => n + 1);
     }
     if (s.phase === 'dead') report.current.onOut();
@@ -73,7 +73,8 @@ function Run({ seed, playing, onScore, onOut }: ScoreRunProps) {
         after();
       }
       last.current = now;
-      draw(canvas.current, s, fx.current, ms, now);
+      // The big number over the tiles is the race's count too.
+      draw(canvas.current, { ...s, score: s.tiles }, fx.current, ms, now);
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
@@ -104,7 +105,7 @@ function Run({ seed, playing, onScore, onOut }: ScoreRunProps) {
   const s = sim.current;
   return (
     <div className="mx-auto flex flex-col gap-2" style={{ width: 'min(100%, calc(60svh * 2 / 3))' }}>
-      <RunHud inline hearts={s.hearts} max={MAX_HEARTS} detail={`${s.tiles} tiles`} />
+      <RunHud inline hearts={s.hearts} max={MAX_HEARTS} />
       <div className="aspect-[2/3] w-full">
         <canvas
           ref={canvas}
@@ -118,4 +119,4 @@ function Run({ seed, playing, onScore, onOut }: ScoreRunProps) {
   );
 }
 
-export default scoreRaceScreens({ Run });
+export default scoreRaceScreens({ Run, unit: 'tiles' });

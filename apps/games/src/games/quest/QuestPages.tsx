@@ -22,6 +22,7 @@ import {
   Dumbbell,
   Gift,
   Maximize,
+  ZoomIn,
   Map as MapGlyph,
   Mountain,
   OctagonX,
@@ -58,6 +59,7 @@ import {
   type Teams,
   DELIVER_MS,
   canPutBack,
+  choosingPhase,
 } from '../../../shared/quest/rules';
 import type { StreamPort } from '../../party/stream';
 import { trackPlay } from '../../plays';
@@ -67,7 +69,9 @@ import { useFullscreen } from '../../tv';
 import { PowerUpIcon } from './art';
 import { ForkArrowBodies, ForkArrowHeads, QuestBoard, WayBadge } from './board/index';
 import { BUBBLE_R, bubbleAt, questShot } from './board/camera';
+import type { XY } from './board/geometry';
 import { usePieces } from './board/usePieces';
+import { boxFoot, boxLayer } from './board/motion';
 import { MAP_WORDS, wayDirection } from './maps';
 import { BoxReveal, TheBox } from './box';
 import { Die, type DieFace } from './dice';
@@ -102,12 +106,13 @@ import {
 import { Wheel as MomentWheel } from './moments/Wheel';
 import { loadMinigame, minigameIcon, useMinigameScreens } from './minigames/index';
 import { useSecondsLeft, type MinigameProps } from './minigames/types';
+import { soundAhead } from './ahead';
 import { playCountdown, useSound, type Cue } from './sound';
 import { TvSoundButton } from '../../components/TvSoundButton';
-import { PHONE_MARKS, useCountdownAlerts, type Mark } from './countdown';
+import { MARKS, PHONE_MARKS, useCountdownAlerts, type Mark } from './countdown';
 import { loadHaptics } from '../waddle/storage';
 import { usePlayback, type Playback } from './usePlayback';
-import { wayLabel } from './ways';
+import { forkSigns, wayLabel } from './ways';
 
 type Send = (m: RoomMessage) => void;
 const act = (send: Send, m: QuestMessage) => send({ t: 'act', m });
@@ -184,12 +189,6 @@ const BOARD_BOX = 104;
 /** Where the bottom of the Box (its footprint's middle) is in its picture, as parts of its size (box.tsx's view). */
 const BOX_FOOT = { x: 0.5175, y: 0.78 };
 
-/** Where the Box's footprint is when it sits on a space: the space's middle, a touch low so it stands on the tile. */
-const boxBase = (map: QuestMap, space: number) => {
-  const s = map.spaces[space]!;
-  return { x: s.x, y: s.y + 6 };
-};
-
 /** The Box standing with its footprint at `base` (scaled by `k` round it), on a space or on its way. */
 function BoxAt({ base, k = 1, tilt = 0 }: { base: { x: number; y: number }; k?: number; tilt?: number }) {
   return (
@@ -202,11 +201,11 @@ function BoxAt({ base, k = 1, tilt = 0 }: { base: { x: number; y: number }; k?: 
 }
 
 /**
- * The Box where it waits, standing on its space: at the summit on Goat Mountain, in the
- * surf on a beach, or in a room's beam on the station.
+ * The Box where it waits, on its space's tile: the summit on Goat Mountain, in the surf on a
+ * beach, or in a room's beam on the station. A piece that gets there is drawn over it.
  */
 function BoxOnSpot({ map, space }: { map: QuestMap; space: number }) {
-  const b = boxBase(map, space);
+  const b = boxFoot(map, space);
   return (
     <g aria-hidden>
       {map.id === 'station' ? (
@@ -226,10 +225,12 @@ function BoxOnSpot({ map, space }: { map: QuestMap; space: number }) {
   );
 }
 
-/** 0 to 1 over `ms`, from when `run` changes; 1 at once for people who reduce motion. It holds while paused. */
-function useProgress(run: number, ms: number): number {
-  const [t, setT] = useState(0);
+/** 0 to 1 over `ms`, from when `run` changes (0 while it's null); 1 at once for people who reduce motion. It holds while paused. */
+function useProgress(run: number | null, ms: number): number {
+  const [at, setAt] = useState({ run, t: 0 });
   useEffect(() => {
+    if (run === null) return;
+    const setT = (t: number) => setAt({ run, t });
     if (typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches) {
       setT(1);
       return;
@@ -245,7 +246,8 @@ function useProgress(run: number, ms: number): number {
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
   }, [run, ms]);
-  return t;
+  // A new run starts at 0, not where the last one got to.
+  return at.run === run ? at.t : 0;
 }
 
 const ease = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
@@ -253,12 +255,11 @@ const ease = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
 /**
  * A bought Box going to its new spot. On the isles it drifts across the water to the new
  * beach, bobbing, with foam behind it, and lands with a splash; on the station it fades
- * out in a beam, streaks across, and beams in at the new room.
+ * out in a beam, streaks across, and beams in at the new room. `t` is how far along it is.
  */
-function Delivery({ map, from, to, n }: { map: QuestMap; from: number; to: number; n: number }) {
-  const t = useProgress(n, DELIVER_MS * 0.85);
-  const a = boxBase(map, from);
-  const b = boxBase(map, to);
+function Delivery({ map, from, to, t }: { map: QuestMap; from: number; to: number; t: number }) {
+  const a = boxFoot(map, from);
+  const b = boxFoot(map, to);
   const half = BOARD_BOX / 2;
   if (map.id === 'station') {
     // Out (0 to 0.4), across (0.35 to 0.65), in (0.6 to 1).
@@ -332,6 +333,18 @@ const PIECE_FOOT = PIECE * 1.46 * 0.945;
 const r1 = (n: number) => Math.round(n * 10) / 10;
 const reduceMotion = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+/**
+ * The TV shows the whole map because whoever's turn it is asked to on their phone
+ * (`LookButton`): once their goat has got to where they're choosing, so a walk is still
+ * followed in close.
+ */
+function wideNow(v: QuestView, play: Playback): boolean {
+  const t = v.turn;
+  if (!t?.wide || !choosingPhase(v.phase) || play.hopping !== null) return false;
+  const at = play.at[t.piece];
+  return !!at && at.to === v.pieces[t.piece]!.at && at.t >= 1;
+}
+
 function Board({ v, play, className }: { v: QuestView; play: Playback; className?: string }) {
   const map = MAPS[v.map];
   const t = v.turn;
@@ -342,60 +355,93 @@ function Board({ v, play, className }: { v: QuestView; play: Playback; className
   const forkShown = fork !== null && play.at[t!.piece]?.to === fork && play.at[t!.piece]!.t >= 1 ? fork : null;
   const box = map.spaces[play.box] ?? map.spaces[v.box.space]!;
   const delivering = play.showing?.t === 'deliver' ? play.showing : null;
-  // Goats stand aside on the Box's space; while it moves, on the space it left and the one it's going to.
-  const boxAt = delivering ? [delivering.from, delivering.to] : [box.id];
+  const along = useProgress(delivering?.n ?? null, DELIVER_MS * 0.85);
   const outfit = MAP_WORDS[v.map].outfit;
-  // The camera: in close on whoever's turn it is (or the goat hopping), the whole map between turns.
+  // The camera: in close on whoever's turn it is (or the goat hopping), the whole map between turns or when they ask for it.
   const turnOn = t && (v.phase === 'roll' || v.phase === 'fork' || v.phase === 'shop' || v.phase === 'box' || v.phase === 'duel' || v.phase === 'moved');
-  const focus = questShot(map, { at: play.at, piece: play.hopping ?? (turnOn ? t.piece : null), fork: forkShown, deliver: delivering, trip: play.trip });
-  const spots = usePieces(map, play.at, reduceMotion, boxAt);
+  const focus = questShot(map, { at: play.at, piece: play.hopping ?? (turnOn ? t.piece : null), fork: forkShown, deliver: delivering, trip: play.trip, wide: wideNow(v, play) });
+  const signs = useMemo(() => (forkShown === null ? [] : forkSigns(map, forkShown)), [map, forkShown]);
+  const spots = usePieces(map, play.at, reduceMotion);
+  // Lower goats in front, by the ground under them (not how high they've hopped).
+  const pieces = spots.map((spot, i) => ({ ...spot, i, at: play.at[i]! })).sort((a, b) => a.y - b.y);
+  // The Box is under whoever's on its space: the one it left for the first half of a delivery, then the one it's going to.
+  const under = boxLayer(map, delivering ? (along < 0.5 ? delivering.from : delivering.to) : box.id, pieces);
+  const drawPiece = ({ x, y, pose, i }: (typeof pieces)[number]) => {
+    const p = v.pieces[i];
+    if (!p?.token) return null;
+    return (
+      <g key={i} transform={`translate(${r1(x - PIECE / 2)} ${r1(y - PIECE_FOOT)})`}>
+        <Token
+          token={p.token}
+          color={colorOf(p)}
+          name={`${pieceName(p, i)}: ${TOKEN_NAMES[p.token].toLowerCase()}`}
+          size={PIECE}
+          outfit={outfit}
+          active={t?.piece === i}
+          pose={{ ...pose, lift: pose.lift / (PIECE / 100) }}
+        />
+      </g>
+    );
+  };
   return (
     <QuestBoard map={map} highlight={highlight} focus={focus} className={className} under={forkShown !== null && <ForkArrowBodies map={map} fork={forkShown} />}>
-      {delivering ? (
-        <Delivery key={delivering.n} map={map} from={delivering.from} to={delivering.to} n={delivering.n} />
-      ) : (
-        <BoxOnSpot map={map} space={box.id} />
-      )}
-      {spots
-        .map((spot, i) => ({ ...spot, i }))
-        // Lower goats in front, by the ground under them (not how high they've hopped).
-        .sort((a, b) => a.y - b.y)
-        .map(({ x, y, pose, i }) => {
-          const p = v.pieces[i];
-          if (!p?.token) return null;
-          return (
-            <g key={i} transform={`translate(${r1(x - PIECE / 2)} ${r1(y - PIECE_FOOT)})`}>
-              <Token
-                token={p.token}
-                color={colorOf(p)}
-                name={`${pieceName(p, i)}: ${TOKEN_NAMES[p.token].toLowerCase()}`}
-                size={PIECE}
-                outfit={outfit}
-                active={t?.piece === i}
-                pose={{ ...pose, lift: pose.lift / (PIECE / 100) }}
-              />
-            </g>
-          );
-        })}
+      {[
+        ...pieces.slice(0, under).map(drawPiece),
+        delivering ? <Delivery key="box" map={map} from={delivering.from} to={delivering.to} t={along} /> : <BoxOnSpot key="box" map={map} space={box.id} />,
+        ...pieces.slice(under).map(drawPiece),
+      ]}
+      {forkShown !== null && <ForkArrowHeads map={map} fork={forkShown} />}
       {play.steps && play.steps.left > 0 && v.pieces[play.steps.piece]?.token && spots[play.steps.piece] && (
         <StepsLeft
           x={spots[play.steps.piece]!.x}
           y={spots[play.steps.piece]!.y - spots[play.steps.piece]!.pose.lift}
           left={play.steps.left}
           color={colorOf(v.pieces[play.steps.piece])}
+          avoid={signs}
         />
       )}
-      {forkShown !== null && <ForkArrowHeads map={map} fork={forkShown} />}
     </QuestBoard>
   );
 }
 
+/** Each digit as strokes, in a box 28 wide and 48 tall centred on 0. */
+const DIGITS = [
+  'M0 -24C18 -24 18 24 0 24C-18 24 -18 -24 0 -24Z',
+  'M-6 -15L6 -24V24',
+  'M-13 -12C-13 -28 13 -28 13 -11C13 2 -8 10 -13 24H14',
+  'M-12 -18C-5 -27 12 -26 12 -12C12 -3 4 -1 -3 -1C6 -1 14 3 14 12C14 27 -7 28 -14 17',
+  'M7 24V-24L-15 11H15',
+  'M11 -24H-9L-11 -3C-3 -9 14 -7 14 9C14 27 -7 28 -14 17',
+  'M9 -24C-3 -18 -14 -5 -14 9C-14 29 14 29 14 9C14 -9 -11 -10 -14 8',
+  'M-14 -24H14L-4 24',
+  'M0 -2C-17 -2 -15 -24 0 -24C15 -24 17 -2 0 -2C-19 -2 -19 24 0 24C19 24 19 -2 0 -2Z',
+  'M-9 24C3 18 14 5 14 -9C14 -29 -14 -29 -14 -9C-14 9 11 10 14 -8',
+];
+
+/**
+ * A number drawn round (0, 0) as strokes, like the fork's letters: the same in every browser,
+ * with no font or baseline to go wrong. Never HTML in a foreignObject here: Safari can draw
+ * that in the wrong place (WebKit bug 23113), which left the bubble blank.
+ */
+function Digits({ n }: { n: number }) {
+  const ds = [...String(n)].map(Number);
+  // Two digits, each a little smaller, side by side.
+  const [k, step] = ds.length > 1 ? [0.66, 25] : [0.8, 0];
+  return (
+    <g className="qb-tick" fill="none" stroke="#1e293b" strokeWidth={8} strokeLinecap="round" strokeLinejoin="round">
+      {ds.map((d, i) => (
+        <path key={i} d={DIGITS[d]} transform={`translate(${(i - (ds.length - 1) / 2) * step} 0) scale(${k})`} />
+      ))}
+    </g>
+  );
+}
+
 /** The spaces a roll still has to walk, in a bubble over the walking goat, counting down a hop at a time. */
-function StepsLeft({ x, y, left, color }: { x: number; y: number; left: number; color: string }) {
+export function StepsLeft({ x, y, left, color, avoid }: { x: number; y: number; left: number; color: string; avoid: (XY & { r: number })[] }) {
   const r = BUBBLE_R;
   // Over the goat's head; near the map's top (where the camera stops) it eases round to
-  // its side instead, pointing at it, so it stays clear of the header.
-  const { cx, cy, s, side } = bubbleAt(x, y, PIECE_FOOT, PIECE / 2);
+  // its side instead, pointing at it, so it stays clear of the header; and at a fork, of its signs.
+  const { cx, cy, s, side } = bubbleAt(x, y, PIECE_FOOT, PIECE / 2, avoid);
   return (
     <g transform={`translate(${r1(cx)} ${r1(cy)})`} aria-label={`${left} to go`} role="img" className="pointer-events-none">
       <path
@@ -408,15 +454,7 @@ function StepsLeft({ x, y, left, color }: { x: number; y: number; left: number; 
       />
       <circle r={r} fill="white" stroke={color} strokeWidth={8} />
       <circle r={r + 4} fill="none" stroke="#1e293b" strokeWidth={3} />
-      <foreignObject x={-r} y={-r} width={r * 2} height={r * 2}>
-        <span
-          key={left}
-          className="quest-tick flex size-full items-center justify-center"
-          style={{ fontFamily: 'var(--font-heading)', fontSize: 48, fontWeight: 800, lineHeight: 1, color: '#1e293b' }}
-        >
-          {left}
-        </span>
-      </foreignObject>
+      <Digits key={left} n={left} />
     </g>
   );
 }
@@ -848,12 +886,31 @@ function Countdown({ ms, act = false }: { ms: number | null; act?: boolean }) {
   return <span className={cn('tabular-nums', close ? 'text-destructive font-semibold motion-safe:animate-pulse' : 'text-muted-foreground')}>{left}s</span>;
 }
 
+/**
+ * On your turn, while you choose: zooms the TV out to the whole map, and back in. Its words
+ * say what a tap does next, and `role="status"` says what the TV shows to people who can't see it.
+ */
+function LookButton({ v, send, disabled }: { v: QuestView; send: Send; disabled: boolean }) {
+  const wide = !!v.turn?.wide;
+  return (
+    <>
+      <span role="status" className="sr-only">
+        {wide ? 'The TV shows the whole map.' : ''}
+      </span>
+      <Button variant="outline" className="shrink-0 px-3" onClick={() => act(send, { t: 'look', wide: !wide })} disabled={disabled}>
+        {wide ? <ZoomIn /> : <MapGlyph />} {wide ? 'Zoom back in' : 'See whole map'}
+      </Button>
+    </>
+  );
+}
+
 export function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; room: RoomView; send: Send; disabled: boolean; host: boolean }) {
   const t = v.turn;
   const turnName = t ? pieceName(v.pieces[t.piece], t.piece, v.you) : '';
   const myTurn = t !== null && t.piece === v.you;
   const rolling = myTurn && t.roller === room.you;
   const map = MAPS[v.map];
+  const look = myTurn && choosingPhase(v.phase) ? <LookButton v={v} send={send} disabled={disabled} /> : undefined;
 
   switch (v.phase) {
     case 'round':
@@ -865,7 +922,7 @@ export function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; roo
       );
     case 'roll':
       return (
-        <Panel title={myTurn ? 'Your turn' : `${turnName}’s turn`} icon={<Dices className="text-primary size-5" />}>
+        <Panel title={myTurn ? 'Your turn' : `${turnName}’s turn`} icon={<Dices className="text-primary size-5" />} action={look}>
           {rolling ? (
             <>
               <p className="text-muted-foreground">
@@ -930,7 +987,7 @@ export function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; roo
         );
       };
       return (
-        <Panel title={myTurn ? 'Pick a way' : `${turnName} is picking a way`} icon={<MapIcon className="text-primary size-5" />}>
+        <Panel title={myTurn ? 'Pick a way' : `${turnName} is picking a way`} icon={<MapIcon className="text-primary size-5" />} action={look}>
           {myTurn ? (
             <div className="grid gap-2 sm:grid-cols-2">
               <Button size="lg" className="h-auto min-h-14 py-2" aria-label={said(0)} onClick={() => act(send, { t: 'way', i: 0 })} disabled={disabled}>
@@ -951,11 +1008,11 @@ export function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; roo
       );
     }
     case 'shop':
-      return <Shop v={v} myTurn={myTurn} turnName={turnName} send={send} disabled={disabled} />;
+      return <Shop v={v} look={look} myTurn={myTurn} turnName={turnName} send={send} disabled={disabled} />;
     case 'box':
-      return <BoxOffer v={v} myTurn={myTurn} rolling={rolling} turnName={turnName} send={send} disabled={disabled} />;
+      return <BoxOffer v={v} look={look} myTurn={myTurn} rolling={rolling} turnName={turnName} send={send} disabled={disabled} />;
     case 'duel':
-      return <DuelPick v={v} myTurn={myTurn} turnName={turnName} send={send} disabled={disabled} />;
+      return <DuelPick v={v} look={look} myTurn={myTurn} turnName={turnName} send={send} disabled={disabled} />;
     case 'moved':
       return (
         <Panel>
@@ -1116,7 +1173,7 @@ function Items({ v, mine, room, send, disabled }: { v: QuestView; mine: PieceVie
   );
 }
 
-function Shop({ v, myTurn, turnName, send, disabled }: { v: QuestView; myTurn: boolean; turnName: string; send: Send; disabled: boolean }) {
+function Shop({ v, look, myTurn, turnName, send, disabled }: { v: QuestView; look: ReactNode; myTurn: boolean; turnName: string; send: Send; disabled: boolean }) {
   const mine = v.you === null ? null : v.pieces[v.you]!;
   if (!myTurn || !mine)
     return (
@@ -1126,7 +1183,7 @@ function Shop({ v, myTurn, turnName, send, disabled }: { v: QuestView; myTurn: b
     );
   const full = mine.items.length >= 3;
   return (
-    <Panel title="The Shop" icon={<ShoppingBag className="text-primary size-5" />}>
+    <Panel title="The Shop" icon={<ShoppingBag className="text-primary size-5" />} action={look}>
       <ul className="grid gap-2">
         {POWER_UP_IDS.map((id) => (
           <li key={id} className="flex items-center gap-3">
@@ -1151,20 +1208,20 @@ function Shop({ v, myTurn, turnName, send, disabled }: { v: QuestView; myTurn: b
 }
 
 /** At the Box with the marbles for it: whoever's rolling buys it or skips it; everyone else watches. */
-function BoxOffer({ v, myTurn, rolling, turnName, send, disabled }: { v: QuestView; myTurn: boolean; rolling: boolean; turnName: string; send: Send; disabled: boolean }) {
+function BoxOffer({ v, look, myTurn, rolling, turnName, send, disabled }: { v: QuestView; look: ReactNode; myTurn: boolean; rolling: boolean; turnName: string; send: Send; disabled: boolean }) {
   const t = v.turn!;
   const p = v.pieces[t.piece]!;
   const price = v.box.price;
   const roller = p.players.find((q) => q.key === t.roller)?.name ?? 'Your teammate';
   if (!rolling)
     return (
-      <Panel title={myTurn ? 'The Box!' : `${turnName} can buy the Box`} icon={<BoxGlyph className="size-6" />}>
+      <Panel title={myTurn ? 'The Box!' : `${turnName} can buy the Box`} icon={<BoxGlyph className="size-6" />} action={look}>
         <p className="text-muted-foreground">{myTurn ? `${roller} decides whether to buy it.` : 'Watch the TV.'}</p>
         <Countdown ms={v.endsIn} />
       </Panel>
     );
   return (
-    <Panel title="The Box!" icon={<BoxGlyph className="size-6" />}>
+    <Panel title="The Box!" icon={<BoxGlyph className="size-6" />} action={look}>
       <div className="flex items-center gap-4">
         <BoxGlyph className="size-20 shrink-0" />
         <p>
@@ -1188,7 +1245,7 @@ function BoxOffer({ v, myTurn, rolling, turnName, send, disabled }: { v: QuestVi
   );
 }
 
-function DuelPick({ v, myTurn, turnName, send, disabled }: { v: QuestView; myTurn: boolean; turnName: string; send: Send; disabled: boolean }) {
+function DuelPick({ v, look, myTurn, turnName, send, disabled }: { v: QuestView; look: ReactNode; myTurn: boolean; turnName: string; send: Send; disabled: boolean }) {
   const [stakes, setStakes] = useState<'marbles' | 'box'>('marbles');
   if (!myTurn)
     return (
@@ -1198,7 +1255,7 @@ function DuelPick({ v, myTurn, turnName, send, disabled }: { v: QuestView; myTur
     );
   const me = v.pieces[v.you!]!;
   return (
-    <Panel title="Duel!" icon={<Swords className="text-primary size-5" />}>
+    <Panel title="Duel!" icon={<Swords className="text-primary size-5" />} action={look}>
       <Segmented
         label="Stakes"
         value={stakes}
@@ -1524,11 +1581,20 @@ function TvDuelPick({ v, piece, counts }: { v: QuestView; piece: number; counts:
   );
 }
 
+/** On a card that can cover the goat and its count (the Shop, the Box): the steps it walks on with after. */
+function ThenSteps({ left, className }: { left: number; className?: string }) {
+  return left > 0 ? (
+    <p className={cn('text-(--brand-accent) font-bold', className)}>
+      Then {left} {left === 1 ? 'step' : 'steps'} more
+    </p>
+  ) : null;
+}
+
 /**
  * The Shop on the TV while someone's in it: who's shopping and their marbles, what's for sale
  * and what it costs (dimmed when they can't afford it), and their pockets filling as they buy.
  */
-function TvShop({ v, piece, marbles }: { v: QuestView; piece: number; marbles: number }) {
+function TvShop({ v, piece, marbles, left }: { v: QuestView; piece: number; marbles: number; left: number }) {
   const p = v.pieces[piece]!;
   const full = p.items.length >= MAX_POWER_UPS;
   return (
@@ -1538,6 +1604,7 @@ function TvShop({ v, piece, marbles }: { v: QuestView; piece: number; marbles: n
         <div className="min-w-0 flex-1">
           <h2 className="font-heading text-4xl leading-tight font-bold">The Shop</h2>
           <p className="truncate text-xl opacity-85">{pieceName(p, piece)} is shopping</p>
+          <ThenSteps left={left} className="text-xl" />
         </div>
         <TeamChip p={p} className="size-16" />
       </header>
@@ -1584,9 +1651,9 @@ const arrived = (play: Playback, piece: number, space: number) =>
  * The Box offered, on the TV, while whoever's rolling decides on their phone: who, what it
  * costs, what they have and what they'd have left, so the room sees the moment. A strip
  * across the bottom of the board, or across the top when the Box is low on the map, so the
- * camera's view of the goat beside the Box stays clear.
+ * camera's view of the goat on the Box's space stays clear.
  */
-function TvBoxOffer({ v, piece, marbles }: { v: QuestView; piece: number; marbles: number }) {
+function TvBoxOffer({ v, piece, marbles, left }: { v: QuestView; piece: number; marbles: number; left: number }) {
   const p = v.pieces[piece]!;
   const price = v.box.price;
   const roller = p.players.length > 1 ? p.players.find((q) => q.key === p.roller) : undefined;
@@ -1606,6 +1673,7 @@ function TvBoxOffer({ v, piece, marbles }: { v: QuestView; piece: number; marble
           <TeamChip p={p} className="size-14" /> {name}: buy the Box?
         </h2>
         <p className="mt-1 text-2xl opacity-85">{roller ? `${roller.name} decides on their phone.` : 'Buy it or skip it on the phone.'} Time’s up buys it.</p>
+        <ThenSteps left={left} className="text-2xl" />
       </div>
       <dl className="flex shrink-0 gap-2 text-2xl">
         {(
@@ -1681,14 +1749,15 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
 
   useCueOn(`${v.round}-${v.phase === 'round'}`, v.phase === 'round' ? 'round' : null, sound.play);
   useCueOn(`${v.round}-${v.turnAt}-${t?.piece ?? -1}`, t && v.phase === 'roll' ? 'turn' : null, sound.play);
-  useCueOn(`${v.phase}`, v.phase === 'payout' || v.phase === 'practiced' ? 'payout' : v.phase === 'over' ? 'win' : v.phase === 'intro' ? 'go' : v.phase === 'faceoff' || v.phase === 'duel' ? 'duel' : null, sound.play);
+  // The payout clinks as each marble lands (moments/Payout.tsx).
+  useCueOn(`${v.phase}`, v.phase === 'practiced' ? 'payout' : v.phase === 'over' ? 'win' : v.phase === 'intro' ? 'go' : v.phase === 'faceoff' || v.phase === 'duel' ? 'duel' : null, sound.play);
   // Quick Draw: GO, and each tap as it lands.
   const draw = mg?.id === 'quickdraw' && v.phase === 'minigame' ? (mg.view as { phase?: string; taps?: unknown[] } | null) : null;
   useCueOn(`draw-${draw?.phase ?? ''}`, draw?.phase === 'go' ? 'go' : null, sound.play);
   useCueOn(`draw-taps-${draw?.taps?.length ?? 0}`, draw?.taps?.length ? 'land' : null, sound.play);
   // A choice someone's phone is waiting on (not a goat nobody holds): alerts at 10 seconds, each of the last 5, and 0.
   const choosing = (v.phase === 'roll' || v.phase === 'fork' || v.phase === 'shop' || v.phase === 'box' || v.phase === 'duel') && !!t && !!v.pieces[t.piece]?.players.length;
-  useCountdownAlerts(useEndAt(choosing ? v.endsIn : null, v), `${v.round}-${v.turnAt}-${v.phase}-${t?.left ?? ''}`, playCountdown);
+  useCountdownAlerts(useEndAt(choosing ? v.endsIn : null, v), `${v.round}-${v.turnAt}-${v.phase}-${t?.left ?? ''}`, playCountdown, MARKS, soundAhead);
 
   // A team as the big moments show it: its piece in its color, and its name.
   const who = (i: number): Who => ({ name: pieceName(v.pieces[i], i), token: v.pieces[i]?.token ?? null, color: colorOf(v.pieces[i]) });
@@ -1842,6 +1911,8 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
     );
   }
   const boardLive = !moment;
+  // They asked for the whole map: the turn's ribbon, the Shop, the Box offer and the duel's pick get out of its way (the header still says what's on).
+  const wide = wideNow(v, play);
   const boxNow = play.showing?.t === 'box' && play.showing.bought ? play.showing : null;
   if (boardLive && boxNow)
     moment = (
@@ -1882,19 +1953,19 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
             <BigDie die={play.die} />
           </div>
         )}
-        {boardLive && v.phase === 'roll' && t && !play.die?.rolling && (
+        {boardLive && !wide && v.phase === 'roll' && t && !play.die?.rolling && (
           <div className="pointer-events-none absolute inset-0">
             <TurnMoment v={v} piece={t.piece} roller={t.roller} who={who(t.piece)} />
           </div>
         )}
-        {boardLive && v.phase === 'shop' && t && play.hopping === null && (
+        {boardLive && !wide && v.phase === 'shop' && t && play.hopping === null && (
           <div className="absolute top-24 left-6">
-            <TvShop v={v} piece={t.piece} marbles={play.counts[t.piece]?.marbles ?? v.pieces[t.piece]!.marbles} />
+            <TvShop v={v} piece={t.piece} left={play.steps?.left ?? 0} marbles={play.counts[t.piece]?.marbles ?? v.pieces[t.piece]!.marbles} />
           </div>
         )}
-        {boardLive && v.phase === 'duel' && t && play.hopping === null && !play.showing && <TvDuelPick v={v} piece={t.piece} counts={play.counts} />}
-        {boardLive && v.phase === 'box' && t && arrived(play, t.piece, v.pieces[t.piece]!.at) && (
-          <TvBoxOffer v={v} piece={t.piece} marbles={play.counts[t.piece]?.marbles ?? v.pieces[t.piece]!.marbles} />
+        {boardLive && !wide && v.phase === 'duel' && t && play.hopping === null && !play.showing && <TvDuelPick v={v} piece={t.piece} counts={play.counts} />}
+        {boardLive && !wide && v.phase === 'box' && t && arrived(play, t.piece, v.pieces[t.piece]!.at) && (
+          <TvBoxOffer v={v} piece={t.piece} left={play.steps?.left ?? 0} marbles={play.counts[t.piece]?.marbles ?? v.pieces[t.piece]!.marbles} />
         )}
         {boardLive && play.showing && <Toast e={play.showing} v={v} />}
         {over && <div className="absolute inset-4 top-20">{over}</div>}

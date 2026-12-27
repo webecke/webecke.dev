@@ -9,9 +9,9 @@
  * shop when passing the Shop, or to buy or skip the Box when passing or landing on it with
  * the marbles), then whatever the space does (a Box space pays first, Start pays when
  * landed on). On a line map the Box waits at the summit and every goat that reaches it goes
- * back to the start, then on with any steps left (one that ended its move on the summit lands
- * on Start, and Start pays it); on a loop or a grid it's delivered to
- * another spot once bought, and the buyer walks on.
+ * back to the start, then on with any steps left (the slide itself is never a landing on
+ * Start, and pays nothing); on a loop or a grid it's delivered to another spot once bought,
+ * and the buyer walks on.
  *
  * Before round 1 everyone picks (`pick`), while people are still arriving in the room (Quest
  * opens as soon as the host chooses it): solo, each person is their own team at once; with
@@ -43,7 +43,7 @@ export const DOUBLE_ROUNDS = 3;
 export const SPACE_MARBLES = 3;
 /** Landing on a Box space (a Box spot, or Goat Mountain's summit) pays this many marbles, the Box there or not. */
 export const BOX_SPACE_MARBLES = 10;
-/** Landing on the Start space at the end of a move pays this many marbles (so does ending one on Goat Mountain's summit, at the bottom of the slide back). */
+/** Landing on the Start space at the end of a move pays this many marbles. The slide back from Goat Mountain's summit isn't one. */
 export const START_MARBLES = 8;
 export const THORNS = 3;
 /** Duel stakes in marbles: up to this many go from the loser to the winner. */
@@ -189,6 +189,12 @@ export interface Turn {
   path: number[];
   /** An Extra roll waits after this move. */
   extra: boolean;
+  /**
+   * The TV shows the whole map, not the goat in close: asked for from a phone on the piece
+   * whose turn it is, while it has a choice to make. Missing (games from before) is off, and
+   * it goes off by itself when the goat moves on (`decide`, `moved`).
+   */
+  wide?: boolean;
 }
 
 export interface Running {
@@ -277,6 +283,8 @@ export type QuestMessage =
   | { t: 'box'; buy: boolean }
   | { t: 'duel'; piece: number; stakes: Stakes }
   | { t: 'pass' }
+  /** On your turn, while you choose: the TV shows the whole map (`wide`), or goes back in close. */
+  | { t: 'look'; wide: boolean }
   | { t: 'ready' }
   /** On the intro card: the room practices its minigame (anyone playing it), or stops (anyone in the game, or the host). */
   | { t: 'practice' }
@@ -321,6 +329,8 @@ export function parseMessage(raw: unknown): QuestMessage | null {
       return m.i === 0 || m.i === 1 ? { t: 'way', i: m.i } : null;
     case 'box':
       return typeof m.buy === 'boolean' ? { t: 'box', buy: m.buy } : null;
+    case 'look':
+      return typeof m.wide === 'boolean' ? { t: 'look', wide: m.wide } : null;
     case 'duel':
       return Number.isInteger(m.piece) && (m.stakes === 'marbles' || m.stakes === 'box') ? { t: 'duel', piece: m.piece as number, stakes: m.stakes } : null;
     case 'join':
@@ -891,7 +901,7 @@ function payBoxSpace(d: QuestData): QuestData {
  * At the summit, which a climb always ends on: landing there exactly (no steps left) pays
  * `BOX_SPACE_MARBLES` first. Then the Box is offered if they can pay; either way it's back
  * to the start after, and on up the trail with whatever steps are left (a 6 with 4 to go at
- * the summit walks 4 from the start). With none left, that's a landing on Start, which pays.
+ * the summit walks 4 from the start). With none left, the move is over.
  */
 function summit(d: QuestData, ctx: ActivityCtx): QuestData {
   d = flushMove(d);
@@ -902,10 +912,9 @@ function summit(d: QuestData, ctx: ActivityCtx): QuestData {
 }
 
 /**
- * Back down to the start, in one slide, then on with any steps left. A goat whose move ended
- * right on the summit (no steps left) lands on Start at the bottom, so Start pays it too, after
- * the slide (the TV shows the +8 once it's down). One that passed the summit with steps left
- * gets nothing for the slide and walks on from the start.
+ * Back down to the start, in one slide, then on with any steps left, and the space they end
+ * on does its thing. Sliding to the start is never a landing on it, so it pays nothing: a
+ * goat with no steps left is just back at the start, and its move is over.
  */
 function slideBack(d: QuestData, ctx: ActivityCtx): QuestData {
   const t = d.turn!;
@@ -915,10 +924,10 @@ function slideBack(d: QuestData, ctx: ActivityCtx): QuestData {
   d = setPiece(d, t.piece, { at: start });
   d = { ...d, turn: { ...d.turn!, path: [start] } };
   if (d.turn!.left > 0) return advance(d, ctx);
-  return moved(payStart(d), ctx);
+  return moved(d, ctx);
 }
 
-/** Landing on Start pays `START_MARBLES`. */
+/** Landing on Start, walking, pays `START_MARBLES`. */
 function payStart(d: QuestData): QuestData {
   const t = d.turn!;
   const p = d.pieces[t.piece]!;
@@ -979,15 +988,18 @@ function caughtUp(d: QuestData, now: number): QuestData {
   return { ...d, showUntil: Math.max(d.showUntil, now) + ms, mark: d.nextEvent };
 }
 
+/** Moving on: the TV goes back in close if it was showing the whole map. */
+const closeIn = (d: QuestData): QuestData => (d.turn?.wide ? { ...d, turn: { ...d.turn, wide: false } } : d);
+
 /** Someone has a choice to make: `ms` to make it, counted from when the TV has shown how they got here. */
 function decide(d: QuestData, phase: 'fork' | 'shop' | 'box' | 'duel', ms: number, now: number): QuestData {
-  d = caughtUp(d, now);
+  d = caughtUp(closeIn(d), now);
   return { ...d, phase, until: d.showUntil + ms };
 }
 
 /** The move is done: the TV gets time to show it all, then the next turn. */
 function moved(d: QuestData, ctx: ActivityCtx): QuestData {
-  d = caughtUp(d, nowOf(ctx));
+  d = caughtUp(closeIn(d), nowOf(ctx));
   return { ...d, phase: 'moved', until: d.showUntil + 600 };
 }
 
@@ -1456,6 +1468,9 @@ function applyLibrary(d: QuestData, host: boolean, msg: QuestMessage, ctx: Activ
 
 // ---------- Messages, the clock, people ----------
 
+/** The phases of a turn where someone on its piece has a choice to make, with the board on the TV. */
+export const choosingPhase = (phase: Phase): boolean => phase === 'roll' || phase === 'fork' || phase === 'shop' || phase === 'box' || phase === 'duel';
+
 const PRACTICING = 'Everyone’s practicing: end practice first.';
 
 /**
@@ -1567,6 +1582,10 @@ export function apply(d: QuestData, seat: string, host: boolean, msg: QuestMessa
       return d.phase === 'duel' ? challenge(d, msg.piece, msg.stakes, ctx) : { error: 'Not now.' };
     case 'pass':
       return d.phase === 'duel' ? { data: moved(d, ctx) } : { error: 'Not now.' };
+    case 'look':
+      // Anyone on the piece, as for the way at a fork. Only what the TV shows: no clock, dice or event.
+      if (!choosingPhase(d.phase)) return { error: 'Not now.' };
+      return { data: !!t.wide === msg.wide ? d : { ...d, turn: { ...t, wide: msg.wide } } };
     default:
       return { error: 'Not now.' };
   }

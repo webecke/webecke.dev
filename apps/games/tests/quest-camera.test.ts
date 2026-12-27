@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { MAP_H, MAP_IDS, MAP_W } from '../shared/quest/map';
 import { MAPS } from '../shared/quest/maps/index';
 import { BUBBLE_R, bubbleAt, clampView, clearPart, frame, goatBox, inside, questShot, TURN_ZOOM, TV_CLEAR, WHOLE, type Rect } from '../src/games/quest/board/camera';
-import { besideBox, ceilingAt, hopAlong, hopPose, wayPoint } from '../src/games/quest/board/motion';
+import { boxFoot, ceilingAt, hopAlong, hopPose, slotOffsets, wayPoint } from '../src/games/quest/board/motion';
 import { forkWays, mapForks } from '../src/games/quest/ways';
 
 const onMap = (r: Rect) => r.x >= -1e-6 && r.y >= -1e-6 && r.x + r.w <= MAP_W + 1e-6 && r.y + r.h <= MAP_H + 1e-6;
@@ -119,12 +119,13 @@ describe("Goat Mountain's summit", () => {
   const summit = map.spaces.find((s) => s.kind === 'summit')!;
   /** Where the header ends on the TV showing `v`: nothing may be drawn above it. */
   const header = (v: Rect) => clearPart(v).y;
-  /** The Box on its space (QuestPages' `BoxOnSpot`): 104 units square, its foot 6 below the space's middle, 78% down the picture. */
-  const box: Rect = { x: summit.x - 54, y: summit.y + 6 - 81, w: 104, h: 81 };
+  /** The Box on its space (QuestPages' `BoxOnSpot`): 104 units square, its foot (`boxFoot`) 78% down the picture. */
+  const foot = boxFoot(map, summit.id);
+  const box: Rect = { x: foot.x - 54, y: foot.y - 81, w: 104, h: 81 };
 
-  it('keeps the Box and every goat beside it clear of the header, the whole map, in close, and on the slide down', () => {
+  it('keeps the Box and every goat on the tile clear of the header, the whole map, in close, and on the slide down', () => {
     for (let n = 1; n <= 8; n++) {
-      const spots = besideBox(n, summit).map((o) => ({ x: summit.x + o.x, y: summit.y + o.y }));
+      const spots = slotOffsets(n, summit.x).map((o) => ({ x: summit.x + o.x, y: summit.y + o.y }));
       const here = still(n, summit.id);
       const views: [string, Rect][] = [
         ['the whole map', frame(questShot(map, { at: here, piece: null, fork: null, deliver: null }))],

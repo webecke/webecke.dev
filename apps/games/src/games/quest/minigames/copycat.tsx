@@ -123,12 +123,14 @@ function Lights({ order, startAt }: { order: number[]; startAt: number }) {
   const now = useNow(true, 40);
   const at = showAt(order, startAt, now);
   // Each light's note, as it comes on (not one already halfway through, for a TV that just joined).
-  const played = useRef(-1);
+  // Set ahead, so it's heard with its light (../ahead.ts).
+  const pads = order.join();
   useEffect(() => {
-    if (at.lit === null || played.current === at.step) return;
-    played.current = at.step;
-    if (at.into < 200) playNote(PADS[at.lit]!.note, 0.5);
-  }, [at.lit, at.step, at.into]);
+    const t = screenNow() - startAt - COPYCAT_LEAD_MS;
+    const notes = order.flatMap((pad, i) => (i * COPYCAT_STEP_MS > t ? [playNote(PADS[pad]!.note, 0.5, { inMs: i * COPYCAT_STEP_MS - t })] : []));
+    return () => notes.forEach((cancel) => cancel());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pads, startAt]);
   const dot = order.length <= 6 ? 'size-7' : 'size-6';
   return (
     <div className="flex h-full flex-col items-center justify-center gap-6">

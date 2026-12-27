@@ -15,7 +15,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { cn } from '@webecke/ui';
 import type { MinigameId } from '../../../../shared/quest/minigames/index';
-import { SPIN_KICK, WHEEL_IN_MS, endAngle, landsAt, sliceDeg, spinMs, underPointer, wheelAngle, type Spin } from '../../../../shared/quest/wheel';
+import { SPIN_KICK, WHEEL_IN_MS, endAngle, landsAt, pegTimes, sliceDeg, spinMs, underPointer, wheelAngle, type Spin } from '../../../../shared/quest/wheel';
 import { loadMinigame, minigameIcon } from '../minigames/index';
 import { playWheelDing, playWheelTick } from '../sound';
 import { screenNow, screenPerf, screenTimeout } from '../../../party/clock';
@@ -81,6 +81,17 @@ export function Wheel({ wheel }: { wheel: WheelSpin }) {
     void loadMinigame(pick.id).catch(() => {});
   }, [pick.id]);
 
+  // Every click and the ding, set ahead so they're heard as the pegs pass (../ahead.ts).
+  useEffect(() => {
+    const t = screenNow() - start;
+    if (t >= lands) return;
+    const pegs = still ? [] : pegTimes(wheel).filter((p) => p.at > t);
+    const sounds = [...pegs.map((p) => playWheelTick(p.speed, p.at - t)), playWheelDing(lands - t)];
+    return () => sounds.forEach((cancel) => cancel());
+    // One spin per wheel.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   useEffect(() => {
     const end = endAngle(wheel);
     const place = (angle: number) => {
@@ -97,13 +108,11 @@ export function Wheel({ wheel }: { wheel: WheelSpin }) {
         place(end);
         setUnder(wheel.land);
         setLanded(true);
-        playWheelDing();
       }, Math.max(0, start + lands - screenNow()));
     }
     let raf = 0;
     let turning = false;
     let last = -1;
-    let lastTick = 0;
     let lastAngle = wheelAngle(wheel, screenNow() - start);
     let lastAt = screenPerf();
     const top = (end / spinMs(wheel)) * SPIN_KICK; // the fastest it goes, degrees a ms
@@ -117,7 +126,6 @@ export function Wheel({ wheel }: { wheel: WheelSpin }) {
         setUnder(wheel.land);
         setSpinning(false);
         setLanded(true);
-        playWheelDing();
         return;
       }
       const angle = wheelAngle(wheel, t);
@@ -131,10 +139,6 @@ export function Wheel({ wheel }: { wheel: WheelSpin }) {
       if (flapper.current) flapper.current.style.transform = `rotate(${-(1 - Math.min(1, past / 0.35)) * 24 * Math.min(1, 0.4 + speed)}deg)`;
       const i = underPointer(wheel, angle);
       if (i !== last) {
-        if (last !== -1 && now - lastTick > 32) {
-          playWheelTick(speed);
-          lastTick = now;
-        }
         last = i;
         setUnder(i);
       }

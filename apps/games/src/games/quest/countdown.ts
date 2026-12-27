@@ -11,6 +11,10 @@
  *   latest.
  * - It goes by the screens' clock (src/party/clock.ts), so it stands still, silent, while
  *   the party's host has the game paused, and carries on after the Resume.
+ * - A beep takes a moment to be heard, so with `lead` the alert is called that long before
+ *   its mark, with how long is left (`inMs`) for the sound to be set to it (ahead.ts). If the
+ *   countdown stops meanwhile the beep is taken back, and a fresh view of the same clock
+ *   sounds it.
  * - The choice made, the countdown is gone (`endAt` null) and so are its alerts.
  */
 import { useEffect, useRef } from 'react';
@@ -50,6 +54,9 @@ export function nextMarkIn(left: number, low: number, marks: readonly Mark[] = M
   return next === null ? null : Math.max(0, left - next * 1000);
 }
 
+/** Sounds a mark, `inMs` from now. It may return a function that takes it back (true if it was still to be heard); anything else is ignored. */
+export type Alert = (m: Mark, inMs: number) => unknown;
+
 /** What a countdown remembers between looks: which countdown it is, and the least time seen of it. */
 export interface Seen {
   key: string | null;
@@ -61,31 +68,43 @@ export interface Seen {
  * as it passes. `seen` carries over from the countdown's last follow (a fresh view of it);
  * a different `key` is a different countdown. Returns the stop.
  */
-export function followCountdown(endAt: number, key: string, seen: Seen, alert: (m: Mark) => void, marks: readonly Mark[] = MARKS): () => void {
+export function followCountdown(endAt: number, key: string, seen: Seen, alert: Alert, marks: readonly Mark[] = MARKS, lead: () => number = () => 0): () => void {
   if (seen.key !== key) {
     seen.key = key;
     seen.low = null;
   }
   let stop = () => {};
+  // The last mark alerted, which may still be to come.
+  let takeBack = () => {};
   const look = () => {
     const left = endAt - screenNow();
-    const step = alertStep(left, seen.low, marks);
+    const low = seen.low;
+    // The first look plays nothing, so it doesn't look ahead.
+    const step = alertStep(low === null ? left : left - lead(), low, marks);
     seen.low = step.low;
-    if (step.mark !== null) alert(step.mark);
-    const wait = nextMarkIn(left, step.low, marks);
+    if (step.mark !== null) {
+      const cancel = alert(step.mark, Math.max(0, left - step.mark * 1000));
+      takeBack = () => {
+        if (typeof cancel === 'function' && cancel() && seen.key === key) seen.low = low;
+      };
+    }
+    const wait = nextMarkIn(left - lead(), step.low, marks);
     if (wait !== null) stop = screenTimeout(look, wait);
   };
   // On the screens' clock: right now, or after the Resume if they're paused.
   stop = screenTimeout(look, 0);
-  return () => stop();
+  return () => {
+    stop();
+    takeBack();
+  };
 }
 
 /**
  * Alerts a countdown's marks while `endAt` (on the screens' clock) is set; null stops it
  * and forgets it. `key` names the countdown (a turn and phase, a round), so a new one
- * starts afresh. Pass `marks` as a constant (`MARKS`, `PHONE_MARKS`): a new list restarts it.
+ * starts afresh. Pass `marks` as a constant (`MARKS`, `PHONE_MARKS`), and `lead` too: a new one restarts it.
  */
-export function useCountdownAlerts(endAt: number | null, key: string, alert: (m: Mark) => void, marks: readonly Mark[] = MARKS) {
+export function useCountdownAlerts(endAt: number | null, key: string, alert: Alert, marks: readonly Mark[] = MARKS, lead?: () => number) {
   const seen = useRef<Seen>({ key: null, low: null });
   const latest = useRef(alert);
   latest.current = alert;
@@ -94,6 +113,6 @@ export function useCountdownAlerts(endAt: number | null, key: string, alert: (m:
       seen.current = { key: null, low: null };
       return;
     }
-    return followCountdown(endAt, key, seen.current, (m) => latest.current(m), marks);
-  }, [endAt, key, marks]);
+    return followCountdown(endAt, key, seen.current, (m, inMs) => latest.current(m, inMs), marks, lead);
+  }, [endAt, key, marks, lead]);
 }

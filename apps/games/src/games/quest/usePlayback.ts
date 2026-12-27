@@ -10,6 +10,10 @@
  * when the rules expect, not a frame late a hop); a slide glides the whole way in
  * `slideMs`. The board draws each hop and slide from `at` (`board/motion.ts`).
  *
+ * Each event's sound is set ahead, when what comes next is known, so it's heard as the
+ * picture shows it (`CueLine`, ahead.ts): the die's landing, every hop, and what a goat
+ * finds where the walk ends. A hop sounds as the goat starts it.
+ *
  * Events from before the page opened aren't played: it starts with every goat where it is.
  * It keeps its own count of when it should have shown everything (as the rules do,
  * `showUntil`), and if it falls behind that (it was away a moment), it catches up faster.
@@ -18,6 +22,7 @@ import { useEffect, useRef, useState } from 'react';
 import { MAPS } from '../../../shared/quest/maps/index';
 import { BOX_PRICE, showMs, type QuestEvent, type QuestView } from '../../../shared/quest/rules';
 import { AIR, movePlan, slideAlong, wayLength } from './board/motion';
+import { CueLine } from './cueLine';
 import type { Cue } from './sound';
 import { screenPerf, screenSleep } from '../../party/clock';
 
@@ -41,7 +46,8 @@ export interface Playback {
   box: number;
   /**
    * The spaces the roll still has to walk, counting down a space each hop (slides don't
-   * count): set by the roll, kept through a fork or the Shop, gone when the turn's over.
+   * count): set by the roll, kept through a fork, the Shop or the Box, gone when the turn's
+   * over. A page that opens (or reloads) while someone's choosing takes it from the game.
    */
   steps: { piece: number; left: number } | null;
   /** A slide being shown: where it started and where it ends, for the camera to show both. */
@@ -74,16 +80,20 @@ function cueFor(e: QuestEvent): Cue | null {
       return 'surprise';
     case 'duel':
       return 'duel';
+    case 'roll':
+      return 'roll';
+    case 'move':
+      return e.path.length > 1 ? 'hop' : null;
     default:
       return null;
   }
 }
 
-export function usePlayback(v: QuestView, cue: (c: Cue) => void = () => {}): Playback {
-  const [state, setState] = useState<Playback>(() => ({ at: still(v), hopping: null, showing: null, die: null, counts: countsOf(v), box: v.box.space, steps: null, trip: null }));
+export function usePlayback(v: QuestView, cue: (c: Cue, inMs?: number) => (() => unknown) | void = () => {}): Playback {
+  const [state, setState] = useState<Playback>(() => ({ at: still(v), hopping: null, showing: null, die: null, counts: countsOf(v), box: v.box.space, steps: stepsOf(v), trip: null }));
   const seen = useRef(v.events.at(-1)?.n ?? 0);
   const queue = useRef<QuestEvent[]>([]);
-  /** When the TV should have shown everything queued (performance.now()), as the rules count it. */
+  /** When the TV should have shown everything queued (screenPerf(), which holds while paused, as the rules' clock does). */
   const due = useRef(0);
   const busy = useRef(false);
   const alive = useRef(true);
@@ -91,6 +101,10 @@ export function usePlayback(v: QuestView, cue: (c: Cue) => void = () => {}): Pla
   latest.current = v;
   const sound = useRef(cue);
   sound.current = cue;
+  const line = useRef<CueLine>(null!);
+  line.current ??= new CueLine((c, inMs) => sound.current(c, inMs));
+  /** When the event being shown ends, on the screens' clock. */
+  const ends = useRef(0);
   const reduce = useRef(typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   useEffect(() => {
@@ -98,11 +112,12 @@ export function usePlayback(v: QuestView, cue: (c: Cue) => void = () => {}): Pla
     if (fresh.length) {
       seen.current = fresh.at(-1)!.n;
       queue.current.push(...fresh);
-      due.current = Math.max(due.current, performance.now()) + fresh.reduce((sum, e) => sum + showMs(e), 0);
+      due.current = Math.max(due.current, screenPerf()) + fresh.reduce((sum, e) => sum + showMs(e), 0);
+      if (busy.current) cueNext();
     }
     if (!busy.current) {
       // Nothing to play: settle on the game as it is (a goat that joined, a payout's marbles).
-      if (!queue.current.length) setState((s) => ({ ...s, at: still(v), counts: countsOf(v), box: v.box.space, die: v.turn ? s.die : null, steps: stepsNow(s.steps, v) }));
+      if (!queue.current.length) setState((s) => ({ ...s, at: still(v), counts: countsOf(v), box: v.box.space, die: v.turn ? s.die : null, steps: stepsOf(v) }));
       else void run();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -112,29 +127,37 @@ export function usePlayback(v: QuestView, cue: (c: Cue) => void = () => {}): Pla
     alive.current = true;
     return () => {
       alive.current = false;
+      line.current.stop();
       queue.current = [];
     };
   }, []);
+
+  /** Sets the sound of the event after this one, once it's known. */
+  function cueNext() {
+    const next = queue.current[0];
+    if (next) line.current.next(next.n, cueFor(next), ends.current - screenPerf());
+  }
 
   async function run() {
     busy.current = true;
     while (queue.current.length && alive.current) {
       // Behind (it was away a moment): hurry, to finish when the rules expect.
       const owed = queue.current.reduce((sum, q) => sum + showMs(q), 0);
-      const left = due.current - performance.now();
+      const left = due.current - screenPerf();
       const speed = left >= owed - 30 ? 1 : Math.max(0.3, left / owed);
       const e = queue.current.shift()!;
+      line.current.start(e.n, cueFor(e));
+      const lasts = (e.t === 'move' ? movePlan(MAPS[latest.current.map], e).ms : showMs(e)) * speed;
+      ends.current = screenPerf() + lasts;
+      cueNext();
       if (e.t === 'move') await move(e.piece, e.path, !!e.slide, !!e.blown, speed);
       else if (e.t === 'roll') {
-        sound.current('roll');
+        line.current.later('land', lasts * 0.7);
         setState((s) => ({ ...s, die: { event: e, rolling: true }, steps: null }));
         await sleep(showMs(e) * 0.7 * speed);
-        sound.current('land');
         setState((s) => ({ ...s, die: { event: e, rolling: false }, steps: { piece: e.piece, left: e.roll.reduce((a, b) => a + b, 0) } }));
         await sleep(showMs(e) * 0.3 * speed);
       } else {
-        const c = cueFor(e);
-        if (c) sound.current(c);
         setState((s) => ({ ...s, showing: e, counts: tally(s.counts, e) }));
         await sleep(showMs(e) * speed);
         setState((s) => ({ ...s, showing: null, box: e.t === 'deliver' ? e.to : s.box }));
@@ -143,7 +166,7 @@ export function usePlayback(v: QuestView, cue: (c: Cue) => void = () => {}): Pla
     busy.current = false;
     if (!alive.current) return;
     // Settle every goat, and every count, where the game has them.
-    setState((s) => ({ ...s, at: still(latest.current), counts: countsOf(latest.current), box: latest.current.box.space, hopping: null, steps: stepsNow(s.steps, latest.current) }));
+    setState((s) => ({ ...s, at: still(latest.current), counts: countsOf(latest.current), box: latest.current.box.space, hopping: null, steps: stepsOf(latest.current) }));
   }
 
   /** A move on its own clock: hops of `HOP_MS`, or one slide of `slideMs`, scaled by `speed`. */
@@ -155,6 +178,8 @@ export function usePlayback(v: QuestView, cue: (c: Cue) => void = () => {}): Pla
     if (plan.slide) return glide(piece, path, plan.ms * speed, blown);
     const ms = (plan.ms / legs) * speed;
     const t0 = screenPerf();
+    // The first hop is the event's own sound.
+    for (let i = 1; i < legs; i++) line.current.later('hop', i * ms);
     let landed = 0;
     // One space landed on: one fewer to go.
     const land = (n: number) => {
@@ -163,21 +188,15 @@ export function usePlayback(v: QuestView, cue: (c: Cue) => void = () => {}): Pla
     if (reduce.current) {
       // Step by step, no arcs.
       for (let i = 1; i <= legs && alive.current; i++) {
-        sound.current('hop');
         setAt(piece, { from: path[i]!, to: path[i]!, t: 1 });
         land(i);
         await sleep(t0 + i * ms - screenPerf());
       }
       return settleHop(piece);
     }
-    let started = 0;
     await frames((now) => {
       const k = (now - t0) / ms;
       const i = Math.min(legs - 1, Math.floor(Math.max(0, k)));
-      while (started <= i) {
-        sound.current('hop');
-        started++;
-      }
       // Counted as it touches down, not once it's done springing back.
       land(Math.min(legs, Math.floor(Math.max(0, k + 1 - AIR[1]))));
       const done = k >= legs;
@@ -195,7 +214,6 @@ export function usePlayback(v: QuestView, cue: (c: Cue) => void = () => {}): Pla
   async function glide(piece: number, path: number[], ms: number, blown: boolean) {
     const map = MAPS[latest.current.map];
     const legs = path.length - 1;
-    sound.current('hop');
     if (reduce.current) {
       setAt(piece, { from: path[legs]!, to: path[legs]!, t: 1 });
       await sleep(ms);
@@ -247,9 +265,9 @@ export function usePlayback(v: QuestView, cue: (c: Cue) => void = () => {}): Pla
   return state;
 }
 
-/** The countdown stays while its goat's turn is on, until the last space is walked. */
-function stepsNow(steps: Playback['steps'], v: QuestView): Playback['steps'] {
-  return steps && steps.left > 0 && v.turn?.piece === steps.piece ? steps : null;
+/** The spaces still to walk as the game has it: once everything has played, the TV shows just that. */
+function stepsOf(v: QuestView): Playback['steps'] {
+  return v.turn && v.turn.left > 0 ? { piece: v.turn.piece, left: v.turn.left } : null;
 }
 
 /** The counts after an event, as far as it says. Anything it doesn't say waits for the settle. */

@@ -4,16 +4,18 @@
  * the first, so the winner lands last, and the "+10" ticks up a marble at a time as they
  * land (payoutPlan.ts says when; the TV's standings tick up from the same plan). People
  * who tied share a step. About 5 seconds, then the standings slide to their new order.
+ * Each landing clinks, set ahead so it's heard as the marble lands (../ahead.ts).
  *
  * Beside the TV's standings (`beside`), it keeps clear of the right edge, where they are.
  * A podium too wide for the screen (many people tied) is shrunk to fit.
  */
 import { Flame } from 'lucide-react';
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { cn } from '@webecke/ui';
 import { useTimed } from '../../../countUp';
 import { Burst, MomentFrame, PlaceholderMarble, Portrait, Purse, marbleColor, ordinal, seeded, type Vars, type Who } from './parts';
-import { DROP_MS, FALL, payoutPlan, purseAt, type PayoutPlan, type Planned } from './payoutPlan';
+import { DROP_MS, FALL, clinksOf, payoutPlan, purseAt, type PayoutPlan, type Planned } from './payoutPlan';
+import { playMarble, playPayout } from '../sound';
 
 export interface PayoutRow extends Who {
   key: string;
@@ -30,6 +32,13 @@ export function Payout({ rows, plan: given, since, beside }: { rows: PayoutRow[]
   const plan = given ?? own;
   const [mounted] = useState(() => performance.now());
   const t0 = since ?? mounted;
+  useEffect(() => {
+    // No falling marbles: the count is there at once, and so are the clinks.
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return void playPayout();
+    const t = performance.now() - t0;
+    const clinks = clinksOf(plan).filter((at) => at * 1000 > t).map((at) => playMarble(at * 1000 - t));
+    return () => clinks.forEach((cancel) => cancel());
+  }, [plan, t0]);
   const byPlace = new Map<number, PayoutRow[]>();
   for (const r of [...rows].sort((a, b) => a.place - b.place)) byPlace.set(r.place, [...(byPlace.get(r.place) ?? []), r]);
   // The podium's places, laid out second, first, third.

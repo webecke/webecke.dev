@@ -127,6 +127,11 @@ picked, and opens once the host's Settings fit.
    draws a big arrow down the start of each way with the same badge, so everyone can see
    which is which. A turn has 30 seconds to roll, or the die rolls itself, and 30 seconds
    to pick a way at a fork, or it takes the first way.
+   The TV stays in close on your piece. Whenever it's waiting on you (to roll, pick a way,
+   shop, buy the Box or call a duel), **See whole map** on your phone zooms the TV out to
+   the full map, and **Zoom back in** returns to your piece. Anyone on the piece can tap
+   it. While it's zoomed out, the TV puts away its turn banner and its Shop, Box and duel panels. It goes back
+   in by itself when you make your move, and it never changes the clock.
 3. **The space you land on does its thing** (see "Goat Mountain"). Passing a Shop stops
    you there to decide (30 seconds). **Reaching the Box** (passing or landing on its
    space) with enough marbles stops you there too: your phone shows **Buy the Box (20
@@ -191,14 +196,15 @@ fork has a short, steep way (fewer spaces, more Thorns) and a long, easy one.
 offered a Box: buy it or skip it, then go back to the start. Arrive with less and you go
 back to the start anyway, with your marbles. Land right on the summit (no steps left) and
 it pays 10 marbles first, so 10 can be enough to buy. Steps left over keep going from the
-start: a 6 with 4 to go at the summit walks 4 more from the bottom, and gets nothing for the
-slide. A goat that ends its move right on the summit lands on Start at the bottom, so it gets
-Start's 8 marbles too, once it's down (after the summit's 10 and the Box offer). So a climb is only worth making if you saved up, and "two spaces from the top
+start: a 6 with 4 to go at the summit walks 4 more from the bottom, and the space it ends on
+counts as usual. Sliding back to the start never counts as landing on Start, so it pays
+nothing. On the TV the Box sits on the summit's tile, and a goat that gets there
+stands on the tile in front of it, covering it. So a climb is only worth making if you saved up, and "two spaces from the top
 with 14 marbles" is a real worry. Buying one tears the Box open on the TV: inside, a Box.
 
 | Space | What it does |
 | --- | --- |
-| **Start** | +8 marbles for landing on it (not for passing it, or starting there). On Goat Mountain, ending a move right on the summit counts: you slide down and land on Start |
+| **Start** | +8 marbles for landing on it (not for passing it, or starting there, or sliding back to it from Goat Mountain's summit) |
 | **Marbles** | +3 marbles |
 | **Thorns** | −3 marbles (never below 0) |
 | **Power-up** | A random power-up, free |
@@ -237,8 +243,8 @@ airlocks are forks (straight on or turn); four are rooms, spread out: half way u
 side, the middle of the top, the bottom-right corner and the middle of the bottom (none in
 the top-left corner, where the TV's die shows).
 
-On both, **the Box sits on one beach or room** at a time, drawn standing on that space (goats
-there stand either side of it). Passing it or landing on it with
+On both, **the Box sits on one beach or room** at a time, drawn standing on that space's
+tile (goats that get there stand on the tile in front of it, covering it, as on every map). Passing it or landing on it with
 20 marbles offers it: buy it or skip it, and you keep walking. Then it's delivered to another beach or room,
 picked with the game's dice, never the same one and, where there's room, at least 5 steps
 away (`BOX_FAR`), so nobody can camp on it. On the Isles it also washes up at most 10 steps
@@ -329,7 +335,7 @@ seconds, and holds while the party is paused.
 | Kind | How it works | First ones |
 | --- | --- | --- |
 | **Party games, cut short** | An activity Party already has, with a short preset | Goat Royale (one life, up to 4), Rang Riot (one round, up to 6), Clash of Quips (one prompt: everyone answers and votes) |
-| **Score races** | Everyone plays the same arcade run on their own phone, from one seed, with one life: when your run's over you're out, no tries again. It ends as soon as one player is left, who wins; the rest place by how long they lasted. A run has a cap (40 seconds to a few minutes), and anyone still in then places by score. Where everyone plays one course (Buzzy Bee's meadow, Turkey Trot's farm, Dash's floors), the TV draws it with everyone on it, from what their phones stream. No boon picks: a run is pure play | Dash, Tiles, Slinger, Parry, Buzzy Bee, Turkey Trot, Star Slice |
+| **Score races** | Everyone plays the same arcade run on their own phone, from one seed, with one life: when your run's over you're out, no tries again. It ends as soon as one player is left, who wins; the rest place by how long they lasted. A run has a cap (40 seconds to a few minutes), and anyone still in then places by score. Tiles and Dash go by score instead, because lasting longest says nothing there: a Tiles run starts when its player taps Start, and Dash's monsters move only when you do. Their places go by tiles hit or by points, in or out, and the last one in plays on until they've passed everyone else, go out, or time's up (equal scores share a place). Where everyone plays one course (Buzzy Bee's meadow, Turkey Trot's farm, Dash's floors), the TV draws it with everyone on it, from what their phones stream. No boon picks: a run is pure play | Dash, Tiles, Slinger, Parry, Buzzy Bee, Turkey Trot, Star Slice |
 | **Puzzle races** | Everyone gets the same small puzzle from one seed. First to solve it wins; the server checks the answer. It ends once everyone but one has solved it, so nobody waits on the last | Waddles (a small board), Sudoku (a 6×6), Wordwood (a small grid), Maki Loop (a small loop) |
 | **Duels** | Two players, a timer on every turn, the board on the TV | Connect 4, Dots and Boxes (3×3), Filler (7×7) and Tack (classic; a tie is played again, up to 3 boards), with 3 seconds a move (run out and a careless move is played for you) |
 | **Watch** | The TV shows something, phones answer, three or so rounds. Closest or quickest scores most | Stop the Clock, Follow the Box, Count the Flock, Copycat |
@@ -519,7 +525,7 @@ Small changes inside `apps/games/` (`shared/party/`, `worker/party/`), each test
   clock, like Buzzy Bee's), and a watch game's answer time; a speed
   duel's 3 seconds a move doesn't, or it would beep all game.
 - **Phone:** first the pick step. Then your piece's marbles, Boxes, power-ups and place; on your turn, power-ups,
-  the die and the fork; the Shop, the Box (Buy or Skip) and the Duel when you reach them; Ready on the
+  the die and the fork, and See whole map for the TV; the Shop, the Box (Buy or Skip) and the Duel when you reach them; Ready on the
   intro card (or that you're sitting it out), and the host's Start; then the minigame's
   phone screen.
 

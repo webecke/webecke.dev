@@ -6,7 +6,7 @@
 
 /** What a space does when a piece lands on it (docs/quest.md, "Goat Mountain"). */
 export type SpaceKind =
-  | 'start' // where every piece begins, and comes back to after the summit; landing on it pays START_MARBLES
+  | 'start' // where every piece begins, and slides back to after the summit; landing on it at the end of a walk pays START_MARBLES
   | 'marbles' // +3 marbles
   | 'thorns' // −3 marbles
   | 'powerup' // a random power-up, free

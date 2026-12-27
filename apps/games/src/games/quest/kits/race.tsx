@@ -8,7 +8,9 @@
  *   and your place once you're done.
  * - **TV:** everyone's faces in a race, bars growing as scores come in, reordering as the
  *   lead changes, and how many are still in; then the winner crowned. In a score race
- *   whoever's out drops below everyone still in (one life each: the last one in wins).
+ *   whoever's out drops below everyone still in (one life each: the last one in wins),
+ *   unless it goes by score (`byScore`): then the rows go by score, in or out, and once one
+ *   is left the TV and phones say how many they need to win.
  */
 import { Avatar, cn } from "@webecke/ui";
 import { Check, Crown } from "lucide-react";
@@ -109,6 +111,16 @@ function useRace(p: MinigameProps, kind: "score" | "puzzle") {
   const done = out || !!v.you?.finished || !running;
   const playing = !done && !held && now >= goAt && now < endAt;
   const timeUp = running && now >= endAt;
+  const need = needed(v);
+  const winsAt = need && need.seat === p.you ? need.score : null;
+
+  // The score that wins goes at once, so the race ends on it, not at the next report.
+  const reportWin = () => {
+    if (winsAt === null || value.current < winsAt || sent.current >= winsAt) return;
+    sent.current = value.current;
+    send.current({ t: "score", score: value.current });
+  };
+  useEffect(reportWin, [winsAt]);
 
   // Now and then while it changes…
   useEffect(() => {
@@ -147,7 +159,12 @@ function useRace(p: MinigameProps, kind: "score" | "puzzle") {
     secondsLeft: Math.max(0, Math.ceil((endAt - now) / 1000)),
     kind,
     timeUp,
-    report: (n: number) => void (value.current = n),
+    need,
+    winsAt,
+    report: (n: number) => {
+      value.current = n;
+      reportWin();
+    },
     finish: () => setOut(true),
     sinceGo: () => screenNow() - (endAt - v.runMs),
   };
@@ -194,7 +211,11 @@ export function scoreRaceScreens({
                 ? `${r.secondsLeft}s left`
                 : `${stillIn(r.v)} still in`
           }
-          right={`${score} ${unit}`}
+          right={
+            r.winsAt === null
+              ? `${score} ${unit}`
+              : `${score} ${unit} · ${r.winsAt} to win`
+          }
         />
         <div className="relative">
           <Run
@@ -208,7 +229,7 @@ export function scoreRaceScreens({
             stream={p.stream}
             sinceGo={r.sinceGo}
           />
-          <Cover r={r} done={`${score} ${unit}`} p={p} />
+          <Cover r={r} done={`${score} ${unit}`} p={p} unit={unit} />
         </div>
       </div>
     );
@@ -218,9 +239,13 @@ export function scoreRaceScreens({
     Tv: (p) => (
       <RaceTv
         p={p}
-        show={(row) => `${row.score}`}
+        show={(row) =>
+          // Beside a field the list has no room for the unit.
+          (p.view as RaceView).byScore && !Field ? `${row.score} ${unit}` : `${row.score}`
+        }
+        unit={unit}
         fraction={(row, top) => (top > 0 ? row.score / top : 0)}
-        better={byLasting((p.view as RaceView).runMs)}
+        better={scoreOrder(p.view as RaceView)}
         lives
         pack={pack}
         clock={clock}
@@ -333,6 +358,27 @@ const byLasting = (runMs: number) => (a: Row, b: Row) => {
   return la === lb ? b.score - a.score : lb > la ? 1 : -1;
 };
 
+/** The score race's order, as its rules rank it. */
+const scoreOrder = (v: RaceView) =>
+  v.byScore ? (a: Row, b: Row) => b.score - a.score : byLasting(v.runMs);
+
+/** By score, with one left and still behind: who that is, and the score that wins it. */
+function needed(v: RaceView): { seat: string; score: number } | null {
+  if (!v.byScore || v.phase !== "play" || v.endsIn <= 0 || v.scores.length < 2)
+    return null;
+  const left = v.scores.filter((row) => row.finished === null);
+  if (left.length !== 1) return null;
+  const { seat } = left[0]!;
+  const best = Math.max(
+    ...v.scores.filter((row) => row.seat !== seat).map((row) => row.score),
+  );
+  return { seat, score: best + 1 };
+}
+
+/** By score, the same score shares a place, as in the rules. */
+const placeByScore = (v: RaceView, row: Row) =>
+  1 + v.scores.filter((other) => other.score > row.score).length;
+
 /** Solved first, quickest first; then furthest along. */
 const bySolve = (a: Row, b: Row) =>
   (a.finished ?? 1e12) - (b.finished ?? 1e12) || b.score - a.score;
@@ -361,10 +407,12 @@ function Cover({
   r,
   done,
   p,
+  unit = "",
 }: {
   r: ReturnType<typeof useRace>;
   done: string;
   p: MinigameProps;
+  unit?: string;
 }) {
   if (r.v.phase === "count")
     return (
@@ -379,9 +427,15 @@ function Cover({
     );
   if (!r.done) return null;
   const order = [...r.v.scores].sort(
-    r.kind === "score" ? byLasting(r.v.runMs) : bySolve,
+    r.kind === "score" ? scoreOrder(r.v) : bySolve,
   );
-  const place = order.findIndex((s) => s.seat === p.you) + 1;
+  const mine = r.v.scores.find((s) => s.seat === p.you);
+  const place =
+    r.v.byScore && mine
+      ? placeByScore(r.v, mine)
+      : order.findIndex((s) => s.seat === p.you) + 1;
+  const tied =
+    !!r.v.byScore && r.v.scores.filter((s) => s.score === mine?.score).length > 1;
   const unsolved = r.kind === "puzzle" && !r.v.you?.finished;
   return (
     <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 rounded-2xl bg-black/60 p-4 text-center text-white">
@@ -400,10 +454,12 @@ function Cover({
           ? r.kind === "score"
             ? r.timeUp
               ? "Time’s up! The places are coming…"
-              : "You’re out. Cheer on the rest!"
+              : r.need && r.need.seat !== p.you
+                ? `You’re out. ${nameOf(p, r.need.seat)} needs ${r.need.score} ${unit} to win`
+                : "You’re out. Cheer on the rest!"
             : "Waiting for everyone else…"
           : place
-            ? `You came ${ordinal(place)}`
+            ? `You ${tied ? "tied for" : "came"} ${ordinal(place)}`
             : ""}
       </span>
     </div>
@@ -448,6 +504,7 @@ export function useBoxSize<T extends HTMLElement>() {
 function RaceTv({
   p,
   show,
+  unit = "",
   fraction,
   better,
   lives = false,
@@ -457,6 +514,8 @@ function RaceTv({
 }: {
   p: MinigameProps;
   show: (row: Row) => string;
+  /** What a score race's score counts. */
+  unit?: string;
   fraction: (row: Row, top: number) => number;
   better: (a: Row, b: Row) => number;
   /** A score race: a row that's finished is out, not done. */
@@ -505,6 +564,11 @@ function RaceTv({
       : order[0].finished !== null)
       ? order[0].seat
       : null;
+  // By score, the same top score shares the win.
+  const winners = v.byScore && winner
+    ? order.filter((r) => r.score === top).map((r) => r.seat)
+    : winner ? [winner] : [];
+  const need = now < endAt ? needed(v) : null;
   // Beside a field the list is compact: smaller rows, so it fits a 720p TV too.
   const rowH = field
     ? n <= 3 ? 4 : n <= 5 ? 3.4 : n <= 8 ? 2.7 : n <= 12 ? 2 : 1.5
@@ -516,7 +580,11 @@ function RaceTv({
   const left = Math.max(0, Math.ceil((endAt - now) / 1000));
   const title = over
     ? winner
-      ? `${nameOf(p, winner)} wins!`
+      ? winners.length === 1
+        ? `${nameOf(p, winner)} wins!`
+        : winners.length === 2
+          ? `${winners.map((k) => nameOf(p, k)).join(" and ")} tie!`
+          : `A ${winners.length}-way tie!`
       : lives
         ? "Nobody scored!"
         : "Nobody solved it!"
@@ -555,10 +623,10 @@ function RaceTv({
           >
             {title}
           </p>
-          {/* It ends when one is left, so the count is the race. */}
+          {/* It ends when one is left (by score, once they've passed the rest), so the count is the race. */}
           {clock && !over && v.phase === "play" && n > 1 && (
-            <p className={cn("font-semibold tabular-nums opacity-85", field ? "text-2xl" : "text-3xl")}>
-              {lives ? `${still} still in` : `${n - still} of ${n} solved`}
+            <p className={cn("text-center font-semibold text-balance tabular-nums opacity-85", field ? "text-2xl" : "text-3xl")}>
+              {need ? `${nameOf(p, need.seat)} needs ${need.score} ${unit} to win` : lives ? `${still} still in` : `${n - still} of ${n} solved`}
             </p>
           )}
         </div>
@@ -570,7 +638,9 @@ function RaceTv({
             const k = row.seat;
             const i = rank.get(k)!;
             const color = p.colors?.[k] ?? "#64748b";
-            const won = k === winner;
+            const won = winners.includes(k);
+            // By score, the winner may be out: that's no longer news once they've won.
+            const showOut = isOut(row) && !(v.byScore && won);
             const moves = seen.current.get(k)?.moves ?? 0;
             return (
               <li
@@ -578,7 +648,7 @@ function RaceTv({
                 className={cn(
                   "absolute inset-x-0 flex items-center transition-opacity duration-500",
                   field ? "gap-3" : "gap-4",
-                  ((over && !won) || isOut(row)) && "opacity-60",
+                  ((over && !won) || showOut) && "opacity-60",
                 )}
                 style={{
                   height: `${rowH}rem`,
@@ -600,7 +670,7 @@ function RaceTv({
                       field ? "w-7 text-xl" : "w-10 text-2xl",
                     )}
                   >
-                    {i + 1}
+                    {v.byScore ? placeByScore(v, row) : i + 1}
                   </span>
                 )}
                 <span className="relative shrink-0">
@@ -650,7 +720,7 @@ function RaceTv({
                 <span
                   className={cn(
                     "flex shrink-0 items-center justify-end gap-2 font-bold tabular-nums",
-                    field ? "min-w-14" : "w-36",
+                    field ? "min-w-14" : v.byScore ? "w-60" : "w-36",
                     text,
                   )}
                 >
@@ -659,7 +729,7 @@ function RaceTv({
                     <span className="rounded-full bg-emerald-500/25 px-2.5 py-0.5 text-[0.7em] font-bold tracking-wide text-emerald-200 uppercase">
                       In
                     </span>
-                  ) : isOut(row) ? (
+                  ) : showOut ? (
                     <span className="rounded-full bg-rose-500/25 px-2.5 py-0.5 text-[0.7em] font-bold tracking-wide text-rose-200 uppercase">
                       Out
                     </span>

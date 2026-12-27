@@ -4724,10 +4724,6 @@ html.screens-held body *:not(.party-paused, .party-paused *)::after {
 }
 
 /* Entrances. */
-/* The countdown's number: a bump each space, never hidden. */
-.quest-tick { animation: quest-tick 0.35s cubic-bezier(0.3, 1.6, 0.5, 1) both; transform-origin: center; }
-@keyframes quest-tick { from { transform: scale(1.35); } }
-@media (prefers-reduced-motion: reduce) { .quest-tick { animation: none; } }
 .quest-pop { animation: quest-pop 0.6s cubic-bezier(0.3, 1.4, 0.5, 1) both; }
 @keyframes quest-pop {
   from { transform: scale(0.2) rotate(-14deg); opacity: 0; }
@@ -5002,10 +4998,6 @@ html.screens-held body *:not(.party-paused, .party-paused *)::after {
   50% { opacity: 0.25; }
 }
 .quest-check { animation: quest-pop 0.45s 0.1s cubic-bezier(0.3, 1.6, 0.5, 1) both; }
-.quest-tick { animation: quest-tick 0.35s ease-out both; }
-@keyframes quest-tick {
-  from { transform: scale(1.4); opacity: 0.3; }
-}
 
 /* The payout: podium steps grow up, marbles drop into each purse. */
 .quest-step {
