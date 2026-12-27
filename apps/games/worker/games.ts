@@ -4,6 +4,7 @@
  * address. The list has to have every game, so a new game can't be left out.
  */
 import type { WebeckeUser } from '@webecke/sdk';
+import { CONDUCTOR_MAPS, conductorGame } from '../shared/arcade';
 import { isGameId, type GameId } from '../shared/games';
 import { handleArcade } from './arcade';
 import { handleBirdle } from './birdle';
@@ -44,6 +45,11 @@ export const GAME_APIS: Record<GameId, GameApi> = {
   buzzybee: (request, env, user, now) => handleArcade('buzzybee', request, env, user, now),
   puppatch: (request, env, user, now) => handleArcade('puppatch', request, env, user, now),
   turkeytrot: (request, env, user, now) => handleArcade('turkeytrot', request, env, user, now),
+  // A leaderboard for each map: /api/conductor/<map>/scores and /api/conductor/<map>/boards/<board>.
+  conductor: async (request, env, user, now) => {
+    const map = CONDUCTOR_MAPS.find((m) => new URL(request.url).pathname.startsWith(`/api/conductor/${m}/`));
+    return map ? handleArcade(conductorGame(map), request, env, user, now) : fail('Not found', 404);
+  },
   // Chess is a table game; games from before it moved there still play out under /api/chess/games.
   chess: (request, env, user) =>
     /^\/api\/chess\/games(\/|$)/.test(new URL(request.url).pathname) ? handleChess(request, env, user) : handleTable('chess', request, env, user),

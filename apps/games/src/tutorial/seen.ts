@@ -30,6 +30,7 @@ const PROGRESS: Partial<Record<GameId, SaveId[]>> = {
   buzzybee: ['buzzybee-best'],
   puppatch: ['puppatch-best'],
   turkeytrot: ['turkeytrot-best'],
+  conductor: ['conductor-meadow-best', 'conductor-mesa-best', 'conductor-harbor-best', 'conductor-spiral-best', 'conductor-central-best'],
   waddle: ['waddle-progress'],
   birdle: ['birdle-days'],
   gemnook: ['gemnook'],

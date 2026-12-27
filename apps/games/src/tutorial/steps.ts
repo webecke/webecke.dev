@@ -189,6 +189,9 @@ export const ART_NAMES = [
   'turkeytrot-1',
   'turkeytrot-2',
   'turkeytrot-3',
+  'conductor-1',
+  'conductor-2',
+  'conductor-3',
   'bannerfall-1',
   'bannerfall-2',
   'bannerfall-3',
@@ -1150,6 +1153,23 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
       title: 'How far can he go?',
       text: 'Fred speeds up as he runs. One bump and the run is over. Your score is how far he got, in metres. Beat your best!',
       art: 'turkeytrot-3',
+    },
+  ],
+  conductor: [
+    {
+      title: 'Tap to stop a train',
+      text: 'Trains drive in by themselves. Tap one to stop it for a moment, then it goes again. Tap it once more to let it go early.',
+      art: 'conductor-1',
+    },
+    {
+      title: 'Swipe to go faster',
+      text: 'Swipe a train the way it’s going to get it across quicker. It stays fast until you stop it.',
+      art: 'conductor-2',
+    },
+    {
+      title: 'Don’t let them meet',
+      text: 'A signal blinks where the next train is coming in. One crash ends the run. Your score is how many trains get across.',
+      art: 'conductor-3',
     },
   ],
   nightshift: [

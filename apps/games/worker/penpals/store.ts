@@ -1,5 +1,5 @@
 /**
- * Pen Pals' books in the database (migrations/0041). Everything that changes a book goes
+ * Pen Pals' books in the database (migrations/0042). Everything that changes a book goes
  * through `save`: its first statement moves the book from the version that was read to the
  * next, marked with this change's own stamp, and every other statement writes only if the
  * book has that stamp. So when two changes race (a double tap, both people at once), one
