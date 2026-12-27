@@ -16,9 +16,21 @@ export interface Mark {
   length: number;
 }
 
+/** A long straight run has only its ends (`thin`): points put back along it, so it plays at a hand's pace and stays straight. */
+const STEP = 24;
+function fillIn(p: Points): Points {
+  const out: Points = [p[0]!, p[1]!];
+  for (let i = 2; i < p.length; i += 2) {
+    const [x, y, nx, ny] = [p[i - 2]!, p[i - 1]!, p[i]!, p[i + 1]!];
+    const steps = Math.max(1, Math.ceil(Math.hypot(nx - x, ny - y) / STEP));
+    for (let k = 1; k <= steps; k++) out.push(x + ((nx - x) * k) / steps, y + ((ny - y) * k) / steps);
+  }
+  return out;
+}
+
 export function marksOf(sketch: Sketch): Mark[] {
   return sketch.map(([ink, tool, path]) => {
-    const points = decodePath(path) ?? [0, 0];
+    const points = fillIn(decodePath(path) ?? [0, 0]);
     return { ink, tool, points, length: tool === BUCKET ? FILL_POINTS : points.length / 2 };
   });
 }

@@ -65,13 +65,13 @@ function Panel({ title, icon, children, className }: { title?: ReactNode; icon?:
 /** Off Brief's banner: its own page, and a Webecke Party room asking who's in. */
 export function OffBriefBanner({ tv = false, children }: { tv?: boolean; children?: ReactNode }) {
   return (
-    <div className={cn('ob-city overflow-hidden', tv ? 'rounded-[2rem]' : 'rounded-2xl')}>
-      <div className={cn('grid items-center', tv ? 'grid-cols-[1fr_20rem] gap-8 p-10 pb-0' : 'grid-cols-[1fr_7rem] gap-4 p-5 pb-0 sm:grid-cols-[1fr_15rem] sm:p-8 sm:pb-0')}>
-        <div className={cn('flex min-w-0 flex-col gap-2', tv ? 'pb-10' : 'pb-5 sm:pb-8')}>
+    <div className={cn('ob-city ob-city-low overflow-hidden', tv ? 'rounded-[2rem]' : 'rounded-2xl')}>
+      <div className={cn('grid items-center', tv ? 'grid-cols-[1fr_20rem] gap-8 p-10 pb-0' : 'gap-x-4 p-5 pb-0 sm:grid-cols-[1fr_15rem] sm:p-8 sm:pb-0')}>
+        <div className={cn('flex min-w-0 flex-col gap-2', tv ? 'pb-20' : 'pb-3 sm:pb-16')}>
           <h1 className={cn('font-heading leading-none font-black', tv ? 'text-8xl' : 'text-4xl sm:text-6xl')}>Off Brief</h1>
           <p className={cn('max-w-xl opacity-90', tv ? 'text-3xl' : 'sm:text-lg')}>{children ?? 'Draw the ad, fake the brief.'}</p>
         </div>
-        <Billboard className="w-full self-end" />
+        <Billboard className={cn('self-end', tv ? 'w-full' : 'w-40 justify-self-end sm:w-full')} />
       </div>
     </div>
   );
@@ -214,7 +214,7 @@ export function OffBriefPhone({ g, room, send, stream, disabled }: { g: GameView
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <div className="flex min-w-0 flex-col gap-3">
-        {g.phase !== 'over' && (
+        {g.phase !== 'over' && !(g.phase === 'draw' && g.mine && !g.mine.sent) && (
           <div className="flex items-center justify-between gap-3">
             <p className="flex items-center gap-2 font-semibold">
               <span className="ob-stamp">{quarterName(g.quarter, g.quarters)}</span>
@@ -226,7 +226,7 @@ export function OffBriefPhone({ g, room, send, stream, disabled }: { g: GameView
         )}
         {g.phase === 'draw' &&
           (g.mine && !g.mine.sent ? (
-            <Draw key={`${g.quarter}:${g.mine.brief}`} mine={g.mine} timeUp={left === 0} act={act} stream={stream} disabled={disabled} />
+            <Draw key={`${g.quarter}:${g.mine.brief}`} mine={g.mine} left={left} host={g.host} act={act} stream={stream} disabled={disabled} />
           ) : (
             <Panel title={g.mine ? 'Your ad is in' : 'The agency is drawing'} icon={g.mine && <Check className="text-primary size-5" />}>
               {g.mine ? (
@@ -242,7 +242,7 @@ export function OffBriefPhone({ g, room, send, stream, disabled }: { g: GameView
           ))}
         {ad && (
           <div className="grid items-start gap-4 sm:grid-cols-2">
-            <figure className="mx-auto flex w-full max-w-72 flex-col gap-2 sm:max-w-none">
+            <figure className={cn('mx-auto flex w-full flex-col gap-2 sm:max-w-none', room.tvs > 0 ? 'max-w-40' : 'max-w-64')}>
               <div className="ob-frame">
                 <SketchView key={`${g.quarter}:${ad.n}`} sketch={ad.sketch} label={`${ad.artist.name}’s ad`} playMs={PLAY_MS} now={screenNow} className="rounded-none" />
               </div>
@@ -309,7 +309,14 @@ function SureButton({ icon, label, sure, onSure, disabled }: { icon: ReactNode; 
 /** How often the pad is sent while you draw, so a phone that dies still has an ad. */
 const DRAFT_MS = 3000;
 
-function Draw({ mine, timeUp, act, stream, disabled }: { mine: NonNullable<GameView['mine']>; timeUp: boolean; act: Act; stream: StreamPort; disabled: boolean }) {
+function Draw({ mine, left, host, act, stream, disabled }: { mine: NonNullable<GameView['mine']>; left: number | null; host: boolean; act: Act; stream: StreamPort; disabled: boolean }) {
+  const timeUp = left === 0;
+  // The whole pad on screen at once, under the header, however far down the page it is.
+  const top = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // Braces matter: newer browsers return a promise here, which React would take for a cleanup.
+    void top.current?.scrollIntoView({ block: 'start' });
+  }, []);
   const [sketch, setSketch] = useState<Sketch>(mine.sketch);
   const latest = useRef(sketch);
   latest.current = sketch;
@@ -330,9 +337,11 @@ function Draw({ mine, timeUp, act, stream, disabled }: { mine: NonNullable<GameV
     act({ t: 'draw', sketch: latest.current });
   });
   return (
-    <div className="mx-auto flex w-full max-w-md flex-col gap-3">
+    <div ref={top} className={cn('ob-draw mx-auto flex w-full max-w-md flex-col gap-2', host && 'ob-draw-host')}>
       <div className="ob-brief">
-        <span className="text-xs font-semibold opacity-75">Your client wants an ad for</span>
+        <span className="flex items-center justify-between text-sm font-semibold">
+          Your client wants an ad for <Clock left={left} />
+        </span>
         <strong className="font-heading text-xl leading-tight font-black text-balance">{mine.brief}</strong>
       </div>
       <SketchPad value={sketch} onChange={change} disabled={disabled || timeUp} label="Your ad" />
@@ -489,7 +498,7 @@ function ScoreList({ players, you }: { players: PlayerView[]; you: string | null
 function Over({ g, you }: { g: GameView; you: string | null }) {
   return (
     <>
-      <div className="ob-city rounded-xl p-6 text-center">
+      <div className="ob-city ob-city-low rounded-xl p-6 pb-20 text-center">
         <p className="font-heading text-3xl font-black text-balance">{winnerLine(g, you)}</p>
       </div>
       {!!g.wall?.length && (

@@ -13,7 +13,7 @@ The games come in seven **game types** (`shared/games.ts`), by whether you think
 alone or together: **puzzle** (Waddles, Birdle, Maki Loop, Rounds, Spellweave, Gem Nook, Wordwood, Sudoku), **arcade** (Dungeon Dash, Parry,
 Spell Slinger, Tiles, Pulse, Star Slice, Beacon, Gatecrash, Night Shift, Puppy Patch, Turkey Trot), **turn based** (Tack, and the table games below: Chess,
 Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night, Four Crowns, Mahjong, Connect 4, Filler and Dots and Boxes, Emberwild, Chalice and Gambit Grove), **brawl**
-(Goat Sumo, Goat Royale, Rang Riot, Bannerfall, Sol & Nox), **party** (Mafia, Undertow, Tuned In, Webecke Quest), **talk** (36 Questions, 20 Questions) and
+(Goat Sumo, Goat Royale, Rang Riot, Bannerfall, Sol & Nox), **party** (Mafia, Undertow, Tuned In, Off Brief, Webecke Quest), **talk** (36 Questions, 20 Questions) and
 **scores**, shown as Score tracker (Skull King: score trackers for games played with real cards).
 
 **The front page** (`src/Hub.tsx`) is, from the top: the join box, **Back to your party** under it
@@ -820,7 +820,7 @@ with the shelf's games going by while none is picked (`.party-marquee` in
 - **The rest of the shelf** (`shared/<game>/activity.ts`, screens in each game's folder):
   **Mafia** and **Undertow** run on the server (Mafia keeps its records; Undertow's clock
   is the room's, and its Leave leaves the dive, not the room: you count as gone, watch the
-  rest and get no win; the room's errors show over the dive), as does **Clash of Quips** (`shared/quips/`: prompts in `prompts.ts`).
+  rest and get no win; the room's errors show over the dive), as does **Clash of Quips** (`shared/quips/`: prompts in `prompts.ts`), and **Off Brief** (`shared/offbrief/`, `src/games/offbrief/`, [docs/offbrief.md](docs/offbrief.md): draw ads for ridiculous clients, then bluff about the brief; its briefs are in `briefs.ts`).
   **Goat Royale** and **Rang Riot** run on the lead TV, the phones' controls streaming to
   it (`shared/tv-brawl.ts`). **Sol & Nox**'s world is the server's, and positions stream
   to everyone; it starts with a step to pick your seat (and partner), and the host's level
@@ -2737,6 +2737,15 @@ session. Every game reports its own, the same way, from `src/plays.ts`:
   counted with no extra work.
 
 `tests/plays.test.ts` fails if a game in `shared/games.ts` has no call with its id.
+
+## Drawing
+
+Games where people draw share one sketchpad. A drawing (`shared/sketch.ts`) is its strokes
+as short text, never a picture, so it's small, sharp on a TV and can draw itself again.
+`SketchPad` (`src/sketch/`) is what people draw on, `SketchView` shows a drawing, with
+`playMs` for the replay. Check what a page sends with `parseSketch`, which also caps its
+size. Saved drawings name inks and brushes by place, so only add to the end of those lists.
+In a Webecke Party, a game that sends drawings sets `bigActs` in its activity.
 
 ## Adding a game
 

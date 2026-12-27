@@ -5627,14 +5627,23 @@ a.gambit-card:hover {
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 600 120'%3E%3Cpath fill='%230c1f33' d='M0 70h50V40h60v30h40V20h70v40h50V50h60V10h50v50h60V34h70v40h40V54h50v66H0Z'/%3E%3Cpath fill='%23f7b733' opacity='.5' d='M66 54h8v8h-8zM170 36h8v8h-8zM192 52h8v8h-8zM350 28h8v8h-8zM366 44h8v8h-8zM460 50h8v8h-8zM480 66h8v8h-8z'/%3E%3C/svg%3E") bottom / 40rem auto repeat-x,
     linear-gradient(#17324d, #2a5c80 75%, #4d7f9c);
 }
+/* Shorter rooftops, under a banner's words. */
+.ob-city-low { background-size: 18rem auto, auto; }
+:root[data-theme='offbrief'] body { background-image: none; }
+/* The pad and everything under it fit one phone screen; the host's floating buttons get a strip above it. */
+.ob-draw { --ob-over: 23.25rem; scroll-margin-top: 4.25rem; }
+.ob-draw-host { --ob-over: 26.75rem; scroll-margin-top: 7.75rem; }
+.ob-draw canvas { width: min(100%, max(15rem, calc(100svh - var(--ob-over)))); margin-inline: auto; }
 /* The TV: every size in em from the screen's, so it fits any TV without scrolling. */
 .ob-tv {
   font-size: min(1.25vw, 2.2svh);
   padding: 2em;
 }
+.ob-many { font-size: 0.74em; }
+.ob-many .ob-card { padding: 0.45em 0.8em; }
 .ob-pair > ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .ob-billboard {
-  width: min(34em, 38vw);
+  width: min(34em, 33vw);
   padding: 0.9em 0.9em 0;
   background: #e4472f;
   border-radius: 0.5em;

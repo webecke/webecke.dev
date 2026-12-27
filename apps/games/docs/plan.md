@@ -95,13 +95,13 @@ Each would be our own design, name and prompts, built as a Party activity.
   - Everyone gets a secret task except one person, who fakes it.
   - Then everyone votes on who the faker was.
 - [ ] **Split vote.** Finish a dilemma so the room splits 50/50.
-- [ ] **Doodle bluff.**
+- [x] **Doodle bluff.** Built as Off Brief ([offbrief.md](offbrief.md)): an ad agency with ridiculous clients.
   - Draw a strange prompt, the others write fake titles, and everyone picks the real
     one.
-  - Needs a drawing canvas.
+  - It brought the shared sketchpad (`src/sketch/`).
 - [ ] **Shirt brawl.**
   - Draw pictures, write slogans, mix them into shirts, and vote them through a bracket.
-  - Needs a drawing canvas.
+  - The sketchpad is there now.
 - [ ] **Hidden hand.** A co-op card game: you can see everyone's cards but your own, and
   you give the others clues.
 - [ ] **Silent count.** A co-op game: play your numbers in rising order without

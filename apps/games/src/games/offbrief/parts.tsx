@@ -40,11 +40,11 @@ export function Working({ g, big, skip }: { g: GameView; big?: boolean; skip?: s
             key={p.key}
             className={cn(
               'flex min-w-0 items-center gap-2 rounded-lg border px-3',
-              big ? 'border-white/15 bg-white/10 py-3 text-2xl' : 'bg-muted/50 py-1.5',
+              big ? 'border-white/15 bg-white/10 py-[0.5em] text-[1.25em]' : 'bg-muted/50 py-1.5',
               p.done && (big ? 'ring-2 ring-(--ob-gold)' : 'border-primary'),
             )}
           >
-            <Avatar name={p.name} src={p.picture} className={big ? 'size-12' : 'size-7'} />
+            <Avatar name={p.name} src={p.picture} className={big ? 'size-[1.9em]' : 'size-7'} />
             <span className="min-w-0 flex-1 truncate font-semibold">{p.name}</span>
             {p.done ? (
               <Check className={cn('shrink-0', big ? 'size-7 text-(--ob-gold)' : 'text-primary size-5')} aria-label="Done" />

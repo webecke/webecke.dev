@@ -40,7 +40,7 @@ export function OffBriefTv({ g, room, connected, corner }: { g: GameView; room: 
   const name = quarterName(g.quarter, g.quarters);
   const list = ranked(settled(g, out));
   return (
-    <main className="ob-city ob-tv grid h-svh grid-cols-[minmax(0,1fr)_16em] overflow-hidden">
+    <main className="ob-city ob-tv grid h-svh grid-cols-[minmax(0,1fr)_21em] overflow-hidden">
       <section className="flex min-h-0 min-w-0 flex-col gap-[1em]">
         <p className="flex items-center gap-[0.8em] text-[1.3em] font-semibold">
           <span className="ob-stamp">{name}</span>
@@ -81,7 +81,7 @@ export function OffBriefTv({ g, room, connected, corner }: { g: GameView; room: 
             ) : (
               <div className="flex min-w-0 flex-col gap-[0.8em]">
                 <h2 className="font-heading text-[2.2em] leading-tight font-black">{g.phase === 'vote' ? 'Which brief is real?' : out ? 'The client wanted…' : 'The results are in…'}</h2>
-                <ol className="flex flex-col gap-[0.6em]">
+                <ol className={cn('flex flex-col gap-[0.6em]', ad.options!.length > 5 && 'ob-many')}>
                   {ad.options!.map((o) => (
                     <TvOption key={o.i} o={o} room={room} ad={ad} g={g} shown={shown(o.i)} />
                   ))}
@@ -94,7 +94,7 @@ export function OffBriefTv({ g, room, connected, corner }: { g: GameView; room: 
         {g.phase === 'report' && <Report g={g} />}
       </section>
       <aside className="flex min-h-0 flex-col gap-[0.8em] pl-[1.6em]">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-x-2">
           {corner}
           {controls}
         </div>
