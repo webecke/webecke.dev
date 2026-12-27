@@ -17,7 +17,9 @@ import { howToAt, type HowToLine } from '../howto';
 import type { TokenId } from '../../../../shared/quest/tokens';
 import { TokenChip } from '../tokens';
 import { MomentFrame, Portrait, type Vars, type Who } from './parts';
+import type { SideColor } from '../../../../shared/quest/sides';
 import { rowWidth } from './rows';
+import { SIDE_LOOK, SideMark } from './sideLook';
 
 export interface ReadyPlayer extends Who {
   ready: boolean;
@@ -32,6 +34,16 @@ export interface LineupTeam {
   out: Who[];
 }
 
+/** One of a minigame's two sides: what it's called and does, who's on it, and any of their teammates sitting out. */
+export interface IntroSide {
+  color: SideColor;
+  /** "Troll", or "Trolls" for more than one. */
+  role: string;
+  how: string;
+  in: ReadyPlayer[];
+  out: Who[];
+}
+
 export function MinigameIntro({
   name,
   how,
@@ -39,6 +51,7 @@ export function MinigameIntro({
   icon,
   ready,
   teams,
+  sides,
   lines = [],
 }: {
   name: string;
@@ -51,12 +64,14 @@ export function MinigameIntro({
   ready: ReadyPlayer[];
   /** Uneven teams: who's in for each team and who sits out, instead of one row of faces. */
   teams?: LineupTeam[];
+  /** Two sides: who's on each and what it does, instead of one row of faces (or the teams). */
+  sides?: [IntroSide, IntroSide];
   /** What the how-to box goes through. */
   lines?: HowToLine[];
 }) {
   const count = ready.filter((r) => r.ready).length;
   // Many teams' lineups take two rows: a smaller tile leaves them room.
-  const roomy = !teams || teams.length <= 4;
+  const roomy = !sides && (!teams || teams.length <= 4);
   const big = ready.length <= 6;
   const small = ready.length > 12;
   // Faces wrap in even rows (12 is 6 and 6, not 11 and a lonely 1): the row's widest is
@@ -112,7 +127,9 @@ export function MinigameIntro({
             <p className="mb-[0.8rem] text-center text-[1.6rem] font-medium text-white/85" aria-live="polite">
               {count === ready.length ? 'Everyone’s ready!' : `Tap Ready on your phone · ${count} of ${ready.length} ready`}
             </p>
-            {teams ? (
+            {sides ? (
+              <SidesLineup sides={sides} />
+            ) : teams ? (
               <Lineup teams={teams} />
             ) : (
               <ul className={cn('mx-auto flex flex-wrap justify-center', big ? 'gap-[2.2rem]' : small ? 'gap-[0.9rem]' : 'gap-[1.4rem]')} style={{ maxWidth: `${faceRow}rem` }}>
@@ -239,3 +256,49 @@ function Lineup({ teams }: { teams: LineupTeam[] }) {
   );
 }
 
+
+/** Two sides: a panel each, the first (the few) narrower, with its shape, what it's called, what it does and its people. */
+function SidesLineup({ sides }: { sides: [IntroSide, IntroSide] }) {
+  const few = sides[0].in.length < sides[1].in.length;
+  return (
+    <div className={cn('mx-auto grid items-stretch gap-[1.4rem]', few ? 'grid-cols-[2fr_3fr]' : 'grid-cols-2')}>
+      {sides.map((s) => {
+        // Names under the faces while they fit in a row; past that, smaller faces in even rows.
+        const named = s.in.length <= (few && s === sides[0] ? 4 : 7);
+        const tile = named ? (few && s === sides[1] ? 5.8 : 6.2) : 3.5;
+        const room = few && s === sides[1] ? 44 : few ? 28 : 36;
+        const gap = named ? 0.5 : 0.6;
+        return (
+          <section key={s.color} aria-label={s.role} className="flex min-w-0 flex-col items-center rounded-[1.6rem] bg-black/35 px-[1.2rem] pb-[0.8rem] ring-[0.22rem] ring-(--side)" style={{ '--side': SIDE_LOOK[s.color].light } as Vars}>
+            <h3 className="font-heading -mt-[0.2rem] flex items-center gap-[0.7rem] rounded-b-[1.1rem] px-[1.6rem] py-[0.5rem] text-[2rem] leading-none font-bold text-white" style={{ background: SIDE_LOOK[s.color].bg }}>
+              <SideMark side={s.color} className="size-[1.5rem]" /> {s.role}
+              <span className="sr-only">, the {SIDE_LOOK[s.color].word.toLowerCase()} side</span>
+            </h3>
+            <p className="mt-[0.6rem] text-center text-[1.5rem] leading-snug font-medium text-balance text-[#f3ecff]">{s.how}</p>
+            <ul className="mx-auto mt-[0.8rem] flex flex-1 flex-wrap content-center items-start justify-center" style={{ gap: `${named ? gap : 0.9}rem ${gap}rem`, maxWidth: `${rowWidth(s.in.length, Math.floor((room + gap) / (tile + gap)), tile, gap)}rem` }}>
+              {s.in.map((p, i) => (
+                <li key={`${p.name}-${i}`} className="flex flex-col items-center gap-[0.3rem]" style={{ width: `${tile}rem` }}>
+                  <span className={cn('relative', p.ready ? 'quest-ready' : 'quest-waiting')}>
+                    <Portrait name={p.name} picture={p.picture} color={p.ready ? '#5ee08f' : 'rgb(255 255 255 / 0.35)'} className={named ? 'size-[4.6rem] [--ring:0.26rem]' : 'size-[3.2rem] [--ring:0.18rem]'} />
+                    {p.ready && (
+                      <span className={cn('quest-check absolute -right-[0.4rem] -bottom-[0.2rem] flex items-center justify-center rounded-full bg-[#2fbf6b] text-white ring-[0.2rem] ring-[#140c31]', named ? 'size-[2rem]' : 'size-[1.5rem]')}>
+                        <Check className="size-[70%]" strokeWidth={3.5} aria-hidden />
+                      </span>
+                    )}
+                  </span>
+                  <span className={cn(named ? 'w-full truncate text-center text-[1.2rem] font-semibold' : 'sr-only', p.ready ? 'text-white' : 'text-white/70')}>{p.name}</span>
+                  <span className="sr-only">{p.ready ? 'ready' : 'not ready yet'}</span>
+                </li>
+              ))}
+            </ul>
+            {s.out.length > 0 && (
+              <p className="mt-[0.6rem] max-w-full truncate text-[1.1rem] text-white/70">
+                Sitting out: {s.out.map((p) => p.name).join(', ')}
+              </p>
+            )}
+          </section>
+        );
+      })}
+    </div>
+  );
+}

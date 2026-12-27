@@ -60,7 +60,9 @@ import {
   DELIVER_MS,
   canPutBack,
   choosingPhase,
+  SIDES_MS,
 } from '../../../shared/quest/rules';
+import type { SideColor } from '../../../shared/quest/sides';
 import type { StreamPort } from '../../party/stream';
 import { trackPlay } from '../../plays';
 import { Link } from '../../router';
@@ -80,7 +82,7 @@ import { LibraryPhone, LibraryTv, PracticeResults, TvResults } from './Library';
 import { PickPhone } from './Pick';
 import { howToLines } from './howto';
 import { HowToPlay, PracticeBanner, TvPracticeBanner } from './Practice';
-import { screenNow, screenPerf, screensHeld } from '../../party/clock';
+import { screenNow, screenPerf, screensHeld, useScreenNow } from '../../party/clock';
 import { colorFor } from './props';
 import { TOKEN_NAMES, Token, TokenChip } from './tokens';
 import {
@@ -96,7 +98,13 @@ import {
   payoutTotals,
   standingsOf,
   RoundCard,
+  SIDES_SHOWN_MS,
+  SIDE_LOOK,
+  SideMark,
+  sideWins,
+  TakingSides,
   TurnBanner as MomentTurn,
+  type IntroSide,
   type BonusAward,
   type PayoutPlan,
   type PayoutRow,
@@ -140,6 +148,33 @@ export function sitOutLine(v: QuestView, you: string | null): string | null {
   const team = v.you === null ? [] : v.pieces[v.you]!.players.filter((q) => mg.players.includes(q.key)).map((q) => q.name);
   return team.length ? `You’re sitting this one out. Cheer on ${andList(team)}!` : 'You’re sitting this one out.';
 }
+
+/** The color of each side of the minigame that's up: the round's split, or red for the few in The Library, which has none. */
+export function sideColors(v: QuestView): { a: SideColor; b: SideColor } {
+  const a = v.split?.a ?? 'red';
+  return { a, b: a === 'red' ? 'blue' : 'red' };
+}
+
+/** A minigame's two sides for the TV's intro card: who's on each, and their teammates sitting out. */
+export function introSides(v: QuestView): [IntroSide, IntroSide] | undefined {
+  const mg = v.minigame;
+  if (!mg?.sides) return undefined;
+  const { sides } = mg;
+  const side = (s: 'a' | 'b'): IntroSide => {
+    const teams = v.pieces.filter((p) => p.players.some((q) => sides[s].includes(q.key)));
+    return {
+      color: sideColors(v)[s],
+      role: sides[s].length === 1 ? sides.roles[s].one : sides.roles[s].many,
+      how: sides.roles[s].how,
+      in: teams.flatMap((p) => p.players.filter((q) => sides[s].includes(q.key)).map((q) => ({ name: q.name, picture: q.picture, ready: mg.ready.includes(q.key) }))),
+      out: teams.flatMap((p) => p.players.filter((q) => mg.out.includes(q.key)).map((q) => ({ name: q.name, picture: q.picture }))),
+    };
+  };
+  return [side('a'), side('b')];
+}
+
+/** The side that won a round's payout, or null in a free-for-all. */
+const sideWon = (v: QuestView): SideColor | null => (v.split && v.payout?.places.length ? (v.split.color[v.payout.places[0]![0]!] ?? null) : null);
 
 /** A team's piece in a little round chip, in its color. */
 function TeamChip({ p, className }: { p: PieceView; className?: string }) {
@@ -770,7 +805,7 @@ export function QuestPhone({ view, room, send, stream, disabled }: { view: unkno
   const playing = v.phase === 'minigame' && v.minigame && room.you !== null && v.minigame.players.includes(room.you);
 
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+    <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <div className="flex min-w-0 flex-col gap-4">
         <RoomPractice v={v} room={room} send={send} disabled={disabled} />
         <div className="flex items-center justify-between gap-3">
@@ -850,6 +885,14 @@ export function MinigamePhone({ v, room, send, stream, disabled }: { v: QuestVie
       )}
     </Panel>
   );
+}
+
+/** How the lead TV speaks to the rules (`run` in MinigameProps), or undefined on any other page. */
+function useRunner(room: RoomView, connected: boolean, send: Send | undefined): MinigameProps['run'] {
+  const on = room.runner && connected && !!send;
+  const latest = useRef(send);
+  latest.current = send;
+  return useMemo(() => (on ? (m: unknown) => latest.current?.({ t: 'run', m }) : undefined), [on]);
 }
 
 /** A minigame on the TV, once its screens are here. */
@@ -1034,6 +1077,8 @@ export function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; roo
         </Panel>
       );
     }
+    case 'sides':
+      return <TakingSidesCard v={v} />;
     case 'wheel':
       // The pick stays secret until the TV's wheel lands on it.
       return (
@@ -1083,7 +1128,7 @@ export function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; roo
       return (
         <Panel title={`Next: ${mg.name}`} icon={<Icon className="text-primary size-5" />} action={help}>
           {out && <p className="bg-muted rounded-lg px-3 py-2 font-medium">{out}</p>}
-          <p>{mg.how}</p>
+          {mg.sides ? <SidesCard v={v} you={room.you} /> : <p>{mg.how}</p>}
           <p className="text-muted-foreground text-sm">{mg.controls}</p>
           {readyButton}
           {playing && (
@@ -1122,6 +1167,61 @@ export function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; roo
     case 'over':
       return <Over v={v} />;
   }
+}
+
+/** The pieces are taking sides on the TV: yours, once the TV has shown it. */
+function TakingSidesCard({ v }: { v: QuestView }) {
+  const end = useEndAt(v.endsIn, v);
+  const now = useScreenNow(true, 250);
+  const shown = end !== null && now >= end - SIDES_MS + SIDES_SHOWN_MS;
+  const mine = v.you === null ? null : (v.split?.color[v.you] ?? null);
+  return (
+    <Panel title="Two sides!" icon={<PartyPopper className="text-primary size-5" />}>
+      <div aria-live="polite" className="flex flex-col gap-3">
+        {shown && mine ? (
+          <p className="font-heading flex items-center gap-3 rounded-2xl px-4 py-3 text-xl font-bold text-white" style={{ background: SIDE_LOOK[mine].bg }}>
+            <SideMark side={mine} className="size-6" /> {v.pieces[v.you!]!.players.length > 1 ? 'Your team is' : 'You’re'} on the {SIDE_LOOK[mine].word.toLowerCase()} side
+          </p>
+        ) : (
+          <p className="text-muted-foreground">Watch the TV: the space you ended on picks your side.</p>
+        )}
+      </div>
+    </Panel>
+  );
+}
+
+/** The intro card of a minigame with two sides: what you are and do, and who's on each side. */
+function SidesCard({ v, you }: { v: QuestView; you: string | null }) {
+  const sides = introSides(v);
+  const s = v.minigame?.sides;
+  if (!sides || !s) return null;
+  const mine = you === null ? null : s.a.includes(you) ? sides[0] : s.b.includes(you) ? sides[1] : null;
+  return (
+    <>
+      {mine ? (
+        <div className="rounded-2xl px-4 py-3 text-white" style={{ background: SIDE_LOOK[mine.color].bg }}>
+          <p className="font-heading flex items-center gap-2 text-xl font-bold">
+            <SideMark side={mine.color} /> {mine.in.length === 1 ? 'You’re the' : 'You’re one of the'} {mine.role}
+          </p>
+          <p>{mine.how}</p>
+        </div>
+      ) : (
+        <p>{v.minigame!.how}</p>
+      )}
+      <ul className="flex flex-col gap-2" aria-label="The two sides">
+        {sides.map((x) => (
+          <li key={x.color} className="flex items-start gap-2">
+            <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full text-xs text-white" style={{ background: SIDE_LOOK[x.color].bg }}>
+              <SideMark side={x.color} />
+            </span>
+            <span className="min-w-0">
+              <span className="font-semibold">{x.role}:</span> {andList(x.in.map((p) => p.name))}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
 }
 
 function Items({ v, mine, room, send, disabled }: { v: QuestView; mine: PieceView; room: RoomView; send: Send; disabled: boolean }) {
@@ -1295,8 +1395,14 @@ function DuelPick({ v, look, myTurn, turnName, send, disabled }: { v: QuestView;
 function Payout({ v, big }: { v: QuestView; big?: boolean }) {
   const pay = v.payout;
   if (!pay) return null;
+  const won = sideWon(v);
   return (
     <Panel title={pay.double ? 'Double marbles!' : 'Marbles won'} icon={<Trophy className="text-primary size-5" />} className={big ? 'border-white/15 bg-white/10 text-3xl' : undefined}>
+      {won && (
+        <p className="flex items-center gap-2 self-start rounded-full px-3 py-1 font-bold text-white" style={{ background: SIDE_LOOK[won].bg }}>
+          <SideMark side={won} /> {sideWins(won)}
+        </p>
+      )}
       {pay.places.length === 0 ? (
         <p>No minigame this time.</p>
       ) : (
@@ -1738,8 +1844,10 @@ function useEndAt(ms: number | null, view: unknown): number | null {
   return useMemo(() => (ms === null ? null : screenNow() + ms), [ms, view]);
 }
 
-export function QuestTv({ view, room, connected, corner, stream }: { view: unknown; room: RoomView; connected: boolean; corner: ReactNode; stream?: StreamPort }) {
+export function QuestTv({ view, room, connected, corner, send, stream }: { view: unknown; room: RoomView; connected: boolean; corner: ReactNode; send?: Send; stream?: StreamPort }) {
   const v = view as QuestView;
+  // The lead TV runs a minigame that runs on the TV, and tells the rules what happened.
+  const run = useRunner(room, connected, send);
   const full = useFullscreen();
   const sound = useSound();
   const play = usePlayback(v, sound.play);
@@ -1750,7 +1858,7 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
   useCueOn(`${v.round}-${v.phase === 'round'}`, v.phase === 'round' ? 'round' : null, sound.play);
   useCueOn(`${v.round}-${v.turnAt}-${t?.piece ?? -1}`, t && v.phase === 'roll' ? 'turn' : null, sound.play);
   // The payout clinks as each marble lands (moments/Payout.tsx).
-  useCueOn(`${v.phase}`, v.phase === 'practiced' ? 'payout' : v.phase === 'over' ? 'win' : v.phase === 'intro' ? 'go' : v.phase === 'faceoff' || v.phase === 'duel' ? 'duel' : null, sound.play);
+  useCueOn(`${v.phase}`, v.phase === 'practiced' ? 'payout' : v.phase === 'sides' ? 'surprise' : v.phase === 'over' ? 'win' : v.phase === 'intro' ? 'go' : v.phase === 'faceoff' || v.phase === 'duel' ? 'duel' : null, sound.play);
   // Quick Draw: GO, and each tap as it lands.
   const draw = mg?.id === 'quickdraw' && v.phase === 'minigame' ? (mg.view as { phase?: string; taps?: unknown[] } | null) : null;
   useCueOn(`draw-${draw?.phase ?? ''}`, draw?.phase === 'go' ? 'go' : null, sound.play);
@@ -1818,13 +1926,14 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
       </main>
     );
 
-  if (v.library) return <LibraryTv v={v} connected={connected} corner={corner} stream={stream} sound={sound} full={full} />;
+  if (v.library) return <LibraryTv v={v} connected={connected} corner={corner} run={run} stream={stream} sound={sound} full={full} />;
   // A duel's screens come during the face-off, so they're here when it starts.
   if (v.phase === 'faceoff' && mg) void loadMinigame(mg.id).catch(() => {});
   // The big moments fill the whole TV; the minigame itself sits beside the standings.
   let moment: ReactNode = null;
   let over: ReactNode = null;
   if (v.phase === 'round') moment = <RoundCard key={`round-${v.round}`} round={v.round} rounds={v.rounds} double={v.double} />;
+  else if (v.phase === 'sides' && v.split) moment = <TakingSides key={`sides-${v.round}`} split={v.split} who={v.pieces.map((_, i) => who(i))} endsIn={v.endsIn} />;
   else if (v.phase === 'wheel' && v.wheel) moment = <MomentWheel key={`wheel-${v.round}-${v.wheel.slices.map((s) => s.id).join()}-${v.wheel.land}`} wheel={v.wheel} />;
   else if (v.phase === 'faceoff' && mg?.duel)
     moment = <DuelCard key={`duel-${v.round}-${v.turnAt}`} a={who(mg.duel.a)} b={who(mg.duel.b)} stakes={mg.duel.stakes} />;
@@ -1843,6 +1952,7 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
           return { name: people[k]?.name ?? '', picture: people[k]?.picture ?? null, color: i >= 0 ? colorOf(v.pieces[i]) : undefined, ready: mg.ready.includes(k) };
         })}
         lines={howToLines(MINIGAMES[mg.id], { double: v.double, teams: v.settings.teams !== 'solo' })}
+        sides={introSides(v)}
         teams={
           mg.out.length
             ? v.pieces
@@ -1870,14 +1980,14 @@ export function QuestTv({ view, room, connected, corner, stream }: { view: unkno
             <span className="text-2xl opacity-80">for {mg.duel.stakes === 'box' ? 'a Box' : `${DUEL_MARBLES} marbles`}</span>
           </div>
         )}
-        <MinigameTv id={mg.id} view={mg.view} people={people} players={mg.players} you={null} send={() => {}} stream={stream} disabled colors={Object.fromEntries(mg.players.map((k) => [k, colorOf(v.pieces[pieceOfKey(k)])]))} />
+        <MinigameTv id={mg.id} view={mg.view} people={people} players={mg.players} you={null} send={() => {}} run={run} stream={stream} disabled colors={Object.fromEntries(mg.players.map((k) => [k, colorOf(v.pieces[pieceOfKey(k)])]))} />
       </div>
     );
   } else if (v.phase === 'practiced' && v.last) {
     // A practice run's places, where the minigame was: nothing's paid, so no payout.
     over = <TvResults v={v} className="mt-0 h-full max-w-none bg-[#1b0f36]/95" />;
   } else if (v.phase === 'payout' && payout) {
-    moment = <PayoutMoment key={`payout-${v.round}`} rows={payout.rows} plan={payout.plan} since={payout.since} beside />;
+    moment = <PayoutMoment key={`payout-${v.round}`} rows={payout.rows} plan={payout.plan} since={payout.since} won={sideWon(v)} beside />;
   } else if (v.phase === 'bonus' || v.phase === 'over') {
     // One card from the bonus Boxes to the winner, so it doesn't start over between them.
     const rows: StandingRow[] = v.pieces.map((p, i) => ({ key: String(i), ...who(i), boxes: p.boxes, marbles: p.marbles, boxesBefore: p.boxes - v.bonus.filter((b) => b.pieces.includes(i)).length }));

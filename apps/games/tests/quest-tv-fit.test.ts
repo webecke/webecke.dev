@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { SLACK, perRow, rowWidth, rowsOf } from '../src/games/quest/moments/rows';
 import { awardGroups } from '../src/games/quest/moments/awards';
+import { APART_MS, CARD, FLIP_MS, SIDES_SHOWN_MS, SIDE_HEAD, STAGE, flipsAt, sideBox, sidesLayout } from '../src/games/quest/moments/sidesLayout';
+import { SIDES_MS } from '../shared/quest/rules';
+import type { SideColor, SpaceColor } from '../shared/quest/sides';
 
 describe('rows on the TV', () => {
   it('uses as few rows as fit, each as full as the others', () => {
@@ -53,5 +56,44 @@ describe('Bonus Box awards', () => {
   it('is never more cards than titles', () => {
     const many = ['Minigame star', 'Marble finder', 'Duelist'].flatMap((t) => Array.from({ length: 8 }, (_, i) => who(`P${i}`, t)));
     expect(awardGroups(many)).toHaveLength(3);
+  });
+});
+
+describe('taking sides', () => {
+  type Spot = { x: number; y: number };
+  const clear = (spots: Spot[], x: number, y: number, w: number, h: number) => {
+    for (const [i, s] of spots.entries()) {
+      expect(s.x).toBeGreaterThanOrEqual(x - 0.01);
+      expect(s.y).toBeGreaterThanOrEqual(y - 0.01);
+      expect(s.x + CARD.w).toBeLessThanOrEqual(x + w + 0.01);
+      expect(s.y + CARD.h).toBeLessThanOrEqual(y + h + 0.01);
+      for (const o of spots.slice(i + 1)) expect(Math.abs(s.x - o.x) >= CARD.w || Math.abs(s.y - o.y) >= CARD.h).toBe(true);
+    }
+  };
+  it('every split of up to 8 pieces fits, together and on its side, with no card over another', () => {
+    for (let n = 1; n <= 8; n++) {
+      for (let mask = 0; mask < 2 ** n; mask++) {
+        const color = Array.from({ length: n }, (_, i): SideColor => ((mask >> i) & 1 ? 'red' : 'blue'));
+        const at = sidesLayout(color);
+        clear(at.map((s) => s!.together), 0, 0, STAGE.w, STAGE.h);
+        for (const c of ['red', 'blue'] as const) clear(at.filter((_, i) => color[i] === c).map((s) => s!.apart), sideBox(c).x, SIDE_HEAD, sideBox(c).w, STAGE.h - SIDE_HEAD);
+      }
+    }
+    expect(sidesLayout(['red', null, 'blue'])[1]).toBeNull();
+  });
+  it('fits the TV, which is about 90 by 50 rem', () => {
+    expect(STAGE.w).toBeLessThanOrEqual(88);
+    expect(STAGE.h + 9.4 + 1.6).toBeLessThanOrEqual(48);
+  });
+  it('lands every coin before the sides part, and tells phones after', () => {
+    for (let n = 1; n <= 8; n++) {
+      const from = Array.from({ length: n }, (): SpaceColor => 'green');
+      const flips = flipsAt({ from, color: from.map((): SideColor => 'red') });
+      expect(Math.max(...flips.map((f) => f!))).toBeLessThanOrEqual(APART_MS - 200);
+      expect(Math.min(...flips.map((f) => f!))).toBeGreaterThan(FLIP_MS);
+    }
+    expect(flipsAt({ from: ['red', 'green', 'green'], color: ['red', null, 'blue'] })[1]).toBeNull();
+    expect(SIDES_SHOWN_MS).toBeGreaterThanOrEqual(APART_MS + 700);
+    expect(SIDES_SHOWN_MS).toBeLessThan(SIDES_MS - 2_000);
   });
 });

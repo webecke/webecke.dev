@@ -130,6 +130,13 @@ describe('followCountdown', () => {
     expect(heard.map(([m]) => m)).toEqual([10, 5, 4]);
   });
 
+  it('stops before the first mark too: nothing sounds once it’s gone', () => {
+    const { heard, stop } = follow(30_000);
+    stop();
+    vi.advanceTimersByTime(40_000);
+    expect(heard).toEqual([]);
+  });
+
   it('carries on from a fresh view of the same countdown without repeating', () => {
     const a = follow(12_000);
     vi.advanceTimersByTime(7_200); // 4.8 left: 10 and 5 heard

@@ -1075,6 +1075,22 @@ then marbles: they "won all the marbles".
     what would have got more. The reveal works the parts out from the taps and the points
     (`copycatSplit`), so the view carries no times. So far.
 
+  - **Live** (`liveGame`): a minigame with two sides that runs on the lead TV (`runsOn: 'tv'`)
+    with phones as a stick and a button (`LivePad`). The game is a `LiveSim`, plain functions
+    stepped 60 times a second from the view's seed; the TV draws it on a canvas and tells the
+    rules its `hud` and who won (`run`, to the minigame's `runner`, which checks it). A TV that
+    takes over mid-game starts it from the hud and the time so far.
+
+  **Two sides** (`docs/quest.md`, "Two sides"; `shared/quest/sides.ts`, `tests/quest-sides.test.ts`):
+  some rounds the colors of the spaces the pieces end on split them, for a minigame of one or two
+  against everyone. `takeSides` in `rules.ts` decides (never round 1, never two rounds running, each
+  sided minigame at most once a Quest, so free-for-all is always at least half), phase `sides` shows
+  it on the TV, `split` keeps each piece's side and `mg.sides` who's on each by seat. A sided
+  minigame has `sides` and neither `round` nor `duel`, gets its sides in `start`, and gives its
+  places with `sidePlaces`. `paySides` pays by side (`SIDE_PAYOUT`). So far: **Troll Bridge**
+  (`trollbridge`), **Saucer Attack** (`saucer`) and **Hiding in the Herd** (`herd`), each with its rules
+  in its own file's header. There's none for `half` yet, so those splits are a free-for-all.
+
   **Practice** is the whole room's, and it's the minigame just as a real round plays it, on
   the phones and the TV: on a minigame's intro card, anyone playing it taps **Practice**
   (`{ t: 'practice' }`; refused from anyone not in its lineup and outside the intro) and it
@@ -1143,7 +1159,7 @@ then marbles: they "won all the marbles".
   here along the bottom.
   Practice there is full Quest's, with the same banners, and the host's Back to Quest setup
   waits for it to end; `tests/quest-library-screens.test.ts` renders the phones and TV to check.
-  Every minigame takes one player (`players.min: 1`): a score race played alone
+  Every minigame but the sided ones (3 or more) takes one player (`players.min: 1`): a score race played alone
   runs until you're out or time's up (`alone` in `kits/race.ts`), a puzzle race until you've
   solved it, a speed duel against the computer.
 - **People coming and going**: in the pick step, newcomers pick and leavers free their
@@ -1199,7 +1215,7 @@ then marbles: they "won all the marbles".
   final version (`mountain-final`…) in the last 3 rounds; a minigame's song quietly
   (`INTRO_VOLUME`, 40%) on its intro or a duel's face-off and full once it starts: score
   races `arcade`, puzzle races `puzzle`, speed duels and Rock Paper Scissors `showdown`,
-  watch games `gameshow`. Tiles Race, Quick Draw, Copycat and Stop the Clock play by ear,
+  watch games `gameshow`, live ones `arcade`. Tiles Race, Quick Draw, Copycat and Stop the Clock play by ear,
   so they have none and keep the board's song quietly on their intro (`OWN`, where a
   minigame can get a song of its own). `questSoon` loads the next songs early.
   **Countdown alerts** (`countdown.ts`, `tests/quest-countdown.test.ts`): every clock

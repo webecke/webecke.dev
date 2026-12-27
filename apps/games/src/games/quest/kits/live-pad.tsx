@@ -1,0 +1,192 @@
+/**
+ * A phone as a live minigame's controller (kits/live.tsx): a stick that starts wherever a
+ * thumb lands, and a big button if the game has one. On a keyboard, the arrows or WASD and
+ * Space. It says where the stick is up to 20 times a second while it moves, and a few times a
+ * second while it's held still, so a lost message doesn't matter; presses are counted, so
+ * none is lost either.
+ */
+import { cn } from '@webecke/ui';
+import { useEffect, useRef, useState, type PointerEvent as Press, type ReactNode } from 'react';
+import type { PadInput } from '../../../../shared/quest/kits/live';
+import type { StreamPort } from '../../../party/stream';
+
+/** How far the stick goes, in CSS pixels. */
+const REACH = 52;
+const EVERY_MS = 50;
+const STILL_MS = 400;
+
+/** A short buzz on phones that can. */
+function buzz(ms: number) {
+  try {
+    navigator.vibrate?.(ms);
+  } catch {
+    // A missed buzz doesn't matter.
+  }
+}
+
+const KEYS: Record<string, [number, number]> = {
+  ArrowLeft: [-1, 0],
+  KeyA: [-1, 0],
+  ArrowRight: [1, 0],
+  KeyD: [1, 0],
+  ArrowUp: [0, -1],
+  KeyW: [0, -1],
+  ArrowDown: [0, 1],
+  KeyS: [0, 1],
+};
+
+export function LivePad({
+  stream,
+  button,
+  buttonOff,
+  disabled,
+  top,
+  hint,
+  color,
+}: {
+  stream?: StreamPort;
+  /** The button's word ("Drop!"), or none. */
+  button?: string | null;
+  /** The button does nothing right now (no shots left). */
+  buttonOff?: boolean;
+  disabled: boolean;
+  top: ReactNode;
+  /** On the stick, until it's touched. */
+  hint: string;
+  color: string;
+}) {
+  const [stick, setStick] = useState<{ id: number; x: number; y: number; dx: number; dy: number } | null>(null);
+  const [down, setDown] = useState(false);
+  // Presses count up from anywhere, so a phone that reloads is far from what the TV has heard, and the TV starts its count again (`countPresses`).
+  const now = useRef<PadInput>({ x: 0, y: 0, n: Math.floor(Math.random() * 1e9) });
+  const sent = useRef({ text: '', at: 0 });
+  const off = useRef(false);
+  off.current = disabled;
+
+  const tell = useRef((_force?: boolean) => {});
+  tell.current = (force) => {
+    if (off.current) return;
+    const text = JSON.stringify(now.current);
+    const t = performance.now();
+    if (!force && (t - sent.current.at < EVERY_MS || (text === sent.current.text && t - sent.current.at < STILL_MS))) return;
+    sent.current = { text, at: t };
+    stream?.send(now.current);
+  };
+  const press = useRef(() => {});
+  press.current = () => {
+    if (!button || buttonOff || disabled) return;
+    now.current = { ...now.current, n: now.current.n + 1 };
+    buzz(12);
+    tell.current(true);
+  };
+  const aim = (x: number, y: number, force = false) => {
+    now.current = { ...now.current, x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100 };
+    tell.current(force);
+  };
+
+  useEffect(() => {
+    const id = setInterval(() => tell.current(), EVERY_MS);
+    const held = new Set<string>();
+    const keys = () => {
+      let x = 0;
+      let y = 0;
+      for (const k of held) (x += KEYS[k]![0]), (y += KEYS[k]![1]);
+      const len = Math.hypot(Math.sign(x), Math.sign(y)) || 1;
+      aim(Math.sign(x) / len, Math.sign(y) / len, true);
+    };
+    const typing = (e: KeyboardEvent) => e.target instanceof Element && !!e.target.closest('input, textarea, select, [role="dialog"]');
+    const onDown = (e: KeyboardEvent) => {
+      if (typing(e) || e.repeat) return;
+      if (KEYS[e.code]) {
+        e.preventDefault();
+        held.add(e.code);
+        keys();
+      } else if (e.code === 'Space' && !(e.target instanceof Element && e.target.closest('button'))) {
+        e.preventDefault();
+        press.current();
+      }
+    };
+    const onUp = (e: KeyboardEvent) => {
+      if (held.delete(e.code)) keys();
+    };
+    const letGo = () => {
+      held.clear();
+      aim(0, 0, true);
+      setStick(null);
+    };
+    window.addEventListener('keydown', onDown);
+    window.addEventListener('keyup', onUp);
+    window.addEventListener('blur', letGo);
+    document.addEventListener('visibilitychange', letGo);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener('keydown', onDown);
+      window.removeEventListener('keyup', onUp);
+      window.removeEventListener('blur', letGo);
+      document.removeEventListener('visibilitychange', letGo);
+      letGo();
+    };
+  }, []);
+
+  function start(e: Press<HTMLDivElement>) {
+    if (stick) return;
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    const r = e.currentTarget.getBoundingClientRect();
+    setStick({ id: e.pointerId, x: e.clientX - r.left, y: e.clientY - r.top, dx: 0, dy: 0 });
+  }
+  function move(e: Press<HTMLDivElement>) {
+    if (stick?.id !== e.pointerId) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    let dx = e.clientX - r.left - stick.x;
+    let dy = e.clientY - r.top - stick.y;
+    const far = Math.hypot(dx, dy);
+    if (far > REACH) (dx = (dx / far) * REACH), (dy = (dy / far) * REACH);
+    setStick({ ...stick, dx, dy });
+    aim(dx / REACH, dy / REACH);
+  }
+  function end(e: Press<HTMLDivElement>) {
+    if (stick?.id !== e.pointerId) return;
+    setStick(null);
+    aim(0, 0, true);
+  }
+
+  return (
+    <div className="flex flex-col gap-3 select-none" onContextMenu={(e) => e.preventDefault()}>
+      {top}
+      <div className="flex h-[46svh] min-h-56 touch-none items-stretch gap-3">
+        <div className="border-border bg-muted relative flex-1 overflow-hidden rounded-3xl border-2 border-dashed" onPointerDown={start} onPointerMove={move} onPointerUp={end} onPointerCancel={end} role="application" aria-label={`Stick: ${hint}`}>
+          {stick ? (
+            <>
+              <span className="border-muted-foreground/40 absolute size-28 -translate-x-1/2 -translate-y-1/2 rounded-full border-4" style={{ left: stick.x, top: stick.y }} />
+              <span className="absolute size-14 -translate-x-1/2 -translate-y-1/2 rounded-full shadow-lg" style={{ left: stick.x + stick.dx, top: stick.y + stick.dy, background: color }} />
+            </>
+          ) : (
+            <span className="text-muted-foreground absolute inset-0 flex items-center justify-center px-3 text-center font-semibold">{hint}</span>
+          )}
+        </div>
+        {button && (
+          <button
+            type="button"
+            disabled={disabled || buttonOff}
+            onPointerDown={() => {
+              setDown(true);
+              press.current();
+            }}
+            onPointerUp={() => setDown(false)}
+            onPointerCancel={() => setDown(false)}
+            onKeyDown={(e) => {
+              if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) {
+                e.preventDefault();
+                press.current();
+              }
+            }}
+            className={cn('font-heading focus-visible:ring-ring size-32 shrink-0 touch-none self-center rounded-full border-4 border-white/70 text-xl font-bold text-white shadow-xl transition-transform focus-visible:ring-4 focus-visible:outline-none disabled:opacity-40 sm:size-40', down && 'scale-90')}
+            style={{ background: color }}
+          >
+            {button}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}

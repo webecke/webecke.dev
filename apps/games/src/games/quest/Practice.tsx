@@ -63,7 +63,7 @@ export function HowToPlay({ id, double, teams }: { id: MinigameId; double: boole
           </div>
           <div>
             <h4 className="font-semibold">Scoring in Quest</h4>
-            <p className="text-muted-foreground">{scoringLine({ double, teams })}</p>
+            <p className="text-muted-foreground">{scoringLine({ double, teams }, game.sides)}</p>
           </div>
           {!!game.tips?.length && (
             <div>

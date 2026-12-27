@@ -7,7 +7,7 @@
  */
 import type { Activity } from '../party/activity';
 import { MINIGAMES } from './minigames/index';
-import { DEFAULT_SETTINGS, MAX_PIECES, apply, deadline, join, leave, parseMessage, parseSettings, result, start, timeout, upgrade, view, type QuestData, type QuestMessage, type QuestSettings } from './rules';
+import { DEFAULT_SETTINGS, MAX_PIECES, apply, deadline, fromRunner, join, leave, parseMessage, parseSettings, result, start, timeout, upgrade, view, type QuestData, type QuestMessage, type QuestSettings } from './rules';
 
 export const questActivity: Activity<QuestData, QuestSettings, QuestMessage> = {
   id: 'quest',
@@ -35,18 +35,23 @@ export const questActivity: Activity<QuestData, QuestSettings, QuestMessage> = {
     const next = timeout(upgrade(d), ctx);
     return next ? { data: next } : null;
   },
+  // A minigame that runs on the TV (Saucer Attack): what the lead TV says of it.
+  runner: (d, raw, ctx) => fromRunner(upgrade(d), raw, ctx),
   view: (d, looking) => view(upgrade(d), looking),
   result: (d) => result(upgrade(d)),
   // A minigame's live moves (where each bee is, ten times a second), from a player to the
   // TVs, tagged with the minigame's id: never saved, and the rules don't need them.
-  stream: { player: { parse: parseStream, to: 'tvs' } },
+  // From the lead TV running one (shared/quest/kits/live.ts), where everyone is, for the other TVs.
+  stream: { player: { parse: (raw) => parseStream(raw, STREAM_BYTES), to: 'tvs' }, runner: { parse: (raw) => parseStream(raw, RUNNER_BYTES), to: 'tvs' } },
 };
 
 /** How big one can be: a few numbers. */
 const STREAM_BYTES = 200;
+/** And the lead TV's: a spot each for 24 people. */
+const RUNNER_BYTES = 800;
 
-function parseStream(raw: unknown): unknown | null {
+function parseStream(raw: unknown, most: number): unknown | null {
   const o = raw as { mg?: unknown; m?: unknown };
   if (typeof o?.mg !== 'string' || !Object.hasOwn(MINIGAMES, o.mg) || o.m === undefined) return null;
-  return JSON.stringify(o).length <= STREAM_BYTES ? { mg: o.mg, m: o.m } : null;
+  return JSON.stringify(o).length <= most ? { mg: o.mg, m: o.m } : null;
 }

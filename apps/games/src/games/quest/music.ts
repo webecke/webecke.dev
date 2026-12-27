@@ -12,7 +12,7 @@
  * - A minigame's intro card (and a duel's face-off): the minigame's song, quietly
  *   (`INTRO_VOLUME`), then full once it starts.
  * - A minigame: by its kind (`KINDS`): score races `arcade`, puzzle races `puzzle`, speed
- *   duels and Rock Paper Scissors `showdown`, watch games `gameshow`. A minigame
+ *   duels and Rock Paper Scissors `showdown`, watch games `gameshow`, live ones `arcade`. A minigame
  *   that plays its own notes or that people time by ear has none (`OWN`: Tiles Race, Quick
  *   Draw, Copycat, Stop the Clock); its intro keeps the board's song, quietly.
  *
@@ -27,7 +27,7 @@ import type { MusicCue, MusicPick } from '../../music/tracks';
 export const INTRO_VOLUME = 0.4;
 
 /** What sort of minigame each is: the kit it's built on (shared/quest/kits/), or Quest's own. */
-export type MinigameKind = 'score' | 'puzzle' | 'duel' | 'watch';
+export type MinigameKind = 'score' | 'puzzle' | 'duel' | 'watch' | 'live';
 
 // Keyed by plain id, not MinigameId, so a minigame that leaves the list (or one this page
 // doesn't know yet) is simply quiet; tests/music.test.ts checks every listed minigame has a kind.
@@ -53,9 +53,12 @@ export const KINDS: Partial<Record<string, MinigameKind>> = {
   flock: 'watch',
   followbox: 'watch',
   copycat: 'watch',
+  trollbridge: 'watch',
+  saucer: 'live',
+  herd: 'live',
 };
 
-const BY_KIND: Record<MinigameKind, MusicCue> = { score: 'arcade', puzzle: 'puzzle', duel: 'showdown', watch: 'gameshow' };
+const BY_KIND: Record<MinigameKind, MusicCue> = { live: 'arcade', score: 'arcade', puzzle: 'puzzle', duel: 'showdown', watch: 'gameshow' };
 
 /** Minigames with their own song, or none (null): they play notes of their own, or people listen for the timing. */
 export const OWN: Partial<Record<string, MusicCue | null>> = {

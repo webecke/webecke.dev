@@ -152,8 +152,8 @@ picked, and opens once the host's Settings fit.
    start it. Then phones and TV switch to the minigame, with a thin Quest strip (round,
    marbles) on the TV.
 5. **Pay out.** The TV shows the places and the marbles go up: 10 for first, then 7, 5, 3,
-   and 1 for everyone else who played. Ties share the place's marbles. In a minigame for
-   two sides, each winner gets 8 and each loser 2.
+   and 1 for everyone else who played. Ties share the place's marbles. A minigame with
+   two sides pays by side (see "Two sides").
 
 The last three rounds pay double, so nobody is out of it until the end.
 
@@ -339,7 +339,7 @@ seconds, and holds while the party is paused.
 | **Puzzle races** | Everyone gets the same small puzzle from one seed. First to solve it wins; the server checks the answer. It ends once everyone but one has solved it, so nobody waits on the last | Waddles (a small board), Sudoku (a 6×6), Wordwood (a small grid), Maki Loop (a small loop) |
 | **Duels** | Two players, a timer on every turn, the board on the TV | Connect 4, Dots and Boxes (3×3), Filler (7×7) and Tack (classic; a tie is played again, up to 3 boards), with 3 seconds a move (run out and a careless move is played for you) |
 | **Watch** | The TV shows something, phones answer, three or so rounds. Closest or quickest scores most | Stop the Clock, Follow the Box, Count the Flock, Copycat |
-| **Two sides** | The room splits into two sides of whole teams | Sol & Nox (pairs race a short level) |
+| **Two sides** | One or two teams against everyone else, split by the spaces they're on (see "Two sides"). Half against half comes later | Troll Bridge, Saucer Attack, Hiding in the Herd |
 | **Quest's own** | Made for Quest, with no game behind them | Quick Draw (tap on GO), Rock Paper Scissors (a knockout: pairs play a best of 3, all at once, and winners play winners until one is left; a bye for an odd one out; the rest place by the round they went out in, then games won) |
 
 Score races and puzzle races are where most minigames will come from cheaply: those games
@@ -367,6 +367,57 @@ target; their time counts from Go all the same.
 
 **While a minigame runs,** everyone in it sees its own screens. Anyone not in it (the
 others during a duel, or people watching) sees it on the TV.
+
+## Two sides
+
+Some rounds, the spaces your pieces end their turns on pick the sides. Blue spaces (marbles,
+power-ups, the Box's, Start) make a piece blue, and thorns make it red. Everything else is
+green (surprises, duels, the Shop), and a coin flip makes it blue or red. Then
+(`shared/quest/sides.ts`):
+
+| The smaller side | The minigame |
+| --- | --- |
+| Nobody | Free-for-all |
+| 1 piece, of 3 or more | One against everyone |
+| 2 pieces, of 6 or more | Two against everyone |
+| Even, or one apart | Half against half; a free-for-all until there are minigames for it |
+| Anything else (3 against 5) | Free-for-all |
+
+- **Free-for-all is always at least half the rounds.** Round 1 always is, there are never two
+  rounds with sides in a row, and each minigame with sides comes up at most once a Quest.
+- **A team stays together:** it's one piece, so all its people are on one side.
+- **The TV shows it** (`sides`, `SIDES_MS`) between the last turn and the wheel: each piece's
+  color, the coin flips, then the two sides. The wheel then has only minigames that fit. A
+  round that ends up a free-for-all goes straight to the wheel. Sides have a symbol as well as a color.
+- **If someone leaves** before it starts and a side is empty, or there are too few people, the
+  wheel spins again for a free-for-all. The same goes when two would no longer face more than two. The host's "A different minigame" picks another with
+  sides if there's one left.
+- **It pays by side** (`SIDE_PAYOUT`), since a whole side wins together: the few win 12 each,
+  everyone else 6 each when they win, and losing pays 2. Half against half pays 8 and 2. The
+  last three rounds double it, as always.
+- **In The Library** the host picks who's the few (one, or two with 5 or more people), or leaves
+  it to chance. Play again gives someone else a go.
+
+**Live minigames** (`shared/quest/kits/live.ts`) run on the lead TV, as Goat Royale does: phones
+are a stick and a button, and what's on that TV is what happened. The rules keep the sides, the
+seed and what the TV last said, and the lead TV tells any other where everyone is once a
+second, so another TV can take over. If none does, time runs out and the
+game's `onTime` side wins.
+
+- **Troll Bridge.** Goats cross one ridge after another, with 5 bridges, then 4, 3 and 2 (two
+  goats alone cross three ridges). On each, the troll hides under a bridge and every goat picks
+  one, in secret, while the room talks and lies out loud. The goats walk out and the troll flings
+  everyone on its bridge. Two trolls take turns, a ridge each. The goats win if enough of them
+  cross the last ridge: one in five, rounded up.
+- **Saucer Attack** (live). UFOs fly over a field of goats and drop bombs, each landing about a
+  second later inside a ring that shows its blast. A goat in it is out. Bombs come faster and
+  bigger over the minute, and two UFOs drop half as often each. The goats win if a third of them
+  (at least one) are still standing at the end.
+- **Hiding in the Herd** (live). A field of goats that all look and walk alike; a few are people,
+  who find their own goat on their phone. Sneaks win when two in three have visited all three
+  flags, or when the hunters run out of water balloons (three more than there are sneaks, shared).
+  Hunters win when too few sneaks are left, or at time up (80 seconds). A flag rings a few seconds
+  after it's reached, so it gives nobody away.
 
 ## The Library
 
@@ -481,7 +532,7 @@ interface Minigame {
   activity: Activity;           // the same rules Party uses, or ones made only for Quest
   settings: unknown;            // its short preset: one life, one round, 45 seconds
   players: { min: number; max: number };
-  sides?: true;                 // two sides of whole teams
+  sides?: { shape: 'few' | 'half'; a: SideRole; b: SideRole }; // two sides of whole teams, only ever played that way
   duel?: true;                  // two players, for Duel spaces
   how: string;                  // one line for the intro card
   controls: string;             // "Tilt to steer, tap to jump"

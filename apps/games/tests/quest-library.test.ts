@@ -159,13 +159,16 @@ describe('opening The Library', () => {
 
 describe('the list', () => {
   it('greys out what doesn’t fit how many are here, with why', () => {
-    // Every minigame plays with one.
-    expect(libraryFits(1)).toEqual(MINIGAME_IDS);
+    // Every minigame plays with one, but one with two sides needs 3.
+    const solo = MINIGAME_IDS.filter((id) => !MINIGAMES[id].sides);
+    expect(libraryFits(1)).toEqual(solo);
+    expect(libraryFits(2)).toEqual(solo);
+    expect(libraryFits(3)).toEqual(MINIGAME_IDS);
     needing('quickdraw', 3, () => {
       expect(libraryFit('quickdraw', 1)).toBe('Needs 3 or more players');
       expect(libraryFit('quickdraw', 2)).toBe('Needs 3 or more players');
       expect(libraryFit('quickdraw', 3)).toBeNull();
-      expect(libraryFits(1)).toEqual(MINIGAME_IDS.filter((id) => id !== 'quickdraw'));
+      expect(libraryFits(1)).toEqual(solo.filter((id) => id !== 'quickdraw'));
       expect(libraryFits(4)).toEqual(MINIGAME_IDS);
     });
     // A minigame that's only ever a duel needs two, and then any number can pick two of them.

@@ -47,6 +47,9 @@ const LOOK: Record<MinigameId, string> = {
   followbox: '#a47148',
   copycat: '#06aed5',
   rps: '#d63384',
+  trollbridge: '#3f7d4e',
+  saucer: '#5b3fb0',
+  herd: '#8a5a2b',
 };
 const lookOf = (id: string) => LOOK[id as MinigameId] ?? '#7c5cff';
 
