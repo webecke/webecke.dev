@@ -8,9 +8,8 @@
  *                                   one), and they draw first; {}: a link to send, and you draw first
  * - GET    books/<id>               the book as you may see it, or an invitation
  * - POST   books/<id>/join          take the empty place
- * - POST   books/<id>/pick          { n, i }: the word to draw
- * - POST   books/<id>/send          { n, sketch, note? }: `note` is a clue in the artist's words
- * - POST   books/<id>/note          { n, text }: that clue, written or changed while they guess
+ * - POST   books/<id>/pick          { n, i }: the word to draw, or { n, text }: the artist's own
+ * - POST   books/<id>/send          { n, sketch }
  * - POST   books/<id>/guess         { n, text } → { right, close, book }
  * - POST   books/<id>/hint, /giveup { n }
  * - GET    books/<id>/drawings      the sketchbook, newest first (?before=<n> for more)
@@ -21,7 +20,7 @@
  * act on the next one.
  */
 import type { WebeckeUser } from '@webecke/sdk';
-import { BOOK_ID, GUESSES, MAX_BOOKS, PAGE, guesserOf, isDone, isMember, move, pageOf, toAct, view, type Book, type BookCard, type Drawing, type Invitation, type Move } from '../../shared/penpals/game';
+import { BOOK_ID, GUESSES, MAX_BOOKS, PAGE, isDone, isMember, move, pageOf, toAct, view, type Book, type BookCard, type Drawing, type Invitation, type Move } from '../../shared/penpals/game';
 import { offer } from '../../shared/penpals/words';
 import { parseSketch } from '../../shared/sketch';
 import type { Env } from '../env';
@@ -114,14 +113,12 @@ function readMove(what: string | undefined, b: Record<string, unknown> | null): 
   if (!b || !Number.isInteger(b.n)) return null;
   switch (what) {
     case 'pick':
+      if (b.text !== undefined) return short(b.text) ? { t: 'own', text: b.text } : null;
       return Number.isInteger(b.i) ? { t: 'pick', i: b.i as number } : null;
     case 'send': {
       const sketch = parseSketch(b.sketch);
-      if (b.note !== undefined && !short(b.note)) return null;
-      return sketch && { t: 'send', sketch, note: (b.note as string | undefined) ?? '' };
+      return sketch && { t: 'send', sketch };
     }
-    case 'note':
-      return short(b.text) ? { t: 'note', text: b.text } : null;
     case 'guess':
       return short(b.text) ? { t: 'guess', text: b.text } : null;
     case 'hint':
@@ -234,9 +231,6 @@ function notices(before: Open, book: Book, d: Drawing, next: Drawing | null, use
     const [named, plain] = d.phase === 'solved' ? [`${name} guessed your drawing in Pen Pals`, 'Your drawing was guessed in Pen Pals'] : d.guesses.length >= GUESSES ? [`${name} ran out of guesses in Pen Pals`, 'They ran out of guesses in Pen Pals'] : [`${name} gave up on your drawing in Pen Pals`, 'They gave up on your drawing in Pen Pals'];
     return [{ userId: d.artist, title: fit(named, plain) }];
   }
-  const guesser = guesserOf(book, d);
-  // The first clue written while they guess; changing it stays quiet.
-  if (guesser && before.now.phase === 'guess' && d.note && !before.now.note) return [{ userId: guesser, title: fit(`${name} left you a clue in Pen Pals`, 'There’s a clue for you in Pen Pals') }];
   return turnNotices({ game: 'penpals', before: table(before.book, before.now), after: table(book, d), mover: name, online: new Set() });
 }
 

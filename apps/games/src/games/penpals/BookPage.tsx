@@ -7,7 +7,7 @@ import { usePeople, useUser } from '@webecke/sdk/react';
 import { Alert, AlertDescription, Avatar, Button, Dialog, Input, cn } from '@webecke/ui';
 import { BookOpen, Check, Copy, Flame, Lightbulb, LoaderCircle, RotateCcw, Send, Share2 } from 'lucide-react';
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { GUESSES, GUESS_MAX, NOTE_MAX, tells, tidyGuess, tidyNote, type BookView, type Page, type TurnView } from '../../../shared/penpals/game';
+import { GUESSES, GUESS_MAX, OWN, OWN_MAX, tidyGuess, tidyOwn, type BookView, type Page, type TurnView } from '../../../shared/penpals/game';
 import { LEVEL_NAMES, LEVELS } from '../../../shared/penpals/levels';
 import { isDrawn, type Sketch } from '../../../shared/sketch';
 import { api } from '../../api';
@@ -112,7 +112,7 @@ export function BookPage({ id }: { id: string }) {
         />
       ) : turn.yours ? (
         turn.phase === 'guess' ? (
-          <Sent key={turn.n} turn={turn} name={name} joined={!!book.other} here={here} act={act} busy={busy} />
+          <Sent key={turn.n} turn={turn} name={name} joined={!!book.other} here={here} />
         ) : (
           <Draw key={turn.n} id={id} userId={user.id} turn={turn} act={act} busy={busy} drew={drew} />
         )
@@ -221,7 +221,7 @@ function Spread({ paper, children }: { paper: ReactNode; children: ReactNode }) 
 function Draw({ id, userId, turn, act, busy, drew }: { id: string; userId: string; turn: TurnView; act: Act; busy: boolean; drew: (n: number, s: Sketch) => void }) {
   const ask = useAskForTurns();
   const [sketch, setSketch] = useState<Sketch>(() => loadDraft(userId, id, turn.n));
-  const [note, setNote] = useState('');
+  const [own, setOwn] = useState(turn.words?.[OWN] ?? '');
   const [choosing, setChoosing] = useState(turn.pick === null);
   // A draft from before this page opened goes to their page too.
   useEffect(() => drew(turn.n, sketch), []);
@@ -230,25 +230,25 @@ function Draw({ id, userId, turn, act, busy, drew }: { id: string; userId: strin
     saveDraft(userId, id, turn.n, s);
     drew(turn.n, s);
   };
-  async function pick(i: number) {
+  async function pick(what: { i: number } | { text: string }) {
     ask();
-    if (!(await act('pick', { i }))) return;
+    if (!(await act('pick', what))) return;
     trackPlay('penpals', `${id}:${turn.n}`);
     setChoosing(false);
   }
   async function send() {
-    if (await act('send', { sketch, note })) saveDraft(userId, id, turn.n, null);
+    if (await act('send', { sketch })) saveDraft(userId, id, turn.n, null);
   }
   if (choosing || turn.pick === null)
     return (
       <Panel title="Pick something to draw" className="mx-auto w-full max-w-xl">
         <ul className="flex flex-col gap-3">
-          {(turn.words ?? []).map((w, i) => (
+          {(turn.words ?? []).slice(0, OWN).map((w, i) => (
             <li key={w}>
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => void pick(i)}
+                onClick={() => void pick({ i })}
                 aria-pressed={turn.pick === i}
                 className={cn('penpals-word focus-visible:ring-ring flex w-full items-center gap-4 rounded-xl border p-3 text-left focus-visible:ring-2 focus-visible:outline-none', turn.pick === i && 'border-primary border-2')}
               >
@@ -261,7 +261,25 @@ function Draw({ id, userId, turn, act, busy, drew }: { id: string; userId: strin
             </li>
           ))}
         </ul>
-        <p className="text-muted-foreground text-sm">Harder words are worth more when they’re guessed.</p>
+        <form
+          className="flex flex-col gap-2 border-t pt-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (tidyOwn(own) && !busy) void pick({ text: own });
+          }}
+        >
+          <label htmlFor="penpals-own" className="font-heading text-lg font-bold">
+            Or write your own
+          </label>
+          <div className="flex gap-2">
+            <Input id="penpals-own" value={own} onChange={(e) => setOwn(e.target.value)} maxLength={OWN_MAX} autoComplete="off" enterKeyHint="go" placeholder="Anything you like" className="h-12" />
+            <Button type="submit" className="h-12" disabled={busy || !tidyOwn(own)}>
+              Draw it
+            </Button>
+          </div>
+          <p className="text-muted-foreground text-sm">Only you see it until they guess. Short is best: they have to say every main word.</p>
+        </form>
+        <p className="text-muted-foreground text-sm">Harder words are worth more when they’re guessed. Your own is worth 2.</p>
       </Panel>
     );
   return (
@@ -276,9 +294,8 @@ function Draw({ id, userId, turn, act, busy, drew }: { id: string; userId: strin
         </>
       }
     >
-      <ClueField word={turn.words![turn.pick]!} value={note} onChange={setNote} disabled={busy} />
       <div className="flex flex-wrap items-center gap-3">
-        <Button size="lg" className="flex-1 md:flex-none" onClick={() => void send()} disabled={busy || !isDrawn(sketch) || tells(turn.words![turn.pick]!, note)}>
+        <Button size="lg" className="flex-1 md:flex-none" onClick={() => void send()} disabled={busy || !isDrawn(sketch)}>
           {busy ? <LoaderCircle className="animate-spin" /> : <Send />} Send it
         </Button>
         <Button variant="outline" size="lg" onClick={() => setChoosing(true)} disabled={busy}>
@@ -290,62 +307,7 @@ function Draw({ id, userId, turn, act, busy, drew }: { id: string; userId: strin
   );
 }
 
-/** Where the artist writes a clue. It says so when the clue has the word in it, which the server refuses. */
-function ClueField({ word, value, onChange, disabled }: { word: string; value: string; onChange: (v: string) => void; disabled: boolean }) {
-  const given = tells(word, value);
-  return (
-    <div className="flex flex-col gap-1.5">
-      <label htmlFor="penpals-note" className="font-semibold">
-        A clue, if you like
-      </label>
-      <Input
-        id="penpals-note"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        maxLength={NOTE_MAX}
-        autoComplete="off"
-        placeholder="In your own words"
-        disabled={disabled}
-        aria-invalid={given}
-        aria-describedby="penpals-note-problem"
-      />
-      <p id="penpals-note-problem" role="status" className={cn('text-destructive text-sm', !given && 'sr-only')}>
-        {given && 'That has the word in it. Try another way to say it.'}
-      </p>
-    </div>
-  );
-}
-
-/** The clue on a drawing being guessed: written, or changed, by whoever drew it. */
-function MyClue({ turn, act, busy }: { turn: TurnView; act: Act; busy: boolean }) {
-  const word = turn.words![turn.pick!]!;
-  const [text, setText] = useState(turn.note ?? '');
-  const saved = tidyNote(text) === (turn.note ?? '');
-  return (
-    <form
-      className="flex flex-col gap-2"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (!saved && !busy && !tells(word, text)) void act('note', { text });
-      }}
-    >
-      <ClueField word={word} value={text} onChange={setText} disabled={busy} />
-      <Button type="submit" variant="outline" className="self-start" disabled={busy || saved || tells(word, text)}>
-        {saved && turn.note ? (
-          <>
-            <Check /> They can see it
-          </>
-        ) : turn.note ? (
-          'Change the clue'
-        ) : (
-          'Give the clue'
-        )}
-      </Button>
-    </form>
-  );
-}
-
-function Sent({ turn, name, joined, here, act, busy }: { turn: TurnView; name: string; joined: boolean; here: boolean; act: Act; busy: boolean }) {
+function Sent({ turn, name, joined, here}: { turn: TurnView; name: string; joined: boolean; here: boolean }) {
   return (
     <Spread paper={<SketchView sketch={turn.sketch ?? NOTHING} label={`Your drawing of ${turn.words![turn.pick!]}`} className="shadow-card border" />}>
       <Panel title={!joined ? 'Your drawing' : here ? `${name} is guessing` : `Sent to ${name}`}>
@@ -354,7 +316,6 @@ function Sent({ turn, name, joined, here, act, busy }: { turn: TurnView; name: s
         </p>
         {joined && <Guesses guesses={turn.guesses} empty="No guesses yet." />}
         {turn.guesses.length > 0 && <p className="text-muted-foreground text-sm">{leftText(turn.left)}</p>}
-        <MyClue turn={turn} act={act} busy={busy} />
       </Panel>
       {joined && <TurnPings />}
     </Spread>
@@ -425,12 +386,7 @@ function Guess({ id, turn, live, name, here, act, busy }: { id: string; turn: Tu
         </Panel>
       ) : (
         <>
-          {turn.note && (
-            <div className="penpals-kraft rounded-xl border p-3" aria-live="polite">
-              <p className="text-muted-foreground text-sm">{name}’s clue</p>
-              <p className="font-heading text-xl font-bold break-words">{turn.note}</p>
-            </div>
-          )}
+          {turn.own && <p className="text-muted-foreground text-sm">{name} made this one up.</p>}
           {turn.clue && <Clue clue={turn.clue} />}
           <form onSubmit={(e) => void guess(e)} className="flex flex-col gap-2">
             <div className="flex flex-wrap items-baseline justify-between gap-x-3">
@@ -500,8 +456,8 @@ function Guess({ id, turn, live, name, here, act, busy }: { id: string; turn: Tu
 
 /** The hint: a box for each letter, with the ones shown so far. */
 function Clue({ clue }: { clue: string }) {
-  const known = [...clue].filter((c) => /[a-z]/i.test(c));
-  const count = [...clue].filter((c) => /[_a-z]/i.test(c)).length;
+  const known = [...clue].filter((c) => /[\p{L}\p{N}]/u.test(c));
+  const count = [...clue].filter((c) => /[_\p{L}\p{N}]/u.test(c)).length;
   return (
     <p className="flex flex-wrap gap-x-5 gap-y-2" role="img" aria-label={`${count} letters${known.length ? `, with ${known.join(', ')} shown` : ''}`}>
       {clue.split(' ').map((w, i) => (
