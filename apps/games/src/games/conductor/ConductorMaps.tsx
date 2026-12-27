@@ -20,7 +20,7 @@ export function ConductorMaps() {
         </Link>
         <h2 className="text-xl font-bold">Conductor</h2>
       </div>
-      <p className="text-muted-foreground">Send the trains across without a crash. Pick a map: each has its own tracks and its own leaderboard.</p>
+      <p className="text-muted-foreground">Get the trains across without a crash. Pick a map: each has its own tracks and its own leaderboard.</p>
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-5">
         {MAP_LIST.map((m) => (
           <MapCard key={m.id} map={m} />
