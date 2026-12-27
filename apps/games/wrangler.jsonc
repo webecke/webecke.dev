@@ -19,11 +19,13 @@
   "d1_databases": [{ "binding": "DB", "database_name": "webecke-app-games", "migrations_dir": "migrations" }],
   // Online games, one Durable Object per game: Tack's (worker/tack/object.ts), and a
   // venue for every game joined by a code (worker/venue/object.ts): tables, Mafia,
-  // Undertow and Goat Royale rooms, one venue per code.
+  // Undertow and Goat Royale rooms, one venue per code. Pen Pals' passes strokes between
+  // a book's two pages (worker/penpals/object.ts).
   "durable_objects": {
     "bindings": [
       { "name": "TACK_GAMES", "class_name": "TackGame" },
-      { "name": "VENUES", "class_name": "GameVenue" }
+      { "name": "VENUES", "class_name": "GameVenue" },
+      { "name": "PENPALS_LIVE", "class_name": "PenPalsLive" }
     ]
   },
   "migrations": [
@@ -33,7 +35,8 @@
     { "tag": "v4", "new_sqlite_classes": ["RoyaleRoom"] },
     { "tag": "v5", "new_sqlite_classes": ["UndertowGame"] },
     // One venue for every coded game; the four classes before it held no live games.
-    { "tag": "v6", "new_sqlite_classes": ["GameVenue"], "deleted_classes": ["MafiaGame", "TableGame", "RoyaleRoom", "UndertowGame"] }
+    { "tag": "v6", "new_sqlite_classes": ["GameVenue"], "deleted_classes": ["MafiaGame", "TableGame", "RoyaleRoom", "UndertowGame"] },
+    { "tag": "v7", "new_sqlite_classes": ["PenPalsLive"] }
   ],
   "observability": { "enabled": true }
 }

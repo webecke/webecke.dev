@@ -23,6 +23,7 @@ import { RangRiotIcon } from './rangriot/art';
 import { Connect4Icon } from './connect4/Connect4Icon';
 import { FillerIcon } from './filler/FillerIcon';
 import { DotsIcon } from './dots/DotsIcon';
+import { PenPalsIcon } from './penpals/art';
 import { SkyfleetIcon } from './skyfleet/SkyfleetIcon';
 import { TidepoolIcon } from './tidepool/TidepoolIcon';
 import { ParryIcon } from './parry/ParryIcon';
@@ -376,6 +377,15 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     Icon: DotsIcon,
     players: { min: 1, max: 2, computer: true },
     theme: { name: 'dots', color: '#1f4e5f' },
+  },
+  penpals: {
+    slug: 'penpals',
+    name: 'Pen Pals',
+    hook: 'Draw for each other',
+    tagline: 'Draw a word, they guess it, then swap. Keep every drawing in a sketchbook for two.',
+    Icon: PenPalsIcon,
+    players: { min: 2, max: 2 },
+    theme: { name: 'penpals', color: '#2f4f75' },
   },
   royale: {
     slug: 'royale',

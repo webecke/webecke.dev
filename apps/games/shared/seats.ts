@@ -3,7 +3,7 @@
  * game so the front page's "Your games" can list them all (worker/seats.ts). No React.
  *
  * Every online game where people take turns writes its seats each time it saves (the
- * shared table does it for every table game; Tack does its own), with the same rule: a
+ * shared table does it for every table game; Tack and Pen Pals do their own), with the same rule: a
  * write only lands if it's newer, so a late retry never sets a game back. Only ids are
  * kept, never names: the page looks people up when it shows them.
  */
@@ -16,12 +16,13 @@ export type SeatPhase = (typeof SEAT_PHASES)[number];
 
 /**
  * The games that keep seats, every online game where people take turns, and where one of
- * your games is, by its id: a table at `/<game>/<CODE>`, a Tack game at `/tack/g/<id>`. A
+ * your games is, by its id: a table at `/<game>/<CODE>`, a Tack game at `/tack/g/<id>`, a Pen Pals book at `/penpals/<id>`. A
  * test checks each one writes its seats.
  */
 export const SEAT_PATHS: Partial<Record<GameId, (ref: string) => string>> = {
   ...Object.fromEntries(TABLE_GAME_IDS.map((g) => [g, (code: string) => `/${g}/${code}`])),
   tack: (id) => `/tack/g/${id}`,
+  penpals: (id) => `/penpals/${id}`,
 };
 
 export const SEAT_GAMES = Object.keys(SEAT_PATHS) as GameId[];
@@ -44,6 +45,7 @@ export const SEAT_NAMES: Partial<Record<GameId, string>> = {
   filler: 'Filler',
   dots: 'Dots and Boxes',
   tack: 'Tack',
+  penpals: 'Pen Pals',
 };
 
 /** Where one of your online games is, or the game's own page if it keeps no seats. */

@@ -85,6 +85,9 @@ export const ART_NAMES = [
   'dots-1',
   'dots-2',
   'dots-3',
+  'penpals-1',
+  'penpals-2',
+  'penpals-3',
   'sumo-1',
   'sumo-2',
   'sumo-3',
@@ -589,6 +592,23 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
       title: 'Mind the third side',
       text: 'A box with three sides is a gift to the other player. When every line is drawn, the most boxes wins.',
       art: 'dots-3',
+    },
+  ],
+  penpals: [
+    {
+      title: 'Pick a word and draw it',
+      text: 'It’s for two people. Pick one of three words: harder ones are worth more. There’s no clock, so take your time.',
+      art: 'penpals-1',
+    },
+    {
+      title: 'They guess it',
+      text: 'They watch it draw itself and guess as often as they like, with hints if they’re stuck. Each one guessed grows your streak together.',
+      art: 'penpals-2',
+    },
+    {
+      title: 'Then swap',
+      text: 'Now they draw one for you. Play on a call and see each other’s lines appear. Every drawing is kept in your sketchbook.',
+      art: 'penpals-3',
     },
   ],
   sumo: [

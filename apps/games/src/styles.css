@@ -5581,3 +5581,92 @@ a.gambit-card:hover {
   .quest-wheel-in, .quest-wheel-chase, .quest-wheel-flash, .quest-wheel-disc-win, .quest-wheel-win, .quest-wheel-card-landed { animation: none; }
   .quest-wheel-dim { animation: quest-wheel-dim 0.4s ease-out both; }
 }
+
+/*
+ * Pen Pals' look: airmail red and blue on writing paper by day, a lamplit desk by night.
+ * The kraft cards, polaroids and drawing paper are real things, so they stay light.
+ */
+:root[data-theme='penpals'] {
+  --brand: #a63a2b;
+  --brand-accent: #f0b63f;
+  --brand-accent-foreground: #3a2505;
+  --background: #f6eee0;
+  --card: #fffaf0;
+  --muted: #ebdfca;
+  --muted-foreground: #65553f;
+  --border: #ddcdb0;
+  --input: #bda47c;
+  --highlight: #fbe6b5;
+  --highlight-foreground: #46310a;
+  --header: #2f4f75;
+  --font-heading: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='penpals'] {
+    --background: #1a1613;
+    --card: #26201b;
+    --muted: #352c24;
+    --muted-foreground: #cbb9a0;
+    --border: #453a2f;
+    --input: #6d5b47;
+    --primary: #f0a08e;
+    --primary-foreground: #35100a;
+    --ring: #f0a08e;
+    --highlight: #46371a;
+    --highlight-foreground: #fbe6b5;
+  }
+}
+/* Faint ruled lines, as on a writing pad. */
+:root[data-theme='penpals'] body {
+  background-image: repeating-linear-gradient(transparent 0 31px, color-mix(in oklab, var(--border) 55%, transparent) 31px 32px);
+}
+/* An airmail envelope: striped edge, cream inside, the same in both modes. */
+.penpals-mail {
+  --foreground: #38291a;
+  --primary: #a63a2b;
+  --primary-foreground: #fff;
+  color: #38291a;
+  border: 10px solid transparent;
+  background:
+    linear-gradient(#fdf4e0, #f8ebcf) padding-box,
+    repeating-linear-gradient(135deg, #c8402f 0 16px, #fdf4e0 16px 28px, #2f5f8f 28px 44px, #fdf4e0 44px 56px) border-box;
+}
+.penpals-kraft {
+  background-image: linear-gradient(100deg, rgb(185 138 90 / 0.28), rgb(185 138 90 / 0.14));
+}
+.penpals-word { background: var(--card); transition: transform 120ms; }
+.penpals-word:hover { background: var(--muted); }
+.penpals-word:active { transform: scale(0.98); }
+.penpals-polaroid {
+  color: #38291a;
+  background: #fffaf0;
+  border-radius: 4px;
+  box-shadow: 0 1px 2px rgb(60 35 10 / 0.25), 0 6px 14px rgb(60 35 10 / 0.16);
+  transition: transform 150ms;
+}
+.penpals-polaroid:hover { transform: rotate(-1deg) translateY(-2px); }
+/* The postmark that lands on a finished drawing. */
+.penpals-postmark {
+  color: #b23324;
+  border: 3px double currentColor;
+  border-radius: 999px;
+  padding: 0.35rem 0.9rem;
+  font-family: var(--font-heading);
+  font-size: 1.35rem;
+  font-weight: 800;
+  background: rgb(255 253 247 / 0.8);
+  transform: rotate(-9deg);
+  animation: penpals-stamp 320ms cubic-bezier(0.3, 1.5, 0.5, 1) 250ms both;
+}
+.penpals-postmark-gray { color: #6b6257; }
+@keyframes penpals-stamp {
+  from { opacity: 0; transform: rotate(-20deg) scale(1.9); }
+}
+.penpals-bob { animation: penpals-bob 3s ease-in-out infinite; }
+@keyframes penpals-bob {
+  50% { transform: translateY(-6px) rotate(1.5deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .penpals-postmark, .penpals-bob { animation: none; }
+  .penpals-polaroid, .penpals-word { transition: none; }
+}

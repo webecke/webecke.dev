@@ -1768,6 +1768,18 @@ function FillerTiles({ rows, mine, paint, x, y, s = 27 }: { rows: string[]; mine
   );
 }
 
+/** A sheet of Pen Pals' drawing paper, `s` wide, with a snail on it (`snail`: how much of it is drawn) or a heart. */
+function PenPalsPaper({ x, y, s, snail = 0, heart }: { x: number; y: number; s: number; snail?: number; heart?: boolean }) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(${s / 100})`} fill="none" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round">
+      <rect width="100" height="100" rx="5" fill="#fffdf7" />
+      {heart && <path d="M50 78C24 58 18 44 24 33C31 22 45 25 50 38C55 25 69 22 76 33C82 44 76 58 50 78Z" fill="#f2a0a0" stroke="#e03a3e" />}
+      {snail > 0 && <path d="M52 56C48 50 56 44 61 50C67 60 54 68 45 61C34 51 45 34 59 38C76 43 75 70 56 72" stroke="#8a5230" />}
+      {snail >= 1 && <path d="M80 74H24C14 74 14 62 20 60C27 58 28 66 36 68M19 60L13 46M23 59L25 45" stroke="#2f9e55" />}
+    </g>
+  );
+}
+
 /**
  * A corner of a Dots and Boxes page: 4 by 3 dots. A line is its row, column, `a` (across)
  * or `b` (down) and who drew it; a box its row, column and owner.
@@ -1874,6 +1886,46 @@ export const ART: Record<ArtName, () => ReactNode> = {
       <path d="M105 65V105" stroke="#c2410c" strokeWidth="4" strokeLinecap="round" strokeDasharray="1 7" />
       <Cross x={105} y={85} s={9} c="#dc2626" w={4} />
     </DotsPad>
+  ),
+  'penpals-1': () => (
+    <Scene bg="#b98a5a">
+      <PenPalsPaper x={18} y={17} s={116} snail={0.55} />
+      {[['apple', '#2f5f8f'], ['igloo', '#3f7a4d'], ['snail', '#c8402f']].map(([w, c], i) => (
+        <g key={w}>
+          <rect x="146" y={24 + i * 36} width="78" height="29" rx="7" fill="#fffaf0" stroke={i === 2 ? '#c8402f' : 'none'} strokeWidth="3" />
+          <rect x="203" y={30 + i * 36} width="14" height="17" fill={c} />
+          <Label x={210} y={43 + i * 36} size={11}>
+            {i + 1}
+          </Label>
+          <Label x={175} y={43 + i * 36} size={12} c="#38291a">
+            {w}
+          </Label>
+        </g>
+      ))}
+    </Scene>
+  ),
+  'penpals-2': () => (
+    <Scene bg="#2f5f8f">
+      <PenPalsPaper x={18} y={17} s={116} snail={1} />
+      <rect x="144" y="26" width="80" height="24" rx="12" fill="#ffffff" opacity="0.35" />
+      <Label x={184} y={42}>shell?</Label>
+      <rect x="144" y="58" width="80" height="24" rx="12" fill="#fffaf0" />
+      <Label x={180} y={74} c="#38291a">
+        snail!
+      </Label>
+      <Check x={210} y={70} s={5} c="#3f7a4d" />
+      <Label x={184} y={112} size={15}>
+        3 in a row
+      </Label>
+    </Scene>
+  ),
+  'penpals-3': () => (
+    <Scene bg="#a63a2b">
+      <PenPalsPaper x={16} y={34} s={80} snail={1} />
+      <PenPalsPaper x={144} y={34} s={80} heart />
+      <Arrow x1={104} y1={58} x2={136} y2={58} />
+      <Arrow x1={136} y1={90} x2={104} y2={90} />
+    </Scene>
   ),
   'mahjong-1': () => (
     <Scene bg="#0f6b4c">
