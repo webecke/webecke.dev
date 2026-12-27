@@ -37,6 +37,7 @@ import { UndertowIcon } from './undertow/art';
 import { TunedIcon } from './tuned/art';
 import { QuestIcon } from './quest/art';
 import { QuipsIcon } from './quips/art';
+import { OffBriefIcon } from './offbrief/art';
 import { WaddleIcon } from './waddle/WaddleIcon';
 import { QuestionsIcon } from './questions/art';
 import { TwentyIcon } from './twenty/art';
@@ -259,6 +260,15 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     Icon: QuipsIcon,
     players: { min: 3, max: 16 },
     theme: { name: 'quips', color: '#4a2a7a' },
+  },
+  offbrief: {
+    slug: 'offbrief',
+    name: 'Off Brief',
+    hook: 'Draw the ad, fake the brief',
+    tagline: 'Draw ads for ridiculous clients, then bluff about what they really asked for. 3 to 8 players, in a Webecke Party.',
+    Icon: OffBriefIcon,
+    players: { min: 3, max: 8 },
+    theme: { name: 'offbrief', color: '#17324d' },
   },
   quest: {
     slug: 'quest',

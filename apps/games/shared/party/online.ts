@@ -23,6 +23,8 @@ export const RESUME_MS = 3000;
 export const HOST_AWAY_MS = 2 * 60 * 1000;
 /** The longest stream or runner message, in characters. */
 export const STREAM_MAX = 64_000;
+/** The longest any other message may be, but for a game's own with `bigActs` (activity.ts). */
+export const ACT_MAX = 4000;
 /** How many finished games the room remembers. */
 export const HISTORY_MAX = 20;
 
@@ -180,7 +182,8 @@ const isKey = (v: unknown): v is string => typeof v === 'string' && /^[a-z0-9]{1
 
 /** The page's message, or null if it isn't one. `activities` says which games there are. */
 export function parseClientMessage(raw: unknown, activities: readonly string[]): ClientMessage | null {
-  // A runner's snapshots can be big (a whole battle); anything else is small.
+  // A runner's snapshots can be big (a whole battle), and so can a drawing (a game with
+  // `bigActs`: the room checks which); anything else is small.
   if (typeof raw !== 'string' || raw.length > STREAM_MAX) return null;
   let m: unknown;
   try {
@@ -190,7 +193,7 @@ export function parseClientMessage(raw: unknown, activities: readonly string[]):
   }
   if (!m || typeof m !== 'object') return null;
   const o = m as Record<string, unknown>;
-  if (o.t !== 's' && o.t !== 'run' && raw.length > 4000) return null;
+  if (o.t !== 's' && o.t !== 'run' && o.t !== 'act' && raw.length > ACT_MAX) return null;
   switch (o.t) {
     case 'join':
     case 'rename':

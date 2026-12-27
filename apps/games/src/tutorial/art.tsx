@@ -1594,6 +1594,50 @@ function TnDial({ cx, cy, r, signal, needles = [], bands = false, points = false
 
 const TN_SKY = '#16123f';
 
+// ——— Off Brief ———
+
+const OB_SKY = '#2a5c80';
+const OB_INK = '#17324d';
+const OB_RED = '#e4472f';
+const OB_GOLD = '#f7b733';
+const OB_PAPER = '#fffdf7';
+
+/** A drawn fish under an umbrella, about 60 wide, centered at (x, y). */
+function ObDoodle({ x, y, s = 1 }: { x: number; y: number; s?: number }) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(${s})`} fill="none" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M-26 14c10-14 30-14 40 0-10 14-30 14-40 0Zm40 0l12-9v18Z" stroke="#2b59c3" />
+      <circle cx="-14" cy="12" r="1.5" stroke={OB_INK} />
+      <path d="M-24-12c4-24 40-24 46 0Z" stroke="#e03a3e" />
+      <path d="M-1-12V4" stroke={OB_INK} />
+    </g>
+  );
+}
+
+/** A billboard with the drawing on it, top left at (x, y). */
+function ObBoard({ x, y, w = 84 }: { x: number; y: number; w?: number }) {
+  return (
+    <g>
+      <path d={`M${x + w * 0.25} ${y + w}v24M${x + w * 0.75} ${y + w}v24`} stroke="#0c1f33" strokeWidth="6" />
+      <rect x={x} y={y} width={w} height={w} rx="4" fill={OB_RED} />
+      <rect x={x + 6} y={y + 6} width={w - 12} height={w - 12} fill={OB_PAPER} />
+      <ObDoodle x={x + w / 2} y={y + w / 2} s={w / 90} />
+    </g>
+  );
+}
+
+/** A brief on an index card, top left at (x, y). */
+function ObCard({ x, y, text, w = 96, c = OB_PAPER, ink = OB_INK }: { x: number; y: number; text: string; w?: number; c?: string; ink?: string }) {
+  return (
+    <g>
+      <rect x={x} y={y} width={w} height="22" rx="4" fill={c} />
+      <Label x={x + w / 2} y={y + 14.5} c={ink} size={9}>
+        {text}
+      </Label>
+    </g>
+  );
+}
+
 // ——— Clash of Quips ———
 
 const QP_HALL = '#2e1a52';
@@ -3151,6 +3195,52 @@ export const ART: Record<ArtName, () => ReactNode> = {
   'tuned-4': () => (
     <Scene bg={TN_SKY}>
       <TnDial cx={120} cy={128} r={96} signal={55} bands points needles={[[57, '#ffe3a3']]} />
+    </Scene>
+  ),
+  'offbrief-1': () => (
+    <Scene bg={OB_SKY}>
+      <rect x="76" y="8" width="88" height="134" rx="12" fill="#0c1f33" stroke={OB_GOLD} strokeWidth="2" />
+      <rect x="83" y="18" width="74" height="22" rx="3" fill="#fbd98b" />
+      <Label x={120} y={32} c="#2b1c00" size={7}>
+        Umbrellas for fish
+      </Label>
+      <rect x="83" y="46" width="74" height="70" rx="3" fill={OB_PAPER} />
+      <ObDoodle x={120} y={82} />
+      {['#e03a3e', '#ffd23f', '#2f9e55', '#2b59c3', '#f582b4'].map((c, i) => (
+        <circle key={c} cx={92 + i * 14} cy="128" r="5" fill={c} />
+      ))}
+    </Scene>
+  ),
+  'offbrief-2': () => (
+    <Scene bg={OB_SKY}>
+      <ObBoard x={16} y={22} />
+      <ObCard x={116} y={26} text="Hats for whales" w={108} />
+      <ObCard x={116} y={56} text="A beach for tuna" w={108} />
+      <ObCard x={116} y={86} text="…" w={108} />
+      <Person x={170} y={142} c={OB_PAPER} />
+    </Scene>
+  ),
+  'offbrief-3': () => (
+    <Scene bg={OB_SKY}>
+      <ObCard x={40} y={14} text="Hats for whales" w={160} />
+      <ObCard x={40} y={42} text="Umbrellas for fish" w={160} c="#fde7b3" />
+      <ObCard x={40} y={70} text="A beach for tuna" w={160} />
+      <Person x={80} y={138} c={OB_PAPER} />
+      <Person x={120} y={138} c={OB_PAPER} />
+      <Person x={160} y={138} c={OB_PAPER} />
+    </Scene>
+  ),
+  'offbrief-4': () => (
+    <Scene bg={OB_SKY}>
+      <ObCard x={30} y={18} text="Umbrellas for fish" w={180} c="#1f7a4d" ink="#ffffff" />
+      {[70, 48, 30].map((h, i) => (
+        <g key={h}>
+          <rect x={52 + i * 50} y={136 - h} width="36" height={h} rx="3" fill={OB_GOLD} />
+          <Label x={70 + i * 50} y={130} c="#2b1c00" size={11}>
+            $
+          </Label>
+        </g>
+      ))}
     </Scene>
   ),
   'quips-1': () => (

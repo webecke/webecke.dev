@@ -18,7 +18,7 @@
 import type { Person } from '../venue';
 import { ACTIVITIES, ACTIVITY_IDS, type ActivityId } from './activities';
 import { runsOnNow, type ActivityChange, type ActivitySeat } from './activity';
-import { AUDIO_KEYS, DEFAULT_AUDIO, HISTORY_MAX, HOST_AWAY_MS, MAX_SEATS, RESUME_MS, parseClientMessage, tidyLevel, tidyName, type AudioLevels, type ClientMessage, type PastGame, type RoomView } from './online';
+import { ACT_MAX, AUDIO_KEYS, DEFAULT_AUDIO, HISTORY_MAX, HOST_AWAY_MS, MAX_SEATS, RESUME_MS, parseClientMessage, tidyLevel, tidyName, type AudioLevels, type ClientMessage, type PastGame, type RoomView } from './online';
 
 export interface PartySeat {
   key: string;
@@ -465,6 +465,7 @@ export function act(d: RoomData, who: Who, raw: unknown, ctx: RoomCtx): RoomChan
   if (!now) return { error: 'No game is on.' };
   if (now.winners !== null) return { error: 'This game is over.' };
   const activity = ACTIVITIES[now.id];
+  if (!activity.bigActs && JSON.stringify(raw).length > ACT_MAX) return { error: 'That message didn’t make sense.' };
   const msg = activity.parse(raw);
   if (msg === null) return { error: 'That message didn’t make sense.' };
   if (isPaused(now)) return { error: PAUSED };

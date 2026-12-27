@@ -60,6 +60,14 @@ export const SHELF: Record<ActivityId, ShelfCard> = {
     needsTv: false,
     runsOn: 'server',
   },
+  offbrief: {
+    name: 'Off Brief',
+    blurb: 'Draw ads for ridiculous clients, then bluff about what they asked for.',
+    theme: 'offbrief',
+    players: { min: 3, max: 8 },
+    needsTv: false,
+    runsOn: 'server',
+  },
   rangriot: {
     name: 'Rang Riot',
     blurb: 'Throw your boomerang, catch it, and dodge everyone else’s. Needs a TV.',
