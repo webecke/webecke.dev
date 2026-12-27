@@ -127,7 +127,7 @@ function TvOption({ o, room, ad, g, shown }: { o: OptionView; room: RoomView; ad
   const voters = (o.voters ?? []).flatMap((k) => room.seats.find((s) => s.key === k) ?? []);
   const over = g.phase === 'reveal';
   return (
-    <li className={cn('ob-card', over && !shown && 'opacity-60', shown && o.real && 'ob-card-real', shown && !o.real && 'ob-card-fake', shown && !o.real && !voters.length && 'opacity-55', o.struck && 'opacity-40')}>
+    <li className={cn('ob-card', over && !shown && 'opacity-60', shown && o.real && 'ob-card-real', shown && !o.real && 'ob-card-fake', shown && !o.real && !voters.length && 'opacity-75', o.struck && 'opacity-40')}>
       <span className="flex items-baseline gap-[0.5em]">
         <span className={cn('min-w-0 flex-1 text-[1.5em] leading-tight font-bold break-words', o.struck && 'line-through')}>{o.text}</span>
         {shown && o.real && <Check className="size-[1.6em] shrink-0 self-center" aria-label="The real brief" />}

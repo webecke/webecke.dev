@@ -166,7 +166,7 @@ export function SketchPad({ value, onChange, disabled, label = 'Your drawing', c
               onClick={() => setInk(i)}
               className="focus-visible:ring-ring flex h-11 items-center justify-center rounded-lg focus-visible:ring-2 focus-visible:outline-none"
             >
-              <span className={cn('size-9 rounded-full border border-black/20 transition-transform', ink === i && 'ring-foreground ring-offset-background scale-90 ring-3 ring-offset-2')} style={{ background: c.color }} />
+              <span className={cn('size-9 rounded-full border border-black/20 dark:border-white/40 transition-transform', ink === i && 'ring-foreground ring-offset-background scale-90 ring-3 ring-offset-2')} style={{ background: c.color }} />
             </button>
           ),
         )}
