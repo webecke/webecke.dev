@@ -1214,11 +1214,22 @@ function relineup(d: QuestData, ctx: ActivityCtx): QuestData {
 // (shared/quest/sides.ts). Half are a free-for-all whatever the spaces say. Minigames with
 // sides go round like the others: none again till the rest that fit have been played. One that
 // people also play one on one in a duel (`Minigame.halves`) is a round's only in halves, unless
-// there are just two pieces, which never split: then it's one against one as it is.
+// there are just two pieces, which never split: then it's one against one, or team against team.
 
 /** A minigame as it's played: with sides, one that's also a free-for-all is its `halves`. */
 export const gameFor = (id: MinigameId, sided: boolean): Minigame => (sided && MINIGAMES[id].halves) || MINIGAMES[id];
 const runningGame = (mg: Running) => gameFor(mg.id, !!mg.sides);
+
+/** The two teams left, one against the other, for a minigame played one on one: so nobody's paired with their own teammate. */
+function versus(d: QuestData, players: string[]): Split {
+  const first = pieceOf(d, players[0]!);
+  return {
+    shape: 'half',
+    from: d.pieces.map(() => 'green'),
+    color: d.pieces.map((_, i) => (!players.some((k) => pieceOf(d, k) === i) ? null : i === first ? 'red' : 'blue')),
+    a: 'red',
+  };
+}
 
 /** Every minigame that can be a round's free-for-all for these players: with three pieces or more, not the ones played one on one. */
 function freeForAlls(d: QuestData, players: string[]): MinigameId[] {
@@ -1278,6 +1289,8 @@ const allReady = (d: QuestData) => (d.mg?.players ?? everyone(d)).every((k) => d
 function pickMinigame(d: QuestData, ctx: ActivityCtx, not?: MinigameId): QuestData {
   const players = lineup(d, ctx.rand);
   const n = players.length;
+  // Two pieces never take sides over the spaces: any split they have is the last pick's (`versus`).
+  if (d.split && new Set(players.map((k) => pieceOf(d, k))).size <= 2) d = { ...d, split: null };
   const sides = sidesOf(d, players);
   if (sides) {
     // Two sides: one of theirs, unplayed first. None (skipped, or someone went): a free-for-all.
@@ -1299,6 +1312,11 @@ function pickMinigame(d: QuestData, ctx: ActivityCtx, not?: MinigameId): QuestDa
   if (!pick) return endRound(d, ctx, null);
   // Starting over leaves the minigames with sides as they were: they go round on their own.
   const played = fresh.length ? [...d.played, pick] : [...d.played.filter((id) => !fits.includes(id)), pick];
+  if (MINIGAMES[pick].halves && n > 2) {
+    const next = { ...d, played, split: versus(d, players) };
+    const teams = sidesOf(next, players)!;
+    if (sidesFit(pick, teams)) return toWheel(next, { id: pick, data: null, players, duel: null, sides: teams }, fits, !!not, ctx);
+  }
   return toWheel({ ...d, played }, { id: pick, data: null, players, duel: null }, fits, !!not, ctx);
 }
 
@@ -1394,10 +1412,10 @@ function endRound(d: QuestData, ctx: ActivityCtx, result: Result | null): QuestD
 }
 
 /** Two sides: every piece on the winning side wins the same, and the other side a little (SIDE_PAYOUT). */
-function paySides(d: QuestData, ctx: ActivityCtx, result: Result, split: Split): QuestData {
+function paySides(d: QuestData, ctx: ActivityCtx, result: Result & { side?: 'a' | 'b' }, split: Split): QuestData {
   const double = isDouble(d);
   const { a, b } = d.mg!.sides!;
-  const aWon = result.winners.some((k) => a.includes(k)) || (!result.winners.some((k) => b.includes(k)) && !b.length);
+  const aWon = result.side ? result.side === 'a' : result.winners.some((k) => a.includes(k)) || (!result.winners.some((k) => b.includes(k)) && !b.length);
   const pay = SIDE_PAYOUT[split.shape];
   // A piece whose people all left mid-minigame gets nothing, like in any other.
   const at = (won: boolean) => d.pieces.flatMap((p, i) => (p.players.length && split.color[i] && (split.color[i] === split.a) === (won === aWon) ? [i] : []));

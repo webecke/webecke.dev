@@ -63,7 +63,7 @@ describe('crossing the ridges', () => {
     t += 1;
     expect(d.until).toBe(t - 1 + TROLL_END_MS);
     d = wait(d);
-    expect(game.result(d)).toEqual({ winners: ['a', 'b', 'c'], places: [['a', 'b', 'c'], ['t']] });
+    expect(game.result(d)).toEqual({ winners: ['a', 'b', 'c'], places: [['a', 'b', 'c'], ['t']], side: 'b' });
     expect(game.deadline(d)).toBeNull();
   });
 

@@ -339,7 +339,7 @@ seconds, and holds while the party is paused.
 | **Puzzle races** | Everyone gets the same small puzzle from one seed. First to solve it wins; the server checks the answer. It ends once everyone but one has solved it, so nobody waits on the last | Waddles (a small board), Sudoku (a 6×6), Wordwood (a small grid), Maki Loop (a small loop) |
 | **Duels** | Two players, a timer on every turn, the board on the TV | Connect 4, Dots and Boxes (3×3), Filler (7×7) and Tack (classic; a tie is played again, up to 3 boards), with 3 seconds a move (run out and a careless move is played for you). In a round they're half against half (see "Two sides") |
 | **Watch** | The TV shows something, phones answer, three or so rounds. Closest or quickest scores most | Stop the Clock, Follow the Box, Count the Flock, Copycat |
-| **Two sides** | One or two teams against everyone else, split by the spaces they're on (see "Two sides") | Troll Bridge, Saucer Attack, Hiding in the Herd |
+| **Two sides** | One or two teams against everyone else, split by the spaces they're on (see "Two sides") | Troll Bridge, Saucer Attack, Hiding in the Herd, Sleeping Giant, Big Billy, Round-Up, Marble Jar |
 | **Quest's own** | Made for Quest, with no game behind them | Quick Draw (tap on GO), Rock Paper Scissors (a knockout: pairs play a best of 3, all at once, and winners play winners until one is left; a bye for an odd one out; the rest place by the round they went out in, then games won). With 3 or more pieces, a round's Rock Paper Scissors is half against half instead |
 
 Score races and puzzle races are where most minigames will come from cheaply: those games
@@ -384,11 +384,10 @@ green (surprises, duels, the Shop), and a coin flip makes it blue or red. Then
 | Even, or one apart | Half against half |
 | Anything else (3 against 5) | Free-for-all |
 
-- **Half the rounds are a free-for-all** whatever the spaces say: a coin flip first
-  (`FREE_FOR_ALL`), so sides stay a surprise, and a little more than half in all, since some
-  spaces make no sides. In the rest the greens turn whichever way makes sides, if they can.
-  Any round can have sides, and two in a row can. A minigame with sides doesn't come back till
-  the others that fit have been played.
+- **About half the rounds are a free-for-all.** A coin flip makes half of them one whatever the
+  spaces say (`FREE_FOR_ALL`); in the rest the greens turn whichever way makes sides, and now and then
+  the spaces can't. Any round can have sides, and two in a row can. A minigame with sides doesn't
+  come back till the others that fit have been played.
 - **A team stays together:** it's one piece, so all its people are on one side.
 - **The TV shows it** (`sides`, `SIDES_MS`) between the last turn and the wheel: each piece's
   color, the coin flips, then the two sides. The wheel then has only minigames that fit. A
@@ -408,10 +407,10 @@ Speed Dots, Speed Filler, Speed Tack and Rock Paper Scissors. Each match is one 
 against one from blue, all at once, and the side that wins the most matches wins.
 
 - **They're a round's only this way.** The free-for-all wheel leaves them out, unless there are
-  just two pieces: those never split, and it's one against one already. Duels on the board use
-  them as ever. Races, Quick Draw and the watch games are always free-for-alls.
-- **Uneven sides:** as many matches as people on the bigger side. A computer plays the last
-  one for the smaller side, and a match it wins counts for that side.
+  just two pieces: those never split, so it's one against one, or team against team. Duels on the
+  board use them as ever. Races, Quick Draw and the watch games are always free-for-alls.
+- **Uneven sides:** as many matches as people on the bigger side. A computer plays
+  for each person the smaller side is missing, and a match it wins counts for that side.
 - **A drawn board** counts for neither side. **Level on matches,** the side that got to that many
   first wins; both at the same moment, or nobody won any, it's a coin toss.
 - **Every match is played out,** even once a side can't be caught.

@@ -76,13 +76,13 @@ export interface Minigame<D = any, M = any> {
   timeout(d: D, ctx: ActivityCtx): D | null;
   view(d: D, looking: Looking): unknown;
   /** Its places once it's over, or null while it's going. */
-  result(d: D): Result | null;
+  result(d: D): (Result & { side?: 'a' | 'b' }) | null;
 }
 
-/** A sided minigame's places: the winning side together, then the other. Anyone who left is in neither. */
-export function sidePlaces(sides: Pick<Sides, 'a' | 'b'>, winner: 'a' | 'b'): Result {
+/** A sided minigame's places: the winning side together, then the other. Anyone who left is in neither, so `side` says which won even once it's empty. */
+export function sidePlaces(sides: Pick<Sides, 'a' | 'b'>, winner: 'a' | 'b'): Result & { side: 'a' | 'b' } {
   const [won, lost] = winner === 'a' ? [sides.a, sides.b] : [sides.b, sides.a];
-  return { winners: won, places: [won, lost].filter((side) => side.length) };
+  return { winners: won, places: [won, lost].filter((side) => side.length), side: winner };
 }
 
 /** What a minigame played half against half says for itself, instead of the free-for-all's words. */

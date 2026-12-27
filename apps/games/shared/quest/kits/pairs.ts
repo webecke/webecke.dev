@@ -4,8 +4,8 @@
  * The minigames that pair people up use this; it knows none of them. No React.
  *
  * - **Uneven sides:** there are as many matches as people on the bigger side, each still one
- *   against one, so either side can win them all. A computer plays the last match for the
- *   smaller side, and a match it wins counts for that side.
+ *   against one, so either side can win them all. A computer plays for each person the
+ *   smaller side is missing, and a match it wins counts for that side.
  * - **Level on matches:** the side that got to that many first. Both at the same moment, or
  *   nobody won any: a coin toss. So there's always a winner, and nobody waits on a tie.
  * - **Leaving** is the game's own: a computer takes their board, or they lose the match. A

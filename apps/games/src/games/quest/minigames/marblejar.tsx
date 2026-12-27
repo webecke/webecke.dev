@@ -275,7 +275,7 @@ function JarTv(p: MinigameProps) {
               <Face key={k} p={p} k={k} className={cn('quest-rise', v.crowd.length > 12 && v.winner === 'b' ? 'size-[4.4rem]' : 'size-[6rem]')} />
             ))}
           </div>
-          <p className="text-[2.2rem]">{v.score.a === v.score.b ? 'Level on rounds, but closer overall.' : `${Math.max(v.score.a, v.score.b)} rounds to ${Math.min(v.score.a, v.score.b)}.`}</p>
+          <p className="text-[2.2rem]">{!v.eyes.length || !v.crowd.length ? 'Everyone on the other side left.' : v.score.a === v.score.b ? 'Level on rounds, but closer overall.' : `${Math.max(v.score.a, v.score.b)} rounds to ${Math.min(v.score.a, v.score.b)}.`}</p>
         </div>
       )}
     </div>
@@ -303,9 +303,6 @@ export function typed(now: string, key: string): string {
   return next === '0' ? '' : next;
 }
 
-/** A pause this long after a digit saves the guess. */
-const SAVE_MS = 500;
-
 function Keypad({ p, v }: { p: MinigameProps; v: JarView }) {
   const [text, setText] = useState(v.mine === null ? '' : String(v.mine));
   const { send, disabled } = p;
@@ -316,11 +313,8 @@ function Keypad({ p, v }: { p: MinigameProps; v: JarView }) {
     const n = Number(l.text);
     if (n >= 1 && n !== l.mine && !l.disabled) l.send({ t: 'guess', n });
   });
-  // Saved as it's typed, and again if a message was lost while reconnecting.
-  useEffect(() => {
-    const id = setTimeout(save.current, SAVE_MS);
-    return () => clearTimeout(id);
-  }, [text, disabled]);
+  // Saved with every digit, so time running out never loses one, and again after reconnecting.
+  useEffect(() => save.current(), [text, disabled]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || (e.target instanceof Element && e.target.closest('input, textarea, select, [role="dialog"]'))) return;

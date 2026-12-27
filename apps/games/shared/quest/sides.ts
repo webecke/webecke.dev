@@ -63,7 +63,7 @@ export interface Split {
   a: SideColor;
 }
 
-/** This many rounds are a free-for-all whatever the spaces say; in the rest, the spaces make the sides. */
+/** This many rounds are a free-for-all whatever the spaces say. In the rest the spaces make the sides, as they nearly always can with 3 or more pieces. */
 export const FREE_FOR_ALL = 0.5;
 
 /**

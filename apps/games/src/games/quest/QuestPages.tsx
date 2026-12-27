@@ -86,6 +86,7 @@ import { howToLines } from './howto';
 import { HowToPlay, PracticeBanner, TvPracticeBanner } from './Practice';
 import { screenNow, screenPerf, screensHeld, useScreenNow } from '../../party/clock';
 import { colorFor } from './props';
+import { useOnScreen } from './onScreen';
 import { TOKEN_NAMES, Token, TokenChip } from './tokens';
 import {
   BoxBought,
@@ -876,16 +877,20 @@ export function MinigamePhone({ v, room, send, stream, disabled }: { v: QuestVie
   const Icon = minigameIcon(mg.id);
   const S = useMinigameScreens(mg.id);
   const people = Object.fromEntries(v.pieces.flatMap((p) => p.players.map((q) => [q.key, { name: q.name, picture: q.picture }])));
+  const box = useRef<HTMLDivElement>(null);
+  useOnScreen(box, !!S);
   return (
-    <Panel title={mg.name} icon={<Icon className="text-primary size-5" />}>
-      {S ? (
-        <S.Phone view={mg.view} people={people} players={mg.players} you={room.you} send={(m) => act(send, { t: 'mg', m })} stream={port} disabled={disabled} />
-      ) : (
-        <p className="text-muted-foreground flex items-center gap-2">
-          <Loader2 className="size-4 animate-spin" aria-hidden /> Getting it ready…
-        </p>
-      )}
-    </Panel>
+    <div ref={box}>
+      <Panel title={mg.name} icon={<Icon className="text-primary size-5" />}>
+        {S ? (
+          <S.Phone view={mg.view} people={people} players={mg.players} you={room.you} send={(m) => act(send, { t: 'mg', m })} stream={port} disabled={disabled} />
+        ) : (
+          <p className="text-muted-foreground flex items-center gap-2">
+            <Loader2 className="size-4 animate-spin" aria-hidden /> Getting it ready…
+          </p>
+        )}
+      </Panel>
+    </div>
   );
 }
 
@@ -1205,7 +1210,7 @@ function SidesCard({ v, you }: { v: QuestView; you: string | null }) {
       {mine ? (
         <div className="rounded-2xl px-4 py-3 text-white" style={{ background: SIDE_LOOK[mine.color].bg }}>
           <p className="font-heading flex items-center gap-2 text-xl font-bold">
-            <SideMark side={mine.color} /> {halves ? 'You’re on the' : mine.in.length === 1 ? 'You’re the' : 'You’re one of the'} {halves ? mine.role.toLowerCase() : mine.role}
+            <SideMark side={mine.color} /> {halves ? 'You’re on the' : mine.in.length === 1 ? (mine.role === 'Big Billy' ? 'You’re' : 'You’re the') : 'You’re one of the'} {halves ? mine.role.toLowerCase() : mine.role}
           </p>
           {!halves && <p>{mine.how}</p>}
         </div>

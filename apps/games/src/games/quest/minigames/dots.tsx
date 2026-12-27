@@ -83,23 +83,23 @@ function Board({ view, you, toAct, names, onMove, disabled, sides }: DuelBoardPr
                 />
               ),
           )}
-        <Score v={v} marks={marks} y={v.size * U + M + 6} width={v.size * U} />
+        <Score v={v} marks={marks} left={you === 1 || (you === null && sides?.[0] === 'b') ? 1 : 0} y={v.size * U + M + 6} width={v.size * U} />
       </svg>
     </div>
   );
 }
 
-/** Each player's mark and boxes, either end of a strip under the board, and how many win. */
-function Score({ v, marks, y, width }: { v: View; marks: [string, string]; y: number; width: number }) {
+/** Each player's mark and boxes, either end of a strip under the board, on the side their name is above it (you on the left), and how many win. */
+function Score({ v, marks, left, y, width }: { v: View; marks: [string, string]; left: Seat; y: number; width: number }) {
   const need = Math.floor(v.boxes.length / 2) + 1;
   return (
-    <g transform={`translate(0 ${y})`} aria-label={`${v.score[0]} to ${v.score[1]}, ${need} wins`}>
+    <g transform={`translate(0 ${y})`} aria-label={`${v.score[left]} to ${v.score[left ? 0 : 1]}, ${need} wins`}>
       {([0, 1] as const).map((s) => (
         <g key={s}>
-          <g transform={`translate(${s ? width - 60 : -10} -10) scale(0.7)`}>
+          <g transform={`translate(${s !== left ? width - 60 : -10} -10) scale(0.7)`}>
             <Mark seat={s} mark={marks[s]} />
           </g>
-          <text x={s ? width - 72 : 72} y={26} textAnchor={s ? 'end' : 'start'} dominantBaseline="central" fontSize={46} fontWeight={700} fill="var(--dots-dot)" className="font-heading tabular-nums">
+          <text x={s !== left ? width - 72 : 72} y={26} textAnchor={s !== left ? 'end' : 'start'} dominantBaseline="central" fontSize={46} fontWeight={700} fill="var(--dots-dot)" className="font-heading tabular-nums">
             {v.score[s]}
           </text>
         </g>

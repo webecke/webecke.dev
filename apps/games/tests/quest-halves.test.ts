@@ -188,6 +188,48 @@ describe('the rounds they come up in', () => {
   });
 });
 
+describe('with two teams', () => {
+  const later = (d: QuestData): QuestData => {
+    t = Math.max(t, deadline(d) ?? t) + 1;
+    return timeout(d, ctx()) ?? d;
+  };
+  const host = (d: QuestData, msg: QuestMessage) => ok(apply(d, 'a', true, msg, ctx(), 1));
+  /** Two teams of two at a one-on-one's intro card. */
+  function card(): QuestData {
+    let d = host(ok(start(seats(4), { ...DEFAULT_SETTINGS, teams: 'pairs' }, ctx())), { t: 'go' });
+    while (d.phase !== 'intro') d = later(d);
+    for (let i = 0; i < 200 && !HALVED.includes(d.mg!.id); i++) {
+      d = host(d, { t: 'skip' });
+      while (d.phase !== 'intro') d = later(d);
+    }
+    expect(HALVED).toContain(d.mg!.id);
+    return d;
+  }
+
+  it('it’s team against team, never two teammates, and pays by side', () => {
+    let d = card();
+    expect(d.pieces.filter((p) => p.players.length)).toHaveLength(2);
+    const team = (k: string) => d.pieces.findIndex((p) => p.players.includes(k));
+    expect(new Set(d.mg!.sides!.a.map(team)).size).toBe(1);
+    expect(new Set(d.mg!.sides!.b.map(team)).size).toBe(1);
+    d = host(d, { t: 'start' });
+    for (const m of matches(d.mg!.data)) expect(team(m.a!)).not.toBe(team(m.b!));
+    while (d.phase === 'minigame') d = later(d);
+    expect(d.phase).toBe('payout');
+    expect([...d.payout!.earned].sort()).toEqual([2, 8]);
+  });
+
+  it('a different minigame after one is any that fit, not only the one-on-ones', () => {
+    const seen = new Set<MinigameId>();
+    for (let i = 0; i < 30; i++) {
+      const d = host(card(), { t: 'skip' });
+      seen.add(d.mg!.id);
+      if (!HALVED.includes(d.mg!.id)) expect(d.split).toBeNull();
+    }
+    expect([...seen].some((id) => !HALVED.includes(id))).toBe(true);
+  });
+});
+
 describe('The Library, with Two sides', () => {
   const send = (d: QuestData, msg: QuestMessage) => ok(apply(d, 'a', true, msg, ctx(), 1));
   const library = (n: number) => send(ok(start(seats(n), DEFAULT_SETTINGS, ctx())), { t: 'library' });

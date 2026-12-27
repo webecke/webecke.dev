@@ -231,7 +231,7 @@ describe('the rules', () => {
     expect(s.need).toBe(5);
     roundupSim.drop(s, 'g0');
     // One of the penned goes: nobody's nearer to winning, and never more needed than there are.
-    expect(roundupSim.hud(s)).toEqual({ pen: ['g1', 'g2'], need: 4 });
+    expect(roundupSim.hud(s)).toEqual({ pen: ['g1', 'g2'], need: 4, herd: 5 });
     expect(roundupSim.winner(s)).toBeNull();
     roundupSim.drop(s, 'd0');
     expect(roundupSim.winner(s)).toBeNull();
@@ -261,12 +261,20 @@ describe('the rules', () => {
     expect(late.maze.gates).toContain(late.goats[3]!.cell);
   });
 
+  it('has the same maze on a TV that opens after someone left', () => {
+    const start = { a: ['d0'], b: ['g0', 'g1', 'g2', 'g3', 'g4'], seed: 7 };
+    const lead = roundupSim.create({ ...start, hud: { pen: [], need: 3, herd: 5 } }, 0);
+    roundupSim.drop(lead, 'g4');
+    const late = roundupSim.create({ ...start, b: start.b.slice(0, 4), hud: roundupSim.hud(lead) }, 300);
+    expect(late.maze).toEqual(lead.maze);
+  });
+
   it('takes the TV’s word only when it makes sense', () => {
     const c = { now: new Date(0), rand: () => 0.5 };
     const d = roundup.start(['d', 'x', 'y'].map((key) => ({ key, name: key, picture: null })), c, { shape: 'few', a: ['d'], b: ['x', 'y'] });
     const later = { ...c, now: new Date(10_000) };
-    for (const hud of [null, 'x', {}, { pen: ['x'] }, { pen: 'x', need: 2 }, { pen: [1], need: 2 }, { pen: [], need: 0 }, { pen: [], need: 1.5 }]) expect(roundup.runner!(d, { t: 'hud', hud }, later)).toHaveProperty('error');
-    expect(roundup.runner!(d, { t: 'hud', hud: { pen: ['x', 'x', 'd', 'nobody'], need: 9, more: 1 } }, later)).toMatchObject({ data: { hud: { pen: ['x'], need: 2 } } });
+    for (const hud of [null, 'x', {}, { pen: ['x'], herd: 2 }, { pen: 'x', need: 2, herd: 2 }, { pen: [1], need: 2, herd: 2 }, { pen: [], need: 0, herd: 2 }, { pen: [], need: 1.5, herd: 2 }, { pen: [], need: 2 }, { pen: [], need: 2, herd: 1 }, { pen: [], need: 2, herd: 25 }]) expect(roundup.runner!(d, { t: 'hud', hud }, later)).toHaveProperty('error');
+    expect(roundup.runner!(d, { t: 'hud', hud: { pen: ['x', 'x', 'd', 'nobody'], need: 9, herd: 2, more: 1 } }, later)).toMatchObject({ data: { hud: { pen: ['x'], need: 2, herd: 2 } } });
   });
 
   it('plays the same from the same seed, with everyone always on a path', () => {
