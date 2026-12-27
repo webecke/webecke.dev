@@ -73,6 +73,7 @@ export const GAME_TYPE_OF = {
   nightshift: 'arcade',
   puppatch: 'arcade',
   turkeytrot: 'arcade',
+  conductor: 'arcade',
   chess: 'turn-based',
   tack: 'turn-based',
   tidepool: 'turn-based',

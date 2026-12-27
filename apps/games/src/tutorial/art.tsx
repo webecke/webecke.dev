@@ -110,6 +110,44 @@ function TrotFarm() {
   );
 }
 
+/** Conductor's railway: a track across (its middle at y 92) and one down (at x 128). */
+function StopTracks() {
+  const track = (length: number) => (
+    <>
+      <rect y="-10" width={length} height="20" fill="#cdbb9b" />
+      {Array.from({ length: Math.ceil(length / 9) }, (_, i) => (
+        <rect key={i} x={i * 9 + 2} y="-8" width="4" height="16" fill="#8a6747" />
+      ))}
+      <rect y="-5.5" width={length} height="2" fill="#59606b" />
+      <rect y="3.5" width={length} height="2" fill="#59606b" />
+    </>
+  );
+  return (
+    <g>
+      {[[28, 26, 12], [52, 40, 8], [206, 128, 11], [66, 132, 9], [212, 60, 8]].map(([x, y, r]) => (
+        <circle key={x} cx={x} cy={y} r={r} fill="#4f8a45" />
+      ))}
+      <g transform="translate(128 0) rotate(90)">{track(150)}</g>
+      <g transform="translate(0 92)">{track(240)}</g>
+    </g>
+  );
+}
+
+/** One of Conductor's trains, its nose at (x, y), pointing right, or down. */
+function StopTrain({ x, y, cars, express = false, down = false }: { x: number; y: number; cars: number; express?: boolean; down?: boolean }) {
+  return (
+    <g transform={`translate(${x} ${y})${down ? ' rotate(90)' : ''}`}>
+      {Array.from({ length: cars }, (_, i) => (
+        <g key={i} transform={`translate(${-(i + 1) * 24 - i * 3} 0)`}>
+          <rect y="-8" width="24" height="16" rx={i ? 3 : express ? 8 : 5} fill={express ? '#f7f4ec' : i ? '#4b8be0' : '#2f6fc4'} />
+          <rect y={express ? -2.5 : -1} width={i ? 24 : 14} height={express ? 5 : 2} fill={express ? '#d2392f' : '#ffffff'} />
+          {!i && <rect x="14" y="-5" width="5" height="10" rx="2" fill="#1d2a38" />}
+        </g>
+      ))}
+    </g>
+  );
+}
+
 /** Fred facing right, his feet at (x, y). */
 function TrotFred({ x, y, duck = false }: { x: number; y: number; duck?: boolean }) {
   const by = duck ? -10 : -16;
@@ -4328,6 +4366,37 @@ export const ART: Record<ArtName, () => ReactNode> = {
       </Label>
       <Label x={226} y={50} c="#7a3a12" size={10} anchor="end">
         faster and faster
+      </Label>
+    </Scene>
+  ),
+  'conductor-1': () => (
+    <Scene bg="#a9cf7d">
+      <StopTracks />
+      <StopTrain x={30} y={92} cars={2} />
+      <circle cx="50" cy="92" r="11" fill="#ffffff" stroke="#1f9d63" strokeWidth="3" />
+      <Arrow x1={66} y1={92} x2={222} y2={92} c="#14502f" w={2.5} dash="4 4" />
+      <Tap x={50} y={92} c="#14502f" />
+    </Scene>
+  ),
+  'conductor-2': () => (
+    <Scene bg="#a9cf7d">
+      <StopTracks />
+      <StopTrain x={104} y={92} cars={3} express />
+      <Tap x={92} y={122} c="#14502f" />
+      <Arrow x1={104} y1={122} x2={192} y2={122} c="#14502f" w={3} />
+      <Label x={186} y={30} c="#14502f" size={13}>
+        Swipe!
+      </Label>
+    </Scene>
+  ),
+  'conductor-3': () => (
+    <Scene bg="#a9cf7d">
+      <StopTracks />
+      <StopTrain x={128} y={62} cars={2} down />
+      <StopTrain x={98} y={92} cars={3} />
+      <circle className="tut-pulse" cx="128" cy="92" r="20" fill="none" stroke="#e5383b" strokeWidth="3" style={{ transformOrigin: '128px 92px' }} />
+      <Label x={192} y={34} c="#b3202a" size={14}>
+        Look out!
       </Label>
     </Scene>
   ),
