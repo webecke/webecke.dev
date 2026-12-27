@@ -2984,6 +2984,27 @@ html.screens-held body *:not(.party-paused, .party-paused *)::after {
     --input: #4e456c;
   }
 }
+/* Whistle Stop's railway: engine green and signal amber on pale meadow; a dark green night. */
+:root[data-theme='railway'] {
+  --brand: #1d6b45;
+  --brand-accent: #f5b83d;
+  --brand-accent-foreground: #38250a;
+  --background: #f4f8ec;
+  --muted: #e4edd6;
+  --muted-foreground: #48604a;
+  --border: #cfddbd;
+  --input: #b3c79c;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='railway'] {
+    --background: #14211f;
+    --card: #1c2d29;
+    --muted: #243833;
+    --muted-foreground: #b9cbbd;
+    --border: #31493f;
+    --input: #42604f;
+  }
+}
 
 /* The top of Night Shift's page: a night sky over a row of lit towers, in both modes. */
 .nightshift-sky {
