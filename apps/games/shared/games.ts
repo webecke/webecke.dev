@@ -18,8 +18,8 @@
  *   and Star Slice is levels, with a leaderboard of how many each person has finished.
  *   Beacon keeps its runs on the phone too: sparks from each run buy upgrades for the next.
  *   Night Shift keeps each person's best score and furthest tower on the phone (an account save).
- * - turn-based: think, together. Take turns, or pick in secret and reveal at once. Chess
- *   and Tack have their own code; the rest sit at the shared table (shared/table/):
+ * - turn-based: think, together. Take turns, or pick in secret and reveal at once. Chess,
+ *   Tack and Pen Pals (drawing for each other) have their own code; the rest sit at the shared table (shared/table/):
  *   online by a join code, against computer players, or passing one phone. Gambit Grove
  *   is chess against coaches who teach as you play, with lessons and a daily puzzle.
  * - brawl: react, together. Live fights on one screen (goats shoving, critters throwing
@@ -85,6 +85,7 @@ export const GAME_TYPE_OF = {
   connect4: 'turn-based',
   filler: 'turn-based',
   dots: 'turn-based',
+  penpals: 'turn-based',
   ember: 'turn-based',
   chalice: 'turn-based',
   gambit: 'turn-based',

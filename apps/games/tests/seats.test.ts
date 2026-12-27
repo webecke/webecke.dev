@@ -129,10 +129,11 @@ describe('GET /api/seats/people', () => {
 
 describe('every game that keeps seats writes them', () => {
   const src = (f: string) => readFileSync(join(import.meta.dirname, '..', f), 'utf8');
-  it('the shared table does, for every table game, and Tack does its own', () => {
+  it('the shared table does, for every table game, and Tack and Pen Pals do their own', () => {
     expect(src('worker/table/host.ts')).toMatch(/seatStatements\(db, \{\s*game: d\.game/);
     expect(src('worker/tack/host.ts')).toMatch(/seatStatements\(db, \{\s*game: 'tack'/);
-    expect([...SEAT_GAMES].sort()).toEqual([...TABLE_GAME_IDS, 'tack'].sort());
+    expect(src('worker/penpals/store.ts')).toMatch(/seatStatements\(db, \{\s*game: 'penpals'/);
+    expect([...SEAT_GAMES].sort()).toEqual([...TABLE_GAME_IDS, 'tack', 'penpals'].sort());
   });
 
   it('and the front page knows where each one is', () => {

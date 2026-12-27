@@ -125,7 +125,7 @@ export function turnNotices(c: TurnChange): TurnNotice[] {
 }
 
 /** The words with a name in them, or the plain ones when a long name makes them too long for a notification. */
-const fit = (named: string | null, plain: string) => (named !== null && [...named].length <= NOTIFY_MAX_TITLE ? named : plain);
+export const fit = (named: string | null, plain: string) => (named !== null && [...named].length <= NOTIFY_MAX_TITLE ? named : plain);
 
 /**
  * Sends them: one `notify()` per wording, each opening the game. Every notification for
