@@ -242,11 +242,13 @@ describe('the stream', () => {
     expect(r.data().now!.data).toMatchObject({ pos: { [ben]: 4 }, show: 'saved' });
   });
 
-  it('parses stream and runner messages, big ones only for them', () => {
+  it('parses stream and runner messages and games’ own, big ones only for them', () => {
     const big = 'x'.repeat(10_000);
     expect(parseClientMessage(JSON.stringify({ t: 's', m: { big } }), ['fake'])).toEqual({ t: 's', m: { big } });
     expect(parseClientMessage(JSON.stringify({ t: 'run', m: { big } }), ['fake'])).toEqual({ t: 'run', m: { big } });
-    expect(parseClientMessage(JSON.stringify({ t: 'act', m: { big } }), ['fake'])).toBeNull();
+    // The room refuses a game's own when it's big, unless the game takes them (`bigActs`): tests/party-offbrief.test.ts.
+    expect(parseClientMessage(JSON.stringify({ t: 'act', m: { big } }), ['fake'])).toEqual({ t: 'act', m: { big } });
+    expect(parseClientMessage(JSON.stringify({ t: 'choose', activity: 'fake', settings: { big } }), ['fake'])).toBeNull();
     expect(parseClientMessage(JSON.stringify({ t: 's', m: 'y'.repeat(70_000) }), ['fake'])).toBeNull();
   });
 });

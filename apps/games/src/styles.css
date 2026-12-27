@@ -2984,6 +2984,27 @@ html.screens-held body *:not(.party-paused, .party-paused *)::after {
     --input: #4e456c;
   }
 }
+/* Conductor's railway: engine green and signal amber on pale meadow; a dark green night. */
+:root[data-theme='railway'] {
+  --brand: #1d6b45;
+  --brand-accent: #f5b83d;
+  --brand-accent-foreground: #38250a;
+  --background: #f4f8ec;
+  --muted: #e4edd6;
+  --muted-foreground: #48604a;
+  --border: #cfddbd;
+  --input: #b3c79c;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='railway'] {
+    --background: #14211f;
+    --card: #1c2d29;
+    --muted: #243833;
+    --muted-foreground: #b9cbbd;
+    --border: #31493f;
+    --input: #42604f;
+  }
+}
 
 /* The top of Night Shift's page: a night sky over a row of lit towers, in both modes. */
 .nightshift-sky {
@@ -5594,4 +5615,208 @@ a.gambit-card:hover {
 @media (prefers-reduced-motion: reduce) {
   .quest-side-card, .quest-side-wash { transition: none; }
   .quest-side-coin { animation: none; }
+}
+
+/*
+ * Off Brief: an old-school ad agency. Navy ink on warm office paper, a red billboard and
+ * marquee-bulb gold (--ob-red, --ob-gold). The TV and banner are the city at dusk
+ * (.ob-city), the same in both modes; briefs are index cards (.ob-card).
+ */
+:root[data-theme='offbrief'] {
+  --brand: #17324d;
+  --brand-accent: #f7b733;
+  --brand-accent-foreground: #2b1c00;
+  --background: #eef1f2;
+  --card: #ffffff;
+  --muted: #e1e6e9;
+  --muted-foreground: #4b5b69;
+  --border: #ccd5da;
+  --input: #9fb0bb;
+  --highlight: #fde7b3;
+  --highlight-foreground: #402c00;
+  --header: #17324d;
+  --font-heading: 'Futura', 'Avenir Next', 'Century Gothic', 'Space Grotesk', system-ui, sans-serif;
+}
+:root { --ob-red: #d23a22; --ob-gold: #f7b733; }
+@media (prefers-color-scheme: dark) {
+  :root { --ob-red: #ff7a62; }
+  :root[data-theme='offbrief'] {
+    --background: #0d1822;
+    --card: #152533;
+    --muted: #1f3446;
+    --muted-foreground: #a9bcca;
+    --border: #2a4256;
+    --input: #47647b;
+    --primary: var(--brand-accent);
+    --primary-foreground: #2b1c00;
+    --ring: var(--brand-accent);
+    --highlight: #4a3810;
+    --highlight-foreground: #fde7b3;
+  }
+}
+/* The city at dusk, a row of rooftops along the bottom. */
+.ob-city {
+  --ob-red: #ff7a62;
+  color: #fffdf7;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 600 120'%3E%3Cpath fill='%230c1f33' d='M0 70h50V40h60v30h40V20h70v40h50V50h60V10h50v50h60V34h70v40h40V54h50v66H0Z'/%3E%3Cpath fill='%23f7b733' opacity='.5' d='M66 54h8v8h-8zM170 36h8v8h-8zM192 52h8v8h-8zM350 28h8v8h-8zM366 44h8v8h-8zM460 50h8v8h-8zM480 66h8v8h-8z'/%3E%3C/svg%3E") bottom / 40rem auto repeat-x,
+    linear-gradient(#17324d, #2a5c80 75%, #4d7f9c);
+}
+/* Shorter rooftops, under a banner's words. */
+.ob-city-low { background-size: 18rem auto, auto; }
+:root[data-theme='offbrief'] body { background-image: none; }
+/* The pad and everything under it fit one phone screen; the host's floating buttons get a strip above it. */
+.ob-draw { --ob-over: 23.25rem; scroll-margin-top: 4.25rem; }
+.ob-draw-host { --ob-over: 26.75rem; scroll-margin-top: 7.75rem; }
+.ob-draw canvas { width: min(100%, max(15rem, calc(100svh - var(--ob-over)))); margin-inline: auto; }
+/* The TV: every size in em from the screen's, so it fits any TV without scrolling. */
+.ob-tv {
+  font-size: min(1.25vw, 2.2svh);
+  padding: 2em;
+}
+.ob-many { font-size: 0.74em; }
+.ob-many .ob-card { padding: 0.45em 0.8em; }
+.ob-pair > ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ob-billboard {
+  width: min(34em, 33vw);
+  padding: 0.9em 0.9em 0;
+  background: #e4472f;
+  border-radius: 0.5em;
+  box-shadow: 0 1.2em 2.5em rgb(0 0 0 / 0.35);
+}
+.ob-billboard-name {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5em;
+  padding: 0.5em 0;
+  font-size: 1.3em;
+  font-weight: 700;
+  color: #fff;
+}
+.ob-frame { padding: 0.5rem; background: #e4472f; border-radius: 0.375rem; }
+.ob-stamp {
+  padding: 0.1em 0.5em;
+  border-radius: 0.25em;
+  background: var(--ob-gold);
+  color: #2b1c00;
+  font-weight: 800;
+}
+/* The client's brief: a yellow office folder. */
+.ob-brief {
+  display: flex;
+  flex-direction: column;
+  padding: 0.625rem 1rem;
+  border-radius: 0.375rem;
+  background: #fbd98b;
+  color: #2b1c00;
+  box-shadow: 0 2px 0 #d9a93f;
+}
+/* A brief to vote for: an index card, light in both modes. */
+.ob-card {
+  display: block;
+  padding: 0.6em 0.9em;
+  border-radius: 0.375rem;
+  background: #fffdf7;
+  color: #17324d;
+  border: 2px solid #c3ced5;
+  transition: background-color 0.25s, opacity 0.25s;
+}
+.ob-card-chosen { background: #fde7b3; border-color: #c98a00; }
+.ob-card-real { background: #1f7a4d; border-color: #1f7a4d; color: #fff; }
+.ob-card-fake { background: #f6d9d3; border-color: #d98f82; color: #4d140a; }
+.ob-bar { display: block; height: 2em; min-width: 0.4em; border-radius: 0 0.25em 0.25em 0; background: var(--ob-gold); transform-origin: left; animation: ob-bar 0.7s ease-out both; }
+@keyframes ob-bar { from { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) {
+  .ob-bar { animation: none; }
+  .ob-card { transition: none; }
+}
+
+/*
+ * Pen Pals' look: airmail red and blue on writing paper by day, a lamplit desk by night.
+ * The kraft cards, polaroids and drawing paper are real things, so they stay light.
+ */
+:root[data-theme='penpals'] {
+  --brand: #a63a2b;
+  --brand-accent: #f0b63f;
+  --brand-accent-foreground: #3a2505;
+  --background: #f6eee0;
+  --card: #fffaf0;
+  --muted: #ebdfca;
+  --muted-foreground: #65553f;
+  --border: #ddcdb0;
+  --input: #bda47c;
+  --highlight: #fbe6b5;
+  --highlight-foreground: #46310a;
+  --header: #2f4f75;
+  --font-heading: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='penpals'] {
+    --background: #1a1613;
+    --card: #26201b;
+    --muted: #352c24;
+    --muted-foreground: #cbb9a0;
+    --border: #453a2f;
+    --input: #6d5b47;
+    --primary: #f0a08e;
+    --primary-foreground: #35100a;
+    --ring: #f0a08e;
+    --highlight: #46371a;
+    --highlight-foreground: #fbe6b5;
+  }
+}
+/* Faint ruled lines, as on a writing pad. */
+:root[data-theme='penpals'] body {
+  background-image: repeating-linear-gradient(transparent 0 31px, color-mix(in oklab, var(--border) 55%, transparent) 31px 32px);
+}
+/* An airmail envelope: striped edge, cream inside, the same in both modes. */
+.penpals-mail {
+  --foreground: #38291a;
+  --primary: #a63a2b;
+  --primary-foreground: #fff;
+  color: #38291a;
+  border: 10px solid transparent;
+  background:
+    linear-gradient(#fdf4e0, #f8ebcf) padding-box,
+    repeating-linear-gradient(135deg, #c8402f 0 16px, #fdf4e0 16px 28px, #2f5f8f 28px 44px, #fdf4e0 44px 56px) border-box;
+}
+.penpals-kraft {
+  background-image: linear-gradient(100deg, rgb(185 138 90 / 0.28), rgb(185 138 90 / 0.14));
+}
+.penpals-word { background: var(--card); transition: transform 120ms; }
+.penpals-word:hover { background: var(--muted); }
+.penpals-word:active { transform: scale(0.98); }
+.penpals-polaroid {
+  color: #38291a;
+  background: #fffaf0;
+  border-radius: 4px;
+  box-shadow: 0 1px 2px rgb(60 35 10 / 0.25), 0 6px 14px rgb(60 35 10 / 0.16);
+  transition: transform 150ms;
+}
+.penpals-polaroid:hover { transform: rotate(-1deg) translateY(-2px); }
+/* The postmark that lands on a finished drawing. */
+.penpals-postmark {
+  color: #b23324;
+  border: 3px double currentColor;
+  border-radius: 999px;
+  padding: 0.35rem 0.9rem;
+  font-family: var(--font-heading);
+  font-size: 1.35rem;
+  font-weight: 800;
+  background: rgb(255 253 247 / 0.8);
+  transform: rotate(-9deg);
+  animation: penpals-stamp 320ms cubic-bezier(0.3, 1.5, 0.5, 1) 250ms both;
+}
+.penpals-postmark-gray { color: #6b6257; }
+@keyframes penpals-stamp {
+  from { opacity: 0; transform: rotate(-20deg) scale(1.9); }
+}
+.penpals-bob { animation: penpals-bob 3s ease-in-out infinite; }
+@keyframes penpals-bob {
+  50% { transform: translateY(-6px) rotate(1.5deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .penpals-postmark, .penpals-bob { animation: none; }
+  .penpals-polaroid, .penpals-word { transition: none; }
 }

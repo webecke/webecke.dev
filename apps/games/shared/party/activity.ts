@@ -152,6 +152,8 @@ export interface Activity<D = unknown, S = unknown, M = unknown> {
    * is on. The room picks the runner from this. Without it, `runsOn`.
    */
   runsNow?(d: D): RunsOn;
+  /** Its players' messages may be as long as a stream message (a drawing), not only a few thousand characters. */
+  bigActs?: boolean;
   settings: { initial: S; parse(raw: unknown): S | null };
   /** `game` counts the room's games from 1, so `${code}:${game}` names this one. */
   start(input: { code: string; game: number; players: ActivitySeat[]; host: string; settings: S }, ctx: ActivityCtx): ActivityChange<D>;

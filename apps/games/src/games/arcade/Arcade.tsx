@@ -5,7 +5,7 @@
 import { Button, Container, Dialog, cn } from '@webecke/ui';
 import { ArrowLeft, Heart, RotateCcw, Trophy } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { ARCADE_NAMES, reachedLabel, type ArcadeGame, type Boon } from '../../../shared/arcade';
+import { ARCADE_NAMES, arcadePath, reachedLabel, type ArcadeGame, type Boon } from '../../../shared/arcade';
 import { Link } from '../../router';
 import { clock, today } from '../../../shared/boards';
 import { FullScreenButton, PlayFrame, useFullScreenPlay, useQuietFocus } from '../../components/PlayFrame';
@@ -17,12 +17,12 @@ import { loadBest, queueRun, saveIfBest, type Best } from './storage';
  * it. The button by the title plays full screen: the score, the game and its controls fill
  * the screen and nothing scrolls (src/components/PlayFrame.tsx).
  */
-export function ArcadePage({ game, best, status, stage, howTo, refresh }: { game: ArcadeGame; best: Best | null; status?: ReactNode; stage: ReactNode; howTo: ReactNode; refresh: number }) {
+export function ArcadePage({ game, best, status, stage, howTo, refresh, back = { href: '/', label: 'All games' } }: { back?: { href: string; label: string }; game: ArcadeGame; best: Best | null; status?: ReactNode; stage: ReactNode; howTo: ReactNode; refresh: number }) {
   const play = useFullScreenPlay();
   return (
     <Container className="flex flex-1 flex-col gap-4 py-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:py-6">
       <div className="flex items-center gap-2">
-        <Link href="/" aria-label="All games" className="hover:bg-muted focus-visible:ring-ring -ml-2 flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:outline-none">
+        <Link href={back.href} aria-label={back.label} className="hover:bg-muted focus-visible:ring-ring -ml-2 flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:outline-none">
           <ArrowLeft className="size-5" />
         </Link>
         <h2 className="min-w-0 flex-1 truncate text-xl font-bold">{ARCADE_NAMES[game]}</h2>
@@ -33,7 +33,7 @@ export function ArcadePage({ game, best, status, stage, howTo, refresh }: { game
         )}
         <FullScreenButton play={play} className="shrink-0" />
         <Link
-          href={`/${game}/leaderboard`}
+          href={`/${arcadePath(game)}/leaderboard`}
           aria-label="Leaderboards"
           className="hover:bg-muted focus-visible:ring-ring -mr-2 flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:outline-none"
         >

@@ -44,6 +44,7 @@ export const SCREENS: Record<ActivityId, () => Promise<{ default: ActivityScreen
   undertow: () => import('./screens/undertow'),
   royale: () => import('./screens/royale'),
   quips: () => import('./screens/quips'),
+  offbrief: () => import('./screens/offbrief'),
   rangriot: () => import('./screens/rangriot'),
   solnox: () => import('./screens/solnox'),
   bannerfall: () => import('./screens/bannerfall'),
