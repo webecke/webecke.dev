@@ -13,7 +13,8 @@ import { ArrowLeft, BookOpen, Check, Crown, Disc3, LayoutList, LogOut, Maximize,
 import { useState, type ReactNode } from 'react';
 import type { ClientMessage as RoomMessage, RoomView } from '../../../shared/party/online';
 import { MINIGAMES, MINIGAME_IDS, type MinigameId } from '../../../shared/quest/minigames/index';
-import { libraryFit, type PieceView, type QuestMessage, type QuestView } from '../../../shared/quest/rules';
+import { libraryFit, onlyDuel, type PieceView, type QuestMessage, type QuestView } from '../../../shared/quest/rules';
+import { mostFew } from '../../../shared/quest/sides';
 import type { StreamPort } from '../../party/stream';
 import type { useFullscreen } from '../../tv';
 import { LIBRARY_ORDER } from './library-order';
@@ -21,7 +22,7 @@ import { loadMinigame, minigameIcon } from './minigames/index';
 import { MinigameIntro, MomentScene, Portrait, Wheel as MomentWheel } from './moments';
 import { MomentFrame, ordinal } from './moments/parts';
 import { colorFor } from './props';
-import { Face, MinigamePhone, MinigameTv, PhaseCard, RoomPractice, sitOutLine } from './QuestPages';
+import { Face, MinigamePhone, MinigameTv, PhaseCard, RoomPractice, introSides, sitOutLine } from './QuestPages';
 import { TvPracticeBanner } from './Practice';
 import type { Sound } from './sound';
 import { TvSoundButton } from '../../components/TvSoundButton';
@@ -35,8 +36,14 @@ function here(v: QuestView) {
   return v.pieces.flatMap((p) => p.players.map((q) => ({ ...q, color: colorOf(p) })));
 }
 
-/** How many play this minigame in The Library: everyone, or a duel's two. */
-const isDuel = (id: MinigameId) => !MINIGAMES[id].round;
+/** How a minigame that isn't a free-for-all is played, ahead of its how. */
+function sort(id: MinigameId): string {
+  const shape = MINIGAMES[id].sides?.shape;
+  return onlyDuel(id) ? 'A duel. ' : shape === 'few' ? '1–2 vs everyone. ' : shape === 'half' ? 'Half vs half. ' : '';
+}
+
+/** Whether the host is asked who plays (a duel's two), or who are the few against everyone. */
+const asks = (id: MinigameId, n: number) => (onlyDuel(id) ? n > 2 : MINIGAMES[id].sides?.shape === 'few');
 
 // ---------- On a phone ----------
 
@@ -152,12 +159,12 @@ function Waiting({ v }: { v: QuestView }) {
   );
 }
 
-/** The host's list: Spin the wheel, then every minigame. A duel with more than two here asks who plays. */
+/** The host's list: Spin the wheel, then every minigame. A duel with more than two here asks who plays; one or two against everyone asks who they are. */
 function Picker({ v, send, disabled }: { v: QuestView; send: Send; disabled: boolean }) {
   const n = here(v).length;
-  const [duel, setDuel] = useState<MinigameId | null>(null);
+  const [asking, setAsking] = useState<MinigameId | null>(null);
   const play = (id: MinigameId) => {
-    if (isDuel(id) && n > 2) setDuel(id);
+    if (asks(id, n)) setAsking(id);
     else act(send, { t: 'play', id });
   };
   return (
@@ -168,7 +175,7 @@ function Picker({ v, send, disabled }: { v: QuestView; send: Send; disabled: boo
       </Button>
       <p className="text-muted-foreground text-sm">The wheel picks one nobody’s played yet, till you’ve played them all. Or pick one below.</p>
       <MinigameList n={n} onPick={play} disabled={disabled} />
-      <DuelPicker v={v} id={duel} onClose={() => setDuel(null)} send={send} disabled={disabled} />
+      <WhoPicker v={v} id={asking} onClose={() => setAsking(null)} send={send} disabled={disabled} />
     </Card>
   );
 }
@@ -189,7 +196,7 @@ function MinigameList({ n, onPick, disabled }: { n: number; onPick?: (id: Miniga
             </span>
             <span className="min-w-0 flex-1">
               <span className="block font-semibold">{g.name}</span>
-              <span className="text-muted-foreground line-clamp-2 text-sm">{why ?? `${isDuel(id) ? 'A duel. ' : ''}${g.how}`}</span>
+              <span className="text-muted-foreground line-clamp-2 text-sm">{why ?? `${sort(id)}${g.how}`}</span>
             </span>
           </>
         );
@@ -221,43 +228,50 @@ function MinigameList({ n, onPick, disabled }: { n: number; onPick?: (id: Miniga
   );
 }
 
-/** A duel with more than two here: the host picks the two, or two at random. */
-function DuelPicker({ v, id, onClose, send, disabled }: { v: QuestView; id: MinigameId | null; onClose: () => void; send: Send; disabled: boolean }) {
-  const [two, setTwo] = useState<string[]>([]);
+/** The host picks a duel's two, or the one or two against everyone; or leaves it to chance. */
+function WhoPicker({ v, id, onClose, send, disabled }: { v: QuestView; id: MinigameId | null; onClose: () => void; send: Send; disabled: boolean }) {
+  const [picked, setPicked] = useState<string[]>([]);
+  const people = here(v);
+  const game = id ? MINIGAMES[id] : null;
+  const role = game?.sides?.a;
+  // As many as may be picked, and how many must be.
+  const most = role ? mostFew(people.length) : 2;
+  const least = role ? 1 : 2;
+  const chosen = picked.filter((k) => people.some((q) => q.key === k)).slice(-most);
   const close = () => {
-    setTwo([]);
+    setPicked([]);
     onClose();
   };
-  const go = (pick?: [string, string]) => {
-    if (id) act(send, pick ? { t: 'play', id, two: pick } : { t: 'play', id });
+  const go = (pick?: string[]) => {
+    if (id) act(send, !pick ? { t: 'play', id } : role ? { t: 'play', id, few: pick } : { t: 'play', id, two: pick as [string, string] });
     close();
   };
   return (
     <Dialog
       open={id !== null}
       onClose={close}
-      title={id ? `Who plays ${MINIGAMES[id].name}?` : ''}
-      description="It’s a duel: pick two, or let it pick two at random."
+      title={!game ? '' : role ? `Who’s the ${role.one}?` : `Who plays ${game.name}?`}
+      description={role ? `${game!.name}: ${most > 1 ? 'pick one or two' : 'pick one'} to take on everyone else, or leave it to chance.` : 'It’s a duel: pick two, or let it pick two at random.'}
       footer={
         <div className="flex flex-wrap justify-end gap-2">
           <Button variant="outline" onClick={() => go()} disabled={disabled}>
-            <Shuffle /> Random two
+            <Shuffle /> {role ? 'Random' : 'Random two'}
           </Button>
-          <Button onClick={() => go(two as [string, string])} disabled={disabled || two.length !== 2}>
+          <Button onClick={() => go(chosen)} disabled={disabled || chosen.length < least}>
             <Check /> Play
           </Button>
         </div>
       }
     >
       <ul className="flex flex-col gap-2">
-        {here(v).map((q) => {
-          const on = two.includes(q.key);
+        {people.map((q) => {
+          const on = chosen.includes(q.key);
           return (
             <li key={q.key}>
               <button
                 type="button"
                 aria-pressed={on}
-                onClick={() => setTwo((t) => (on ? t.filter((k) => k !== q.key) : [...t, q.key].slice(-2)))}
+                onClick={() => setPicked(on ? chosen.filter((k) => k !== q.key) : [...chosen, q.key].slice(-most))}
                 className={cn(
                   'focus-visible:ring-ring flex min-h-12 w-full items-center gap-3 rounded-xl border px-3 py-2 text-left focus-visible:ring-2 focus-visible:outline-none',
                   on ? 'border-primary bg-primary/10' : 'hover:bg-muted',
@@ -316,9 +330,20 @@ export function PracticeResults({ v, you }: { v: QuestView; you: string | null }
   );
 }
 
-function Places({ last, you, color }: { last: NonNullable<QuestView['last']>; you: string | null; color: (k: string) => string }) {
+type Last = NonNullable<QuestView['last']>;
+
+/** "The Trolls win!", for a minigame with two sides. */
+export const wonLine = (last: Last): string | null => (last.sides ? `The ${last.sides.won} ${last.sides.won === last.sides.roles.a.one || last.sides.won === last.sides.roles.b.one ? 'wins' : 'win'}!` : null);
+
+/** What someone was in a minigame with two sides ("Troll"), or null. */
+const roleOf = (last: Last, k: string): string | null => (last.sides ? (last.sides.a.includes(k) ? last.sides.roles.a.one : last.sides.roles.b.one) : null);
+
+function Places({ last, you, color }: { last: Last; you: string | null; color: (k: string) => string }) {
   let place = 1;
+  const won = wonLine(last);
   return (
+    <>
+    {won && <p className="text-lg font-semibold">{won}</p>}
     <ol className="flex flex-col gap-2">
       {last.places.map((tie) => {
         const at = place;
@@ -328,11 +353,13 @@ function Places({ last, you, color }: { last: NonNullable<QuestView['last']>; yo
             <span className="w-9 tabular-nums">{ordinal(at)}</span>
             <Face name={q.name} picture={q.picture} color={color(q.key)} className="size-9" />
             <span className="min-w-0 flex-1 truncate">{q.key === you ? `${q.name} (you)` : q.name}</span>
+            {last.sides && <span className="text-muted-foreground shrink-0 text-sm font-normal">{roleOf(last, q.key)}</span>}
             {at === 1 && <Trophy className="size-5 shrink-0 text-amber-500" aria-hidden />}
           </li>
         ));
       })}
     </ol>
+    </>
   );
 }
 
@@ -386,6 +413,7 @@ export function LibraryTv({
         how={mg.how}
         controls={mg.controls}
         icon={<Icon className="size-full" />}
+        sides={introSides(v)}
         ready={mg.players.map((k) => ({ name: byKey[k]?.name ?? '', picture: byKey[k]?.picture ?? null, color: byKey[k]?.color, ready: mg.ready.includes(k) }))}
       />
     );
@@ -480,7 +508,8 @@ function TvLineup({ v }: { v: QuestView }) {
 /** Why a minigame doesn't fit, in a TV tile's one line. */
 function shortWhy(id: MinigameId) {
   const { min, max } = MINIGAMES[id].players;
-  return isDuel(id) ? 'A duel: needs 2' : `${min}–${max} players`;
+  if (MINIGAMES[id].sides) return `Needs ${min} or more`;
+  return onlyDuel(id) ? 'A duel: needs 2' : `${min}–${max} players`;
 }
 
 /** The TV after a minigame that doesn't count (The Library's, or a practice run in full Quest): its places. It doesn't say what the host does next. */
@@ -504,6 +533,7 @@ export function TvResults({ v, className }: { v: QuestView; className?: string }
           <Icon className="size-[3rem]" />
         </span>
         {last.name}
+        {last.sides && <span className="ml-auto text-[2.4rem] text-[#ffd36a]">{wonLine(last)}</span>}
       </p>
       <ol className={cn('mt-[1.6rem] grid min-h-0 flex-1 content-start', many ? 'grid-cols-3 gap-[0.6rem]' : 'gap-[0.8rem]', two && !many && 'grid-cols-2')}>
         {rows.map((q) => (
@@ -511,6 +541,7 @@ export function TvResults({ v, className }: { v: QuestView; className?: string }
             <span className={cn('tabular-nums', many ? 'w-[3.2rem]' : 'w-[4.5rem]')}>{ordinal(q.at)}</span>
             <Portrait name={q.name} picture={q.picture} color={color(q.key)} className={many ? 'size-[2.6rem] [--ring:0.18rem]' : 'size-[3.4rem]'} />
             <span className="min-w-0 flex-1 truncate">{q.name}</span>
+            {last.sides && !many && <span className="shrink-0 text-[1.5rem] font-normal text-white/75">{roleOf(last, q.key)}</span>}
             {q.at === 1 && <Trophy className="size-[2.6rem] text-[#ffd36a]" aria-hidden />}
           </li>
         ))}

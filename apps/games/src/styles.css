@@ -5581,3 +5581,17 @@ a.gambit-card:hover {
   .quest-wheel-in, .quest-wheel-chase, .quest-wheel-flash, .quest-wheel-disc-win, .quest-wheel-win, .quest-wheel-card-landed { animation: none; }
   .quest-wheel-dim { animation: quest-wheel-dim 0.4s ease-out both; }
 }
+
+/* Quest's two sides (src/games/quest/moments/TakingSides.tsx): the coin of a green space turning, and the pieces sliding to their sides. */
+.quest-side-card, .quest-side-wash { transition: transform 0.7s cubic-bezier(0.3, 1.2, 0.5, 1); }
+.quest-side-wash { transition-timing-function: cubic-bezier(0.2, 0.8, 0.3, 1); }
+.quest-side-coin { animation: quest-side-coin 0.27s linear infinite; }
+@keyframes quest-side-coin {
+  0% { transform: rotateY(0) translateY(-0.4rem); }
+  50% { transform: rotateY(90deg) translateY(-0.9rem); }
+  100% { transform: rotateY(0) translateY(-0.4rem); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .quest-side-card, .quest-side-wash { transition: none; }
+  .quest-side-coin { animation: none; }
+}

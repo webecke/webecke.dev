@@ -49,6 +49,15 @@ describe('how to play', () => {
     expect(inParts(long)).toEqual([`${'A'.repeat(90)}. ${'B'.repeat(40)}.`, `${'C'.repeat(60)}!`]);
   });
 
+  it('says what each side is paid, when there are two', () => {
+    const { sides } = MINIGAMES.trollbridge;
+    expect(scoringLine({ double: false, teams: false }, sides)).toBe('Winning pays 12 marbles each for the Trolls, 6 each for the Goats. The losing side gets 2 each.');
+    expect(scoringLine({ double: true, teams: true }, sides)).toBe('Winning pays 24 marbles each for the Trolls, 12 each for the Goats. The losing side gets 4 each. Double marbles this round! Each team is paid once.');
+    expect(scoringLine({ double: false, teams: false }, { ...sides!, shape: 'half' })).toBe('The winning side gets 8 marbles each. The losing side gets 2 each.');
+    expect(howToLines(MINIGAMES.trollbridge, { double: false, teams: false }).find((l) => l.label === 'Scoring')!.text).toContain('Trolls');
+    expect(howToLines(MINIGAMES.tiles, { double: false, teams: false }).find((l) => l.label === 'Scoring')!.text).toContain('for 1st');
+  });
+
   it('says how places pay: doubled in the last rounds, and a team’s best place', () => {
     const plain = scoringLine({ double: false, teams: false });
     expect(plain).toBe(`Your place pays marbles: ${PAYOUT[0]} for 1st, then ${PAYOUT[1]}, ${PAYOUT[2]} and ${PAYOUT[3]}, and ${PAYOUT_REST} for everyone else.`);

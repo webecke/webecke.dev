@@ -1483,8 +1483,9 @@ function librarySides(d: QuestData, id: MinigameId, few: string[] | undefined, w
     if (few.length > mostFew(all.length)) return { error: 'That leaves too few on the other side.' };
     a = few;
   } else {
+    // As many as last time, where there's room for them.
     const others = all.filter((k) => !was.includes(k));
-    a = shuffle(others.length ? others : all, rand).slice(0, 1);
+    a = shuffle(others.length ? others : all, rand).slice(0, Math.max(1, Math.min(was.length, mostFew(all.length))));
   }
   return { shape, a, b: all.filter((k) => !a.includes(k)) };
 }
@@ -1956,7 +1957,22 @@ export interface QuestView {
    */
   wheel: (Omit<Wheel, 'slices' | 'at'> & { slices: { id: MinigameId; name: string }[]; elapsed: number }) | null;
   /** The Library's last minigame's places (`results`), or a practice run's (`practiced`), with everyone's name, someone who's since left too. */
-  last: { id: MinigameId; name: string; places: PersonView[][]; players: string[] } | null;
+  last: {
+    id: MinigameId;
+    name: string;
+    places: PersonView[][];
+    players: string[];
+    /** With two sides: what the winners are called ("Trolls"), and everyone who was one of side `a`. */
+    sides: { won: string; a: string[]; roles: { a: SideRole; b: SideRole } } | null;
+  } | null;
+}
+
+function lastSides(last: NonNullable<QuestData['last']>): NonNullable<QuestView['last']>['sides'] {
+  const roles = MINIGAMES[last.id]?.sides;
+  if (!last.sides || !roles) return null;
+  const aWon = !!last.places[0]?.some((k) => last.sides!.a.includes(k));
+  const [side, role] = aWon ? [last.sides.a, roles.a] : [last.sides.b, roles.b];
+  return { won: side.length === 1 ? role.one : role.many, a: last.sides.a, roles: { a: roles.a, b: roles.b } };
 }
 
 export function view(d: QuestData, looking: Looking): QuestView {
@@ -2038,6 +2054,7 @@ export function view(d: QuestData, looking: Looking): QuestView {
           name: MINIGAMES[d.last.id]?.name ?? d.last.id,
           places: d.last.places.map((tie) => tie.map((key) => ({ key, name: d.people[key]?.name ?? 'Someone', picture: d.people[key]?.picture ?? null }))),
           players: d.last.players,
+          sides: lastSides(d.last),
         }
       : null,
   };

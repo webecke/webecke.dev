@@ -10,7 +10,7 @@
  */
 import { cn } from '@webecke/ui';
 import { useEffect, useRef, type ReactNode } from 'react';
-import { LIVE_HZ, parsePad, type LiveSim, type LiveView, type PadInput } from '../../../../shared/quest/kits/live';
+import { LIVE_HZ, countPresses, parsePad, type LiveSim, type LiveView, type PadInput, type PressCount } from '../../../../shared/quest/kits/live';
 import { screenNow } from '../../../party/clock';
 import { useClockBeeps, useSecondsLeft, type MinigameProps, type MinigameScreens } from '../minigames/types';
 import { steadyGo } from './live-clock';
@@ -56,13 +56,13 @@ export function liveScreens<S, H>(g: LiveScreens<S, H>): MinigameScreens {
     go.current = steadyGo(go.current, v.goIn, screenNow());
     const live = useRef({ p, v });
     live.current = { p, v };
-    const pads = useRef(new Map<string, { i: PadInput; at: number }>());
+    const pads = useRef(new Map<string, { i: PadInput; at: number; count: PressCount }>());
     const { stream } = p;
     useEffect(
       () =>
         stream?.listen((from, raw) => {
           const i = from === null ? null : parsePad(raw);
-          if (i) pads.current.set(from!, { i, at: screenNow() });
+          if (i) pads.current.set(from!, { i, at: screenNow(), count: countPresses(pads.current.get(from!)?.count, i.n) });
         }),
       [stream],
     );
@@ -80,10 +80,17 @@ export function liveScreens<S, H>(g: LiveScreens<S, H>): MinigameScreens {
       let last = screenNow();
       let raf = 0;
       const input = (seat: string): PadInput | null => {
-        const i = pads.current.get(seat);
-        if (!i) return null;
-        return screenNow() - i.at > QUIET_MS ? { x: 0, y: 0, n: i.i.n } : i.i;
+        const heard = pads.current.get(seat);
+        if (!heard) return null;
+        const n = heard.count.presses;
+        return screenNow() - heard.at > QUIET_MS ? { x: 0, y: 0, n } : { x: heard.i.x, y: heard.i.y, n };
       };
+      // Presses count from GO: any from before it (or from practice) are nothing.
+      const countAfresh = () => {
+        for (const heard of pads.current.values()) heard.count.presses = 0;
+      };
+      countAfresh();
+      let synced = '';
       const frame = () => {
         raf = requestAnimationFrame(frame);
         const now = screenNow();
@@ -94,12 +101,19 @@ export function liveScreens<S, H>(g: LiveScreens<S, H>): MinigameScreens {
         for (const k of left) g.sim.drop(s, k);
         if (left.length) here = here.filter((k) => !left.includes(k));
         const due = Math.floor(((now - go.current!) * LIVE_HZ) / 1000);
+        if (due <= 0) countAfresh();
         // A page that slept catches up without a sound; one that's a frame or two behind plays on.
         const behind = due - steps > LIVE_HZ;
         while (v.phase === 'play' && steps < due && g.sim.winner(s) === null) {
           g.sim.step(s, input);
           steps++;
           if (!behind) g.after?.(s);
+        }
+        if (!p.run && g.sim.sync) {
+          // Another TV runs it: what it says of who's out goes here too.
+          const text = JSON.stringify(v.hud);
+          if (text !== synced || text !== JSON.stringify(g.sim.hud(s))) g.sim.sync(s, v.hud);
+          synced = text;
         }
         if (v.phase === 'play' && p.run && steps > 0) {
           const hud = g.sim.hud(s);

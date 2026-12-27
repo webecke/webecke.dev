@@ -8,6 +8,8 @@
  * - **What the rules keep:** who's on each side, the seed, when it starts, the game's `hud`
  *   (a few numbers for the phones, such as who's out), and which side won, all from the TV
  *   (`{ t: 'hud', hud }`, `{ t: 'over', winner, hud }`), checked by the game.
+ * - **Presses** reach a sim as a count that starts at 0 at GO (`countPresses`), whatever a
+ *   phone's own count is, so nothing goes off by itself when a phone or a TV is reloaded.
  * - **A TV that goes:** the next one (or the same one, reloaded) builds the game again from
  *   the seed, the hud and how long it's been going. If none comes, time runs out and
  *   `onTime` wins.
@@ -74,6 +76,8 @@ export interface LiveSim<S, I, H> {
   step(s: S, input: (seat: string) => I | null): void;
   /** Someone left. */
   drop(s: S, seat: string): void;
+  /** On a TV that isn't running the game: what the running one says goes (who's out). */
+  sync?(s: S, hud: H): void;
   hud(s: S): H;
   /** The side that's won, or null while it's going. It must say by the end of `runMs`. */
   winner(s: S): 'a' | 'b' | null;
@@ -191,4 +195,23 @@ export function parsePad(raw: unknown): PadInput | null {
   if (!m || typeof m !== 'object' || !Number.isFinite(m.x) || !Number.isFinite(m.y) || !Number.isInteger(m.n)) return null;
   const len = Math.max(1, Math.hypot(m.x!, m.y!));
   return { x: m.x! / len, y: m.y! / len, n: m.n! };
+}
+
+/** What a TV has heard from one phone: its own count last time, and the presses counted for the game. */
+export interface PressCount {
+  heard: number;
+  presses: number;
+}
+
+/** More presses than this between two messages is a phone that started counting again, not a person. */
+const MOST_PRESSES = 8;
+
+/**
+ * Counts a phone's presses for the game from the count it sends. The first message, or one
+ * that jumps (the phone was reloaded and counts from somewhere else), is only a place to count
+ * from.
+ */
+export function countPresses(prev: PressCount | undefined, n: number): PressCount {
+  const more = prev ? n - prev.heard : 0;
+  return { heard: n, presses: (prev?.presses ?? 0) + (more > 0 && more <= MOST_PRESSES ? more : 0) };
 }

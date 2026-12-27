@@ -5,11 +5,14 @@
  */
 export { RoundCard, Ribbon } from './RoundCard';
 export { TurnBanner } from './TurnBanner';
-export { MinigameIntro, type ReadyPlayer } from './MinigameIntro';
+export { MinigameIntro, type IntroSide, type ReadyPlayer } from './MinigameIntro';
 export { Payout, type PayoutRow } from './Payout';
 export { payoutPlan, payoutTotals, standingsOf, SLIDE_MS, type PayoutPlan } from './payoutPlan';
 export { BoxBought } from './BoxBought';
 export { DuelCard } from './DuelCard';
+export { TakingSides } from './TakingSides';
+export { SIDE_LOOK, SideMark, sideWins } from './sideLook';
+export { SIDES_SHOWN_MS } from './sidesLayout';
 export { FinalStandings, finalStandingsMs, type BonusAward, type StandingRow } from './FinalStandings';
 export { PlaceholderBox, PlaceholderMarble, Portrait, type Who } from './parts';
 export { MomentScene } from './scene';

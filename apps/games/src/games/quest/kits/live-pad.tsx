@@ -57,8 +57,8 @@ export function LivePad({
 }) {
   const [stick, setStick] = useState<{ id: number; x: number; y: number; dx: number; dy: number } | null>(null);
   const [down, setDown] = useState(false);
-  // Presses count up from a time, so a phone that reloads never counts below what the TV has heard.
-  const now = useRef<PadInput>({ x: 0, y: 0, n: Math.floor(Date.now() / 100) % 1e9 });
+  // Presses count up from anywhere, so a phone that reloads is far from what the TV has heard, and the TV starts its count again (`countPresses`).
+  const now = useRef<PadInput>({ x: 0, y: 0, n: Math.floor(Math.random() * 1e9) });
   const sent = useRef({ text: '', at: 0 });
   const off = useRef(false);
   off.current = disabled;
@@ -117,11 +117,13 @@ export function LivePad({
     window.addEventListener('keydown', onDown);
     window.addEventListener('keyup', onUp);
     window.addEventListener('blur', letGo);
+    document.addEventListener('visibilitychange', letGo);
     return () => {
       clearInterval(id);
       window.removeEventListener('keydown', onDown);
       window.removeEventListener('keyup', onUp);
       window.removeEventListener('blur', letGo);
+      document.removeEventListener('visibilitychange', letGo);
       letGo();
     };
   }, []);

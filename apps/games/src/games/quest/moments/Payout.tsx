@@ -15,7 +15,9 @@ import { cn } from '@webecke/ui';
 import { useTimed } from '../../../countUp';
 import { Burst, MomentFrame, PlaceholderMarble, Portrait, Purse, marbleColor, ordinal, seeded, type Vars, type Who } from './parts';
 import { DROP_MS, FALL, clinksOf, payoutPlan, purseAt, type PayoutPlan, type Planned } from './payoutPlan';
+import type { SideColor } from '../../../../shared/quest/sides';
 import { playMarble, playPayout } from '../sound';
+import { SIDE_LOOK, SideMark, sideWins } from './sideLook';
 
 export interface PayoutRow extends Who {
   key: string;
@@ -27,7 +29,7 @@ export interface PayoutRow extends Who {
   double?: boolean;
 }
 
-export function Payout({ rows, plan: given, since, beside }: { rows: PayoutRow[]; plan?: PayoutPlan; since?: number; beside?: boolean }) {
+export function Payout({ rows, plan: given, since, beside, won }: { rows: PayoutRow[]; plan?: PayoutPlan; since?: number; beside?: boolean; won?: SideColor | null }) {
   const own = useMemo(() => payoutPlan(rows), [rows]);
   const plan = given ?? own;
   const [mounted] = useState(() => performance.now());
@@ -41,10 +43,12 @@ export function Payout({ rows, plan: given, since, beside }: { rows: PayoutRow[]
   }, [plan, t0]);
   const byPlace = new Map<number, PayoutRow[]>();
   for (const r of [...rows].sort((a, b) => a.place - b.place)) byPlace.set(r.place, [...(byPlace.get(r.place) ?? []), r]);
+  // Two sides: only the winners stand on the podium, tied, with the other side underneath.
+  const last = won ? 1 : 3;
   // The podium's places, laid out second, first, third.
-  const top = [...byPlace.keys()].filter((p) => p <= 3);
+  const top = [...byPlace.keys()].filter((p) => p <= last);
   const podium = [2, 1, 3].filter((p) => top.includes(p));
-  const rest = rows.filter((r) => r.place > 3).sort((a, b) => a.place - b.place);
+  const rest = rows.filter((r) => r.place > last).sort((a, b) => a.place - b.place);
   const anyDouble = rows.some((r) => r.double);
   const crowd = podium.reduce((n, p) => n + byPlace.get(p)!.length, 0);
 
@@ -54,6 +58,12 @@ export function Payout({ rows, plan: given, since, beside }: { rows: PayoutRow[]
         <header className="quest-rise flex items-center gap-[1.4rem]">
           <PlaceholderMarble color="#ffd36a" size={3} />
           <h2 className="font-heading text-[4rem] leading-none font-bold text-white [text-shadow:0_0.25rem_0_rgb(0_0_0/0.35)]">Payout</h2>
+          {/* Two sides: which one won, since its pieces all share first. */}
+          {won && (
+            <span className="quest-pop flex items-center gap-[0.6rem] rounded-full px-[1.4rem] py-[0.35rem] text-[1.7rem] font-bold text-white ring-[0.15rem] ring-white/40" style={{ background: SIDE_LOOK[won].bg, animationDelay: '0.3s' }}>
+              <SideMark side={won} className="size-[1.5rem]" /> {sideWins(won)}
+            </span>
+          )}
           {anyDouble && (
             <span className="quest-pop flex items-center gap-[0.4rem] rounded-full bg-gradient-to-b from-[#ffb03a] to-[#e8401f] px-[1.2rem] py-[0.35rem] text-[1.5rem] font-bold text-white shadow-[0_0_1.6rem_rgb(255_120_50/0.7)]" style={{ animationDelay: '0.4s' }}>
               <Flame className="size-[1.6rem] fill-[#ffe08a]" aria-hidden /> Double
@@ -70,9 +80,9 @@ export function Payout({ rows, plan: given, since, beside }: { rows: PayoutRow[]
         </Fit>
 
         {rest.length > 0 && (
-          <ol className="mt-[1.6rem] flex flex-wrap justify-center gap-[1rem]" aria-label="Everyone else">
+          <ol className={cn('mt-[1.6rem] flex flex-wrap justify-center', won ? 'gap-[0.8rem]' : 'gap-[1rem]')} aria-label="Everyone else">
             {rest.map((r) => (
-              <RestCard key={r.key} row={r} at={plan.rows[r.key]} since={t0} />
+              <RestCard key={r.key} row={r} at={plan.rows[r.key]} since={t0} side={!!won} />
             ))}
           </ol>
         )}
@@ -135,7 +145,7 @@ function Step({ place, rows, plan, since, crowd }: { place: number; rows: Payout
         ))}
       </div>
       <div
-        className={cn('quest-step relative mt-[1rem] flex items-start rounded-t-[1.2rem] pt-[1.2rem]', look.h, look.face, wide ? 'px-[0.6rem]' : 'w-[21rem] justify-center px-[0.8rem]')}
+        className={cn('quest-step relative mt-[1rem] flex items-start rounded-t-[1.2rem] pt-[1.2rem]', look.h, look.face, wide ? 'px-[0.6rem]' : rows[0]!.double ? 'w-[24rem] justify-center px-[0.8rem]' : 'w-[21rem] justify-center px-[0.8rem]')}
         style={{ animationDelay: `${0.25 + (3 - place) * 0.12}s`, width: wide ? `${rows.length * col + 1.2}rem` : undefined }}
       >
         {/* The big number, cut off by the step's bottom. The step itself doesn't clip, so the marbles show as they fall in. */}
@@ -241,15 +251,15 @@ function Haul({ row, at, since, big, stacked }: { row: PayoutRow; at: Planned | 
   );
 }
 
-/** Someone below third: a small card in the row under the podium, with a little purse of their own. */
-function RestCard({ row, at, since }: { row: PayoutRow; at: Planned | undefined; since: number }) {
+/** Someone below third (or on the side that lost, `side`: no place, so 7 fit in one row): a small card in the row under the podium, with a little purse of their own. */
+function RestCard({ row, at, since, side }: { row: PayoutRow; at: Planned | undefined; since: number; side?: boolean }) {
   const n = usePurse(at, since);
   return (
-    <li className="quest-rise flex items-center gap-[0.9rem] rounded-[1.2rem] bg-[#140c31]/70 py-[0.6rem] pr-[1.2rem] pl-[0.7rem] ring-1 ring-white/15 backdrop-blur-sm" style={{ animationDelay: `${(at?.start ?? 0) - 0.3}s` }}>
-      <span className="font-heading w-[2.6rem] text-center text-[1.5rem] font-bold text-white/70">{ordinal(row.place)}</span>
+    <li className={cn('quest-rise flex items-center rounded-[1.2rem] bg-[#140c31]/70 py-[0.6rem] ring-1 ring-white/15 backdrop-blur-sm', side ? 'w-[9rem] flex-wrap justify-center gap-x-[0.5rem] gap-y-[0.3rem] px-[0.4rem]' : 'gap-[0.9rem] pr-[1.2rem] pl-[0.7rem]')} style={{ animationDelay: `${(at?.start ?? 0) - 0.3}s` }}>
+      {!side && <span className="font-heading w-[2.6rem] text-center text-[1.5rem] font-bold text-white/70">{ordinal(row.place)}</span>}
       <Portrait name={row.name} picture={row.picture} token={row.token} color={row.color} className="size-[3.6rem] [--ring:0.22rem]" />
-      <span className="max-w-[9rem] truncate text-[1.5rem] font-semibold text-white">{row.name}</span>
-      <span className="relative ml-[0.4rem] size-[2.6rem] shrink-0">
+      <span className={cn('truncate text-[1.5rem] font-semibold text-white', side ? 'w-full text-center' : 'max-w-[9rem]')}>{row.name}</span>
+      <span className={cn('relative size-[2.6rem] shrink-0', !side && 'ml-[0.4rem]')}>
         <Drops at={at} seed={row.key.length * 17 + row.place} spread={2} from="-9rem" size={0.9} />
         <span key={n ?? 0} className={cn('absolute inset-0', n !== null && n > 0 && 'quest-purse')}>
           <Purse className="size-full" />
