@@ -50,6 +50,10 @@ const LOOK: Record<MinigameId, string> = {
   trollbridge: '#3f7d4e',
   saucer: '#5b3fb0',
   herd: '#8a5a2b',
+  giant: '#5f6f52',
+  billy: '#b23a48',
+  roundup: '#0f766e',
+  marblejar: '#2563eb',
 };
 const lookOf = (id: string) => LOOK[id as MinigameId] ?? '#7c5cff';
 

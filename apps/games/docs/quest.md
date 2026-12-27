@@ -383,15 +383,18 @@ green (surprises, duels, the Shop), and a coin flip makes it blue or red. Then
 | Even, or one apart | Half against half; a free-for-all until there are minigames for it |
 | Anything else (3 against 5) | Free-for-all |
 
-- **Free-for-all is always at least half the rounds.** Round 1 always is, there are never two
-  rounds with sides in a row, and each minigame with sides comes up at most once a Quest.
+- **Half the rounds are a free-for-all** whatever the spaces say: a coin flip first
+  (`FREE_FOR_ALL`), so sides stay a surprise, and a little more than half in all, since some
+  spaces make no sides. In the rest the greens turn whichever way makes sides, if they can.
+  Any round can have sides, and two in a row can. A minigame with sides doesn't come back till
+  the others that fit have been played.
 - **A team stays together:** it's one piece, so all its people are on one side.
 - **The TV shows it** (`sides`, `SIDES_MS`) between the last turn and the wheel: each piece's
   color, the coin flips, then the two sides. The wheel then has only minigames that fit. A
   round that ends up a free-for-all goes straight to the wheel. Sides have a symbol as well as a color.
 - **If someone leaves** before it starts and a side is empty, or there are too few people, the
   wheel spins again for a free-for-all. The same goes when two would no longer face more than two. The host's "A different minigame" picks another with
-  sides if there's one left.
+  sides.
 - **It pays by side** (`SIDE_PAYOUT`), since a whole side wins together: the few win 12 each,
   everyone else 6 each when they win, and losing pays 2. Half against half pays 8 and 2. The
   last three rounds double it, as always.

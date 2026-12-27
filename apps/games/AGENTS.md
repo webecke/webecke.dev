@@ -1083,8 +1083,8 @@ then marbles: they "won all the marbles".
 
   **Two sides** (`docs/quest.md`, "Two sides"; `shared/quest/sides.ts`, `tests/quest-sides.test.ts`):
   some rounds the colors of the spaces the pieces end on split them, for a minigame of one or two
-  against everyone. `takeSides` in `rules.ts` decides (never round 1, never two rounds running, each
-  sided minigame at most once a Quest, so free-for-all is always at least half), phase `sides` shows
+  against everyone. `takeSides` in `rules.ts` decides (`FREE_FOR_ALL` of the rounds are a free-for-all
+  whatever the spaces say; sided minigames go round before one comes back), phase `sides` shows
   it on the TV, `split` keeps each piece's side and `mg.sides` who's on each by seat. A sided
   minigame has `sides` and neither `round` nor `duel`, gets its sides in `start`, and gives its
   places with `sidePlaces`. `paySides` pays by side (`SIDE_PAYOUT`). So far: **Troll Bridge**

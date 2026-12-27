@@ -4,7 +4,7 @@
  * half against half. Plain functions; the rules (rules.ts) say when. No React.
  *
  * Blue spaces are the good ones (marbles, power-ups, the Box's, Start), thorns are red, and
- * the rest are green: a coin flip makes each one blue or red.
+ * the rest are green: each turns blue or red.
  */
 import type { SpaceKind } from './map';
 import type { SidesShape } from './minigame';
@@ -60,16 +60,41 @@ export interface Split {
   a: SideColor;
 }
 
-/** Splits the pieces by the spaces they're on (null for a piece nobody's on). Null when it comes out a free-for-all. */
-export function splitUp(kinds: (SpaceKind | null)[], rand: () => number): Split | null {
+/** This many rounds are a free-for-all whatever the spaces say; in the rest, the spaces make the sides. */
+export const FREE_FOR_ALL = 0.5;
+
+/**
+ * Splits the pieces by the spaces they're on (null for a piece nobody's on). `shapes`: the
+ * sides there are minigames for. The greens turn whichever way makes one of those, as evenly as
+ * coin flips would. Null when they can't.
+ */
+export function splitUp(kinds: (SpaceKind | null)[], shapes: readonly SidesShape[], rand: () => number): Split | null {
   const from = kinds.map((k) => (k === null ? 'green' : spaceColor(k)));
+  const count = (c: SpaceColor) => kinds.filter((k, i) => k !== null && from[i] === c).length;
+  const [red, greens] = [count('red'), count('green')];
+  const n = red + greens + count('blue');
+  // Each number of greens that could turn red, as likely as coin flips make it, and the sides it makes.
+  let ways = 1;
+  const ends: { reds: number; ways: number; shape: SidesShape }[] = [];
+  for (let reds = 0; reds <= greens; reds++) {
+    const shape = shapeOf(Math.min(red + reds, n - red - reds), n);
+    if (shape && shapes.includes(shape)) ends.push({ reds, ways, shape });
+    ways = (ways * (greens - reds)) / (reds + 1);
+  }
+  if (!ends.length) return null;
+  let at = rand() * ends.reduce((sum, e) => sum + e.ways, 0);
+  const end = ends.find((e) => (at -= e.ways) < 0) ?? ends.at(-1)!;
+  // Which greens turn red: any that many of them.
+  let [need, still] = [end.reds, greens];
   const color = kinds.map((k, i): SideColor | null => {
     if (k === null) return null;
     const c = from[i]!;
-    return c === 'green' ? (rand() < 0.5 ? 'blue' : 'red') : c;
+    if (c !== 'green') return c;
+    const turns = need > 0 && rand() * still < need;
+    still--;
+    if (turns) need--;
+    return turns ? 'red' : 'blue';
   });
-  const red = color.filter((c) => c === 'red').length;
-  const blue = color.filter((c) => c === 'blue').length;
-  const shape = shapeOf(Math.min(red, blue), red + blue);
-  return shape && { shape, from, color, a: red <= blue ? 'red' : 'blue' };
+  const reds = red + end.reds;
+  return { shape: end.shape, from, color, a: reds <= n - reds ? 'red' : 'blue' };
 }

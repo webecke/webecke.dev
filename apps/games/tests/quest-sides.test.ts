@@ -69,6 +69,12 @@ function ending(n: number, colors: string, { round = 2, ...settings }: Partial<Q
   d = { ...d, round, pieces: d.pieces.map((p, i) => ({ ...p, at: at(colors[i]!) })) };
   return { ...d, turnAt: d.order.length - 1, phase: 'moved', until: t };
 }
+/** The turn ends in a round that has sides, if the spaces can make them (half the rounds are a free-for-all anyway). */
+function takes(d: QuestData): QuestData {
+  let next = step(d);
+  for (let i = 0; i < 60 && next.phase !== 'sides'; i++) next = step(d);
+  return next;
+}
 /** The minigame ends with this side winning. */
 function win(d: QuestData, side: 'a' | 'b'): QuestData {
   const id = d.mg!.id;
@@ -102,53 +108,73 @@ describe('the split', () => {
     expect([1, 2, 3, 4, 5, 24].map(mostFew)).toEqual([0, 0, 1, 1, 2, 2]);
   });
 
-  it('flips a coin only for the greens, and side a is the few', () => {
-    expect(splitUp(['thorns', 'marbles', 'marbles', 'start'], () => { throw new Error('no coin'); })).toEqual({ shape: 'few', from: ['red', 'blue', 'blue', 'blue'], color: ['red', 'blue', 'blue', 'blue'], a: 'red' });
-    expect(splitUp(['thorns', 'surprise', 'thorns'], () => 0)).toMatchObject({ shape: 'few', from: ['red', 'green', 'red'], color: ['red', 'blue', 'red'], a: 'blue' });
-    expect(splitUp(['thorns', 'surprise', 'thorns'], () => 0.9)).toBeNull();
+  const FEW = ['few'] as const;
+  const kinds = (colors: string) => [...colors].map((c) => (c === 'r' ? 'thorns' : c === 'b' ? 'marbles' : c === 'g' ? 'surprise' : null));
+
+  it('goes by the blues and reds alone when there are no greens, and side a is the few', () => {
+    expect(splitUp(kinds('rbbb'), FEW, rand)).toEqual({ shape: 'few', from: ['red', 'blue', 'blue', 'blue'], color: ['red', 'blue', 'blue', 'blue'], a: 'red' });
+    expect(splitUp(kinds('brrr'), FEW, rand)).toMatchObject({ a: 'blue' });
     // A piece nobody's on has no side.
-    expect(splitUp(['thorns', null, 'marbles', 'marbles'], () => 0)).toMatchObject({ color: ['red', null, 'blue', 'blue'] });
-    expect(splitUp(['thorns', null, 'marbles'], () => 0)).toBeNull();
+    expect(splitUp(kinds('r-bb'), FEW, rand)).toMatchObject({ color: ['red', null, 'blue', 'blue'] });
+    expect(splitUp(kinds('r-b'), FEW, rand)).toBeNull();
+    expect(splitUp(kinds('bbbb'), FEW, rand)).toBeNull();
+  });
+
+  it('halves are a split only when there’s a minigame for them', () => {
+    expect(splitUp(kinds('rrbb'), FEW, rand)).toBeNull();
+    expect(splitUp(kinds('rrbb'), ['few', 'half'], rand)).toMatchObject({ shape: 'half' });
+  });
+
+  it('turns the greens whichever way makes sides, and only the greens', () => {
+    const seen = new Set<string>();
+    for (let i = 0; i < 400; i++) {
+      const s = splitUp(kinds('rbgg'), FEW, rand);
+      seen.add(s ? s.color.join() : 'free');
+      if (s) expect(s.color.slice(0, 2)).toEqual(['red', 'blue']);
+    }
+    // One against three: both greens go the same way.
+    expect([...seen].sort()).toEqual(['red,blue,blue,blue', 'red,blue,red,red']);
   });
 });
 
 describe('whole Quests', () => {
-  it.each(Object.keys(MAPS) as QuestSettings['map'][])('on %s: free-for-all at least half the rounds, never sides in round 1 or twice running, each at most once', (map) => {
-    let split = 0;
-    for (let n = 3; n <= 8; n++) {
-      for (const rounds of [6, 15] as const) {
-        let d = begin(n, { map, rounds });
-        const sided: (MinigameId | null)[] = [];
+  it.each([3, 4, 5, 6, 7, 8])('with %i pieces about half the rounds are a free-for-all, over all the maps', (n) => {
+    let [rounds, sided] = [0, 0];
+    for (const map of Object.keys(MAPS) as QuestSettings['map'][]) {
+      for (let g = 0; g < 14; g++) {
+        let d = begin(n, { map, rounds: 15 });
+        const ids: MinigameId[] = [];
         while (d.phase !== 'over') {
           const before = d.phase;
           d = step(d);
-          if (d.phase === 'minigame' && before === 'intro') {
-            sided[d.round] = d.mg!.sides ? d.mg!.id : null;
-            expect(!!d.split).toBe(!!d.mg!.sides);
-            if (d.mg!.sides) expect([...d.mg!.sides.a, ...d.mg!.sides.b].sort()).toEqual([...d.mg!.players].sort());
+          if (d.phase !== 'minigame' || before !== 'intro') continue;
+          const mg = d.mg!;
+          rounds++;
+          expect(!!d.split).toBe(!!mg.sides);
+          if (!mg.sides) {
+            expect(MINIGAMES[mg.id].round).toBe(true);
+            continue;
           }
-          if (d.phase === 'minigame' && before === 'intro' && !d.mg!.sides) expect(MINIGAMES[d.mg!.id].round).toBe(true);
+          sided++;
+          expect([...mg.sides.a, ...mg.sides.b].sort()).toEqual([...mg.players].sort());
+          ids.push(mg.id);
         }
-        const ids = sided.filter((x) => x);
-        expect(sided[1]).toBeNull();
-        for (let r = 2; r <= rounds; r++) expect(sided[r] && sided[r - 1]).toBeFalsy();
-        expect(new Set(ids).size).toBe(ids.length);
-        expect(ids.length).toBeLessThanOrEqual(rounds / 2);
-        split += ids.length;
+        // None again till they've all been played.
+        for (let i = 0; i < ids.length; i += SIDED.length) expect(new Set(ids.slice(i, i + SIDED.length)).size).toBe(ids.slice(i, i + SIDED.length).length);
       }
     }
-    // And they do come up.
-    expect(split).toBeGreaterThan(5);
+    expect(sided / rounds).toBeGreaterThan(0.36);
+    expect(sided / rounds).toBeLessThan(0.54);
   }, 60_000);
 
   it('two pieces never split', () => {
-    expect(step(ending(2, 'rb')).phase).toBe('wheel');
+    expect(takes(ending(2, 'rb')).phase).toBe('wheel');
   });
 });
 
 describe('a round with two sides', () => {
   it('shows the sides for a moment, then the wheel, with no word of the minigame', () => {
-    let d = step(ending(4, 'rbbb'));
+    let d = takes(ending(4, 'rbbb'));
     expect(d.phase).toBe('sides');
     expect(d.until).toBe(t + SIDES_MS);
     for (const s of ['a', 'b', null]) {
@@ -171,19 +197,17 @@ describe('a round with two sides', () => {
   });
 
   it.each([
-    ['round 1', (d: QuestData) => ({ ...d, round: 1 })],
-    ['right after another', (d: QuestData) => ({ ...d, splitRound: d.round - 1 })],
-    ['once they’ve all been played', (d: QuestData) => left(d)],
-  ])('stays a free-for-all %s', (_, change) => {
-    const d = step(change(ending(4, 'rbbb')));
-    expect(d.phase).toBe('wheel');
-    expect(d.split).toBeNull();
-    expect(d.mg!.sides).toBeUndefined();
+    ['in round 1', (d: QuestData) => ({ ...d, round: 1 })],
+    ['once they’ve all been played, starting them over', (d: QuestData) => left(d)],
+  ])('comes up %s too', (_, change) => {
+    const d = until(takes(change(ending(4, 'rbbb'))), 'wheel');
+    expect(SIDED).toContain(d.mg!.id);
+    expect(d.played.filter((id) => SIDED.includes(id))).toEqual([d.mg!.id]);
   });
 
   it('halves have no minigame yet, so they’re a free-for-all, with no reveal', () => {
     expect(SIDED.every((id) => MINIGAMES[id].sides!.shape === 'few')).toBe(true);
-    const d = step(ending(4, 'rrbb'));
+    const d = takes(ending(4, 'rrbb'));
     expect(d.phase).toBe('wheel');
     expect(d.split).toBeNull();
   });
@@ -192,7 +216,7 @@ describe('a round with two sides', () => {
     const was = MINIGAMES.trollbridge;
     (MINIGAMES as Record<string, unknown>).trollbridge = { ...was, sides: { ...was.sides!, shape: 'half' } };
     try {
-      let d = until(step(ending(4, 'rrbb')), 'minigame');
+      let d = until(takes(ending(4, 'rrbb')), 'minigame');
       expect(d.mg!.id).toBe('trollbridge');
       const purse = d.pieces.map((p) => p.marbles);
       d = win(d, 'b');
@@ -208,7 +232,7 @@ describe('a round with two sides', () => {
     ['the few win on a double', 'a', [24, 4, 4, 4], DEFAULT_SETTINGS.rounds],
     ['the crowd wins on a double', 'b', [4, 12, 12, 12], DEFAULT_SETTINGS.rounds],
   ] as const)('%s', (_, side, earned, round) => {
-    let d = until(step(ending(4, 'rbbb', { round })), 'minigame');
+    let d = until(takes(ending(4, 'rbbb', { round })), 'minigame');
     const purse = d.pieces.map((p) => p.marbles);
     const won = d.pieces.map((p) => p.won);
     d = win(d, side);
@@ -218,11 +242,11 @@ describe('a round with two sides', () => {
     expect(d.pieces.map((p, i) => p.won - won[i]!)).toEqual(side === 'a' ? [1, 0, 0, 0] : [0, 1, 1, 1]);
     expect(SIDE_PAYOUT.few).toEqual({ a: 12, b: 6, lost: 2 });
     // The next round starts clean.
-    if (round === 2) expect(step(d)).toMatchObject({ phase: 'round', split: null, splitRound: 2 });
+    if (round === 2) expect(step(d)).toMatchObject({ phase: 'round', split: null });
   });
 
   it('keeps whole teams together, with uneven teams’ extras sitting out', () => {
-    let d = step(ending(5, 'rbb', { teams: 'pairs' }));
+    let d = takes(ending(5, 'rbb', { teams: 'pairs' }));
     expect(d.phase).toBe('sides');
     d = until(d, 'intro');
     const { sides, players } = d.mg!;
@@ -231,23 +255,23 @@ describe('a round with two sides', () => {
     expect(players).toHaveLength(3);
     expect(view(d, looking(null)).minigame!.out).toHaveLength(2);
     // Even teams all play: two trolls of one team.
-    const even = until(step(ending(6, 'rbb', { teams: 'pairs' })), 'intro');
+    const even = until(takes(ending(6, 'rbb', { teams: 'pairs' })), 'intro');
     expect(even.mg!.sides!.a.slice().sort()).toEqual([...even.pieces[0]!.players].sort());
     expect(even.mg!.sides!.b).toHaveLength(4);
   });
 
   it('holds 24 people', () => {
-    const d = until(step(ending(24, 'rbbbbbbr', { teams: 'threes' })), 'minigame');
+    const d = until(takes(ending(24, 'rbbbbbbr', { teams: 'threes' })), 'minigame');
     expect(d.mg!.sides!.a).toHaveLength(6);
     expect(d.mg!.sides!.b).toHaveLength(18);
   });
 });
 
 describe('people coming and going, with two sides', () => {
-  const card = (n = 4, colors = 'rbbb') => until(step(ending(n, colors)), 'intro');
+  const card = (n = 4, colors = 'rbbb') => until(takes(ending(n, colors)), 'intro');
 
   it.each(['sides', 'wheel', 'intro'] as const)('the few leaving at %s makes it a free-for-all, and that minigame can still come up', (phase) => {
-    let d = until(step(ending(4, 'rbbb')), phase);
+    let d = until(takes(ending(4, 'rbbb')), phase);
     const id = d.mg?.id;
     d = leave(d, d.pieces[0]!.players[0]!, ctx());
     if (phase === 'sides') d = step(d);
@@ -304,7 +328,7 @@ describe('people coming and going, with two sides', () => {
     expect(d.split).toBeNull();
   });
 
-  it('the host’s different minigame keeps the sides while one’s left, then it’s a free-for-all', () => {
+  it('the host’s different minigame keeps the sides, and goes through them all before one comes back', () => {
     let d = card();
     const seen = [d.mg!.id];
     for (let i = 1; i < SIDED.length; i++) {
@@ -314,8 +338,8 @@ describe('people coming and going, with two sides', () => {
     }
     expect(new Set(seen).size).toBe(SIDED.length);
     d = until(send(d, 'a', { t: 'skip' }), 'intro');
-    expect(d.mg!.sides).toBeUndefined();
-    expect(d.split).toBeNull();
+    expect(d.mg!.sides).toBeTruthy();
+    expect(d.mg!.id).not.toBe(seen.at(-1));
   });
 
   it('practice has the same sides, pays nothing, and comes back to the card; someone going meanwhile is handled', () => {
@@ -338,11 +362,11 @@ describe('people coming and going, with two sides', () => {
 
 it('reads a game saved before there were sides', () => {
   let d = ending(4, 'rbbb');
-  const { split: _s, splitRound: _r, ...old } = d as QuestData & { split?: unknown };
+  const { split: _s, ...old } = d as QuestData & { split?: unknown };
   d = upgrade(JSON.parse(JSON.stringify(old)) as QuestData);
   expect(view(d, looking('a')).split).toBeNull();
-  expect(step(d).phase).toBe('sides');
-  const mid = until({ ...d, round: 1 }, 'intro');
+  expect(takes(d).phase).toBe('sides');
+  const mid = until(ending(4, 'bbbb'), 'intro');
   const { split: _x, ...saved } = mid;
   expect(view(upgrade(saved as QuestData), looking('a')).minigame!.sides).toBeNull();
   expect(until(upgrade(saved as QuestData), 'payout').payout!.places.length).toBeGreaterThan(0);
@@ -426,5 +450,5 @@ describe('The Library, with two sides', () => {
 
 it('every side is a color', () => {
   const sides: SideColor[] = ['red', 'blue'];
-  expect(splitUp(['thorns', 'marbles', 'marbles'], rand)!.color.every((c) => sides.includes(c!))).toBe(true);
+  expect(splitUp(['thorns', 'marbles', 'marbles'], ['few'], rand)!.color.every((c) => sides.includes(c!))).toBe(true);
 });

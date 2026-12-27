@@ -28,7 +28,7 @@ import { stepsFrom, wayBetween, type MapId, type QuestMap, type SpaceKind } from
 import { MAPS } from './maps/index';
 import { rankBy, type SideRole, type Sides } from './minigame';
 import { MINIGAMES, MINIGAME_IDS, type MinigameId } from './minigames/index';
-import { SIDE_PAYOUT, mostFew, splitUp, type Split } from './sides';
+import { FREE_FOR_ALL, SIDE_PAYOUT, mostFew, splitUp, type Split } from './sides';
 import { COLOR_IDS, TOKEN_IDS, isColor, isToken, tokenNow, type ColorId, type TokenId } from './tokens';
 import { makeWheel, type Wheel } from './wheel';
 
@@ -261,8 +261,6 @@ export interface QuestData {
   played: MinigameId[];
   /** This round's two sides, by piece, or null in a free-for-all (missing in games from before). */
   split?: Split | null;
-  /** The last round that had two sides: never two in a row. */
-  splitRound?: number;
   /** The last minigame's places (piece indexes, each list a tie) and marbles. */
   payout: { places: number[][]; earned: number[]; double: boolean } | null;
   /** People not on a team yet: in the pick step, or joined mid-Quest, to place at the next round. */
@@ -1213,9 +1211,8 @@ function relineup(d: QuestData, ctx: ActivityCtx): QuestData {
 // ---------- Two sides ----------
 //
 // Some rounds, the spaces the pieces end their turns on split them into two sides
-// (shared/quest/sides.ts). Most rounds are a free-for-all, always at least half: the first
-// always is, and never two rounds with sides in a row. A minigame with sides comes up once a
-// Quest, so with few of them it stays a surprise.
+// (shared/quest/sides.ts). Half are a free-for-all whatever the spaces say. Minigames with
+// sides go round like the others: none again till the rest that fit have been played.
 
 /** This round's sides among these players: a piece's people are all on its side. Null without a split. */
 function sidesOf(d: QuestData, players: string[]): Sides | null {
@@ -1236,21 +1233,22 @@ function sidesFit(id: MinigameId, s: Sides): boolean {
   return g.sides?.shape === s.shape && s.a.length > 0 && s.b.length > 0 && n >= g.players.min && n <= g.players.max;
 }
 
-/** The minigames for these sides not played yet this Quest. */
-const freshSided = (d: QuestData, s: Sides) => MINIGAME_IDS.filter((id) => !d.played.includes(id) && sidesFit(id, s));
+/** The minigames for these sides. */
+const sidedFor = (s: Sides) => MINIGAME_IDS.filter((id) => sidesFit(id, s));
+/** The sides there are minigames for. */
+const shapesPlayed = () => [...new Set(MINIGAME_IDS.flatMap((id) => MINIGAMES[id].sides?.shape ?? []))];
 
 /** Everyone's turn is over: the pieces take sides, if this round has them, then the minigame. */
 function takeSides(d: QuestData, ctx: ActivityCtx): QuestData {
-  const may = d.round > 1 && d.splitRound !== d.round - 1 && MINIGAME_IDS.some((id) => MINIGAMES[id].sides && !d.played.includes(id));
-  if (may) {
-    const split = splitUp(
-      d.pieces.map((p) => (p.players.length ? mapOf(d).spaces[p.at]!.kind : null)),
-      ctx.rand,
-    );
-    const next = { ...d, split };
-    const sides = split && sidesOf(next, lineup(next, () => 0));
-    if (sides && freshSided(next, sides).length) return { ...next, splitRound: d.round, phase: 'sides', until: nowOf(ctx) + SIDES_MS, mg: null };
-  }
+  if (ctx.rand() < FREE_FOR_ALL) return pickMinigame({ ...d, split: null }, ctx);
+  const split = splitUp(
+    d.pieces.map((p) => (p.players.length ? mapOf(d).spaces[p.at]!.kind : null)),
+    shapesPlayed(),
+    ctx.rand,
+  );
+  const next = { ...d, split };
+  const sides = split && sidesOf(next, lineup(next, () => 0));
+  if (sides && sidedFor(sides).length) return { ...next, phase: 'sides', until: nowOf(ctx) + SIDES_MS, mg: null };
   return pickMinigame({ ...d, split: null }, ctx);
 }
 
@@ -1267,12 +1265,16 @@ function pickMinigame(d: QuestData, ctx: ActivityCtx, not?: MinigameId): QuestDa
   const n = players.length;
   const sides = sidesOf(d, players);
   if (sides) {
-    // Two sides: one of theirs that hasn't been played. None left (skipped, or someone went): a free-for-all.
-    const pool = freshSided(d, sides).filter((id) => id !== not);
+    // Two sides: one of theirs, unplayed first. None (skipped, or someone went): a free-for-all.
+    const fits = sidedFor(sides);
+    const others = fits.filter((id) => id !== not);
+    const fresh = others.filter((id) => !d.played.includes(id));
+    const pool = fresh.length ? fresh : others;
     const pick = pool[Math.floor(ctx.rand() * pool.length)];
     if (!pick) return pickMinigame({ ...d, split: null }, ctx, not);
-    const fits = MINIGAME_IDS.filter((id) => sidesFit(id, sides));
-    return toWheel({ ...d, played: [...d.played, pick] }, { id: pick, data: null, players, duel: null, sides }, fits, !!not, ctx);
+    // All played: they start over, the free-for-alls' round untouched.
+    const played = fresh.length ? [...d.played, pick] : [...d.played.filter((id) => !MINIGAMES[id].sides), pick];
+    return toWheel({ ...d, played }, { id: pick, data: null, players, duel: null, sides }, fits, !!not, ctx);
   }
   // Two at least, as always in Quest: a minigame that one person can play is for The Library.
   const fits = MINIGAME_IDS.filter((id) => MINIGAMES[id].round && n >= Math.max(ROUND_LEAST, MINIGAMES[id].players.min) && n <= MINIGAMES[id].players.max);
@@ -1280,7 +1282,7 @@ function pickMinigame(d: QuestData, ctx: ActivityCtx, not?: MinigameId): QuestDa
   const pool = fresh.length ? fresh : fits.filter((id) => id !== not);
   const pick = (pool.length ? pool : fits)[Math.floor(ctx.rand() * (pool.length || fits.length))];
   if (!pick) return endRound(d, ctx, null);
-  // Starting over keeps the minigames with sides played: they come up once a Quest.
+  // Starting over leaves the minigames with sides as they were: they go round on their own.
   const played = fresh.length ? [...d.played, pick] : [...d.played.filter((id) => MINIGAMES[id].sides), pick];
   return toWheel({ ...d, played }, { id: pick, data: null, players, duel: null }, fits, !!not, ctx);
 }
