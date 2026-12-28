@@ -77,11 +77,11 @@ function takes(d: QuestData): QuestData {
   for (let i = 0; i < 60 && next.phase !== 'sides'; i++) next = step(d);
   return next;
 }
-/** The minigame ends with this side winning. */
-function win(d: QuestData, side: 'a' | 'b'): QuestData {
+/** The minigame ends with this side winning, and any marbles some players earned on their own. */
+function win(d: QuestData, side: 'a' | 'b', bonus?: Record<string, number>): QuestData {
   const id = d.mg!.id;
   const was = MINIGAMES[id];
-  const over = { result: () => sidePlaces(d.mg!.sides!, side), timeout: (x: unknown) => x };
+  const over = { result: () => ({ ...sidePlaces(d.mg!.sides!, side), ...(bonus && { bonus }) }), timeout: (x: unknown) => x };
   (MINIGAMES as Record<string, Minigame>)[id] = { ...was, ...over, ...(was.halves && { halves: { ...was.halves, ...over } }) } as Minigame;
   try {
     return step(d);
@@ -243,6 +243,18 @@ describe('a round with two sides', () => {
     expect(SIDE_PAYOUT.few).toEqual({ a: 12, b: 6, lost: 2 });
     // The next round starts clean.
     if (round === 2) expect(step(d)).toMatchObject({ phase: 'round', split: null });
+  });
+
+  it('adds what players earned on their own (Hiding in the Herd’s flags) to their piece’s, doubled on a double', () => {
+    for (const [round, times] of [[2, 1], [DEFAULT_SETTINGS.rounds, 2]] as const) {
+      let d = until(takes(ending(4, 'rbbb', { round })), 'minigame');
+      const purse = d.pieces.map((p) => p.marbles);
+      const [b1, b2] = [d.pieces[1]!.players[0]!, d.pieces[2]!.players[0]!];
+      // Junk from a minigame is held to sense: none below 0, none past 20.
+      d = win(d, 'a', { [b1]: 5, [b2]: 1, [d.pieces[3]!.players[0]!]: -4, nobody: 3 });
+      expect(d.payout!.earned).toEqual([12, 7, 3, 2].map((n) => n * times));
+      expect(d.pieces.map((p, i) => p.marbles - purse[i]!)).toEqual([12, 7, 3, 2].map((n) => n * times));
+    }
   });
 
   it('keeps whole teams together, with uneven teams’ extras sitting out', () => {

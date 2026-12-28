@@ -60,10 +60,10 @@ export const SHELF: Record<ActivityId, ShelfCard> = {
     needsTv: false,
     runsOn: 'server',
   },
-  offbrief: {
-    name: 'Off Brief',
-    blurb: 'Draw ads for ridiculous clients, then bluff about what they asked for.',
-    theme: 'offbrief',
+  conartists: {
+    name: 'Con Artists',
+    blurb: 'Draw art for ridiculous patrons, then bluff about what they asked for.',
+    theme: 'conartists',
     players: { min: 3, max: 8 },
     needsTv: false,
     runsOn: 'server',

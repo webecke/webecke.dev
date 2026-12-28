@@ -1,22 +1,25 @@
 /**
- * Off Brief (docs/offbrief.md): its numbers, settings, the messages pages send, and what
- * each page sees. The rules are game.ts; the activity for a Webecke Party room is
+ * Con Artists (docs/conartists.md): its numbers, settings, the messages pages send, and what
+ * each page sees. People see an art gallery: a drawing is a piece (an ad here, its first
+ * name), and a quarter is a night. The rules are game.ts; the activity for a Webecke Party room is
  * activity.ts. No React.
  */
 import { parseSketch, type Sketch } from '../sketch';
 
 export const MIN_PLAYERS = 3;
 export const MAX_PLAYERS = 8;
-/** A made-up brief's length, in characters. */
+/** A made-up prompt's length, in characters. */
 export const PITCH_MAX = 45;
-/** Every vote has at least this many briefs to pick from: the intern fills in. */
+/** Every vote has at least this many prompts to pick from (the intern fills in), less one for each player who wrote the real one. */
 export const MIN_OPTIONS = 4;
+/** However many wrote the real one, there's still a vote. */
+export const LEAST_OPTIONS = 2;
 export const MAX_OPTIONS = Math.max(MIN_OPTIONS, MAX_PLAYERS);
 /** After the last player votes, the audience gets this much longer. */
 export const AUDIENCE_GRACE_MS = 3000;
 /** When drawing time is up, phones send what's on the pad; the room waits this long for them. */
 export const HANDOFF_MS = 4000;
-/** How long an ad's result and the quarter's report stay up. */
+/** How long an ad's result and the night's sales stay up. */
 export const REVEAL_MS = 14_000;
 export const REPORT_MS = 12_000;
 /** How long an ad takes to draw itself on the TV. */
@@ -24,14 +27,14 @@ export const PLAY_MS = 6000;
 
 export const PACES = ['relaxed', 'normal', 'quick'] as const;
 export type Pace = (typeof PACES)[number];
-/** Each pace's timers, in ms: drawing, making up a brief, and voting. */
+/** Each pace's timers, in ms: drawing, making up a prompt, and voting. */
 export const PACE_MS: Record<Pace, { draw: number; pitch: number; vote: number }> = {
   relaxed: { draw: 150_000, pitch: 60_000, vote: 35_000 },
   normal: { draw: 100_000, pitch: 45_000, vote: 25_000 },
   quick: { draw: 70_000, pitch: 30_000, vote: 18_000 },
 };
 
-/** Dollars, in the quarters before the last; the last of two pays double. */
+/** Dollars. The second night of two pays double. */
 export const PAY = { found: 1000, clear: 500, fooled: 500 } as const;
 
 export interface Settings {
@@ -49,23 +52,22 @@ export function parseSettings(raw: unknown): Settings | null {
   return { pace: o.pace as Pace, quarters: o.quarters };
 }
 
-/** Quarters are named so the last is always Q4. */
-export const quarterName = (quarter: number, quarters: number) => `Q${4 - quarters + quarter}`;
+/** What people see a quarter called. */
+export const nightName = (quarter: number) => (quarter === 1 ? 'Opening night' : 'Closing night');
 export const payRate = (quarter: number, quarters: number) => (quarters > 1 && quarter === quarters ? 2 : 1);
 
 /**
- * Tidies a made-up brief to look like the real ones: single spaces, a capital first, no
- * full stop, at most PITCH_MAX characters. Empty if nothing's left.
+ * Tidies a made-up prompt to look like the real ones: all capitals, single spaces, no full
+ * stop, at most PITCH_MAX characters. Empty if nothing's left.
  */
 export function tidyPitch(raw: string): string {
-  const text = [...raw.replace(/[\p{Cc}\p{Cf}]/gu, '').replace(/\s+/g, ' ').trim()]
+  return [...raw.replace(/[\p{Cc}\p{Cf}]/gu, '').replace(/\s+/g, ' ').trim().toUpperCase()]
     .slice(0, PITCH_MAX)
     .join('')
     .replace(/[\s.,;:]+$/, '');
-  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-/** A brief boiled down, to tell when two are the same: its words, without a, an, the, small marks or plurals. */
+/** A prompt boiled down, to tell when two are the same: its words, without a, an, the, small marks or plurals. */
 export const gist = (text: string) =>
   text
     .toLowerCase()
@@ -75,15 +77,15 @@ export const gist = (text: string) =>
     .map((w) => (w.length > 3 ? w.replace(/s$/, '') : w))
     .join(' ');
 
-/** A page's message. Votes and strikes name a brief by its place on screen, never by who wrote it. */
+/** A page's message. Votes and strikes name a prompt by its place on screen, never by who wrote it. */
 export type ClientMessage =
   | { t: 'draw'; sketch: Sketch }
-  /** Trade your client for another, once a quarter. */
+  /** Trade your patron for another, once a quarter. */
   | { t: 'swap' }
   | { t: 'pitch'; text: string }
   | { t: 'vote'; i: number }
   | { t: 'strike'; i: number; on: boolean }
-  /** The host takes the ad on screen off the air. */
+  /** The host takes the piece on screen down. */
   | { t: 'pull' }
   | { t: 'next' };
 
@@ -125,7 +127,7 @@ export interface PlayerView extends Face {
   score: number;
   /** Left the game. */
   gone: boolean;
-  /** They've done what this phase waits for: drawn, or made up a brief. */
+  /** They've done what this phase waits for: drawn, or made up a prompt. */
   done: boolean;
 }
 
@@ -152,7 +154,7 @@ export interface AdView {
   yours: boolean;
   /** What you made up for it, or null. */
   yourPitch: string | null;
-  /** The briefs to pick from, once writing is over. */
+  /** The prompts to pick from, once writing is over. */
   options: OptionView[] | null;
   voted: number;
   canVote: boolean;
@@ -165,7 +167,7 @@ export interface AdView {
 export interface WallAd {
   quarter: number;
   artist: Face;
-  brief: string;
+  prompt: string;
   sketch: Sketch;
   found: number;
 }
@@ -186,8 +188,8 @@ export interface GameView {
   /** A seat in the room that isn't playing: votes with the audience. */
   audience: boolean;
   host: boolean;
-  /** While drawing, only for a player: their own brief, and their drawing as the room last had it. */
-  mine: { brief: string; sketch: Sketch; sent: boolean; canSwap: boolean } | null;
+  /** While drawing, only for a player: their own prompt, and their drawing as the room last had it. */
+  mine: { prompt: string; sketch: Sketch; sent: boolean; canSwap: boolean } | null;
   ad: AdView | null;
   /** Players whose ad this quarter was never drawn. */
   missed: string[];

@@ -14,7 +14,7 @@ The games come in seven **game types** (`shared/games.ts`), by whether you think
 alone or together: **puzzle** (Waddles, Birdle, Maki Loop, Rounds, Spellweave, Gem Nook, Wordwood, Sudoku), **arcade** (Dungeon Dash, Parry,
 Spell Slinger, Tiles, Pulse, Star Slice, Beacon, Gatecrash, Night Shift, Puppy Patch, Turkey Trot, Conductor), **turn based** (Tack, and the table games below: Chess,
 Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night, Four Crowns, Mahjong, Connect 4, Filler, Dots and Boxes and Pen Pals, Emberwild, Chalice and Gambit Grove), **brawl**
-(Goat Sumo, Goat Royale, Rang Riot, Bannerfall, Sol & Nox), **party** (Mafia, Undertow, Tuned In, Off Brief, Webecke Quest), **talk** (36 Questions, 20 Questions) and
+(Goat Sumo, Goat Royale, Rang Riot, Bannerfall, Sol & Nox), **party** (Mafia, Undertow, Tuned In, Con Artists, Webecke Quest), **talk** (36 Questions, 20 Questions) and
 **scores**, shown as Score tracker (Skull King: score trackers for games played with real cards).
 
 **The front page** (`src/Hub.tsx`) is, from the top: the join box, **Back to your party** under it
@@ -830,7 +830,7 @@ with the shelf's games going by while none is picked (`.party-marquee` in
 - **The rest of the shelf** (`shared/<game>/activity.ts`, screens in each game's folder):
   **Mafia** and **Undertow** run on the server (Mafia keeps its records; Undertow's clock
   is the room's, and its Leave leaves the dive, not the room: you count as gone, watch the
-  rest and get no win; the room's errors show over the dive), as does **Clash of Quips** (`shared/quips/`: prompts in `prompts.ts`), and **Off Brief** (`shared/offbrief/`, `src/games/offbrief/`, [docs/offbrief.md](docs/offbrief.md): draw ads for ridiculous clients, then bluff about the brief; its briefs are in `briefs.ts`).
+  rest and get no win; the room's errors show over the dive), as does **Clash of Quips** (`shared/quips/`: prompts in `prompts.ts`), and **Con Artists** (`shared/conartists/`, `src/games/conartists/`, [docs/conartists.md](docs/conartists.md): an art gallery: draw what ridiculous patrons ordered, then bluff about the prompt; its prompts are in `prompts.ts`).
   **Goat Royale** and **Rang Riot** run on the lead TV, the phones' controls streaming to
   it (`shared/tv-brawl.ts`). **Sol & Nox**'s world is the server's, and positions stream
   to everyone; it starts with a step to pick your seat (and partner), and the host's level

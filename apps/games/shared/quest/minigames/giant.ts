@@ -2,34 +2,36 @@
  * Sleeping Giant (docs/quest.md, "Two sides"): one or two giants against everyone else, live
  * on the TV (kits/live.ts). Red light, green light, with a person as the light.
  *
- * - **Goats** creep from the left to the giant's marbles, each along a path of its own. The
- *   stick to the right goes, faster the further it's pushed. Letting go stops, but a goat at a
- *   run skids first.
+ * - **Goats** creep from the left to the giant's marbles, each along a path of its own. Their
+ *   phone is one button: held, the goat goes (the stick pushed right, to the rules); let go,
+ *   it stops, near enough at once.
  * - **Giants** only pretend to sleep. Look! makes one stir (`STIR`), then open its eyes
  *   (`LOOK`), then rest a while (`restOf`), never quite as long as the last time. A press while
  *   it rests counts as soon as it's rested. A push of the stick is a fake: the same stir, but
  *   its eyes stay shut.
- * - **Caught:** a goat still moving when any eyes are open goes back to the start. Nobody's
- *   ever out.
+ * - **Caught:** a goat still going when any eyes have been open a moment (`GRACE`, time for the
+ *   phone's word to reach the TV) goes back to the start. A goat that let go during the stir is
+ *   never caught. One that's been caught waits for its button to be let go before it goes again,
+ *   so a thumb still down isn't caught twice. Nobody's ever out.
  * - **The end:** the goats win once a third of them (at least one) have reached the marbles.
  *   At time up the giants do.
  *
- * Two giants each rest about twice as long as one would. No React.
+ * One giant hardly rests between looks; two or more share them, so each rests longer. No React.
  */
 import { LIVE_HZ, liveGame, liveRandom, type LiveSim, type PadInput } from '../kits/live';
 
 export const GIANT_RUN_MS = 60_000;
-/** How far the marbles are, in units, and a goat's top speed, units a second. */
+/** How far the marbles are, in units, and a goat's speed, units a second. */
 export const PATH = 100;
-export const GOAT_RUN = 13;
-/** Seconds a goat takes to stop from its top speed (less from slower), and to reach it. */
-export const SKID = 0.62;
-const START_UP = 0.35;
+export const GOAT_RUN = 6;
+/** Seconds a goat takes to stop once let go, and to get going. */
+export const SKID = 0.12;
+const START_UP = 0.25;
 /** Seconds of stirring before the eyes open, and seconds they're open. */
-export const STIR = 0.6;
+export const STIR = 0.5;
 export const LOOK = 1.7;
-/** Seconds of eyes open before anyone's caught, for the picture to catch up. */
-const GRACE = 0.08;
+/** Seconds of eyes open before anyone's caught: for the picture to reach the room, and a let-go to reach the TV. */
+export const GRACE = 0.15;
 /** Slower than this is standing still. */
 const STILL = 0.6;
 /** Seconds before a caught goat can set off again. */
@@ -56,8 +58,9 @@ export interface Creeper {
   v: number;
   home: boolean;
   caught: number;
-  /** Seconds till it can set off again. */
+  /** Seconds till it can set off again, and whether it's waiting for its button to be let go first. */
   dazed: number;
+  letGo?: boolean;
   /** Where it was last caught, and the step, for the TV. */
   from: number;
   caughtAt: number;
@@ -98,10 +101,11 @@ export const looking = (s: GiantState): boolean => awake(s).some((g) => g.is ===
 
 /**
  * Seconds a giant rests on average, for near even chances (from the test's games): longer when
- * more than a third must get through (2 of 4), since that's harder. Several share the looks, so
- * each rests for all of them and a little more.
+ * more than a third must get through (2 of 4), since that's harder. Letting go in the stir is
+ * always safe, so a giant alone only half a second or so: the goats lose time to every look.
+ * Several share the looks, so each rests for all of them and a little more.
  */
-export const restOf = (goats: number, giants: number): number => Math.min(2.3, 2.02 + 2.6 * (goatsToReach(goats) / Math.max(1, goats) - 1 / 3)) * giants * (1 + 0.08 * (giants - 1));
+export const restOf = (goats: number, giants: number): number => Math.min(2.3, 2.02 + 2.6 * (goatsToReach(goats) / Math.max(1, goats) - 1 / 3)) * (giants > 1 ? 0.46 * giants * (1 + 0.08 * (giants - 1)) : 0.21);
 
 function rest(s: GiantState, g: Giant, share = 1): void {
   g.is = 'rest';
@@ -113,6 +117,7 @@ function sendBack(s: GiantState, g: Creeper): void {
   g.caughtAt = s.t;
   g.x = g.v = 0;
   g.dazed = DAZED;
+  g.letGo = true;
 }
 
 const has = (o: Record<string, number>, k: string) => (Object.hasOwn(o, k) ? o[k]! : 0);
@@ -168,15 +173,16 @@ export const giantSim: LiveSim<GiantState, PadInput, GiantHud> = {
     for (const g of herd(s)) {
       if (g.home) continue;
       g.dazed = Math.max(0, g.dazed - DT);
-      const stick = g.dazed > 0 ? 0 : (input(g.seat)?.x ?? 0);
-      const want = stick < 0.12 ? 0 : Math.min(1, stick) * GOAT_RUN;
+      const held = (input(g.seat)?.x ?? 0) >= 0.12;
+      if (!held) g.letGo = false;
+      const want = g.dazed > 0 || g.letGo || !held ? 0 : GOAT_RUN;
       g.v = want > g.v ? Math.min(want, g.v + (GOAT_RUN / START_UP) * DT) : Math.max(want, g.v - (GOAT_RUN / SKID) * DT);
       g.x += g.v * DT;
       if (g.x >= PATH) {
         Object.assign(g, { x: PATH, v: 0, home: true, homeAt: s.t });
         s.home.push(g.seat);
         s.did.home++;
-      } else if (seen && g.v > STILL) {
+      } else if (seen && (want > 0 || g.v > STILL)) {
         g.caught++;
         sendBack(s, g);
         s.did.caught++;
@@ -239,18 +245,18 @@ export const giant = liveGame<GiantHud>({
   id: 'giant',
   name: 'Sleeping Giant',
   how: 'Goats, creep up and take the marbles, but freeze when the giant looks. Giants, catch them moving.',
-  controls: 'Stick right to creep, let go to stop. Giants, tap Look!',
+  controls: 'Hold to creep, let go to stop. Giants, tap Look!',
   tips: [
-    'The giant always stirs just before its eyes open. Let go right then.',
-    'A goat at a run skids before it stops. Push the stick a little to creep.',
-    'Caught moving? It’s back to the start, but you’re never out.',
+    'The giant always stirs just before its eyes open. Let go right then and you’re safe.',
+    'Hold the button to creep. Let go and you stop at once.',
+    'Caught moving? It’s back to the start, but you’re never out. Let go, then hold again.',
     'Giants: flick the stick to stir without looking. It fools them every time.',
     'The goats win when a third of them reach the marbles. Time’s up? The giants win.',
   ],
   sides: {
     shape: 'few',
     a: { one: 'Giant', many: 'Giants', how: 'Pretend to sleep, then tap Look! to catch goats moving. Flick the stick to fake a stir.' },
-    b: { one: 'Goat', many: 'Goats', how: 'Creep right to the marbles. Let go when the giant stirs: if it sees you move, you start again.' },
+    b: { one: 'Goat', many: 'Goats', how: 'Hold to creep to the marbles. Let go when the giant stirs: if it sees you move, you start again.' },
   },
   min: 3,
   runMs: GIANT_RUN_MS,

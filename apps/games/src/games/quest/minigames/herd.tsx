@@ -1,13 +1,14 @@
 /**
  * Hiding in the Herd's screens (shared/quest/minigames/herd.ts), on the live kit: the TV draws
- * the meadow and says nowhere which goat is whose, until one's splashed. A hunter's phone is a
+ * the meadow and says nowhere which goat is whose, until one's splashed or has been to every
+ * flag (then it glows gold, named: safe). A hunter's phone is a
  * crosshair and a Throw button. A sneak's phone shows which goat is theirs before GO, then
  * about where they are, worked out on the phone from its own stick (`meAt`, `stride`).
  */
 import { Avatar, cn } from '@webecke/ui';
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { LIVE_HZ, type LiveView } from '../../../../shared/quest/kits/live';
-import { ALL_FLAGS, FLAG_R, HERD_H, HERD_W, SPLASH_R, herdSim, lineup, meAt, sneaksNeeded, stride, wayOf, type HerdHud, type HerdState, type Me } from '../../../../shared/quest/minigames/herd';
+import { ALL_FLAGS, FLAG_R, HERD_H, HERD_W, SPLASH_R, herdSim, isDone, lineup, meAt, sneakBonus, sneaksNeeded, stride, wayOf, type HerdHud, type HerdState, type Me } from '../../../../shared/quest/minigames/herd';
 import { screenNow } from '../../../party/clock';
 import { liveScreens, type LiveDraw } from '../kits/live';
 import { playNote } from '../sound';
@@ -73,6 +74,27 @@ function draw(s: HerdState, { ctx: c, w, h, time, rem, p }: LiveDraw) {
     },
   }));
   s.goats.forEach((g, i) => {
+    if (g.hit === null && g.seat !== null && s.sneaks.includes(g.seat) && isDone(s, g.seat)) {
+      // Been to every flag: shown to everyone, glowing, and safe.
+      const seat = g.seat;
+      things.push({
+        y: g.y,
+        draw: () => {
+          c.translate(g.x, g.y);
+          const pulse = still ? 0.5 : (Math.sin(time * 4) + 1) / 2;
+          c.fillStyle = `rgb(255 225 77 / ${0.35 + pulse * 0.25})`;
+          c.strokeStyle = '#ffe14d';
+          c.lineWidth = 0.8;
+          c.beginPath();
+          c.ellipse(0, -3.5, 7.5, 6.5, 0, 0, Math.PI * 2);
+          c.fill();
+          c.stroke();
+          drawGoat(c, g);
+          label(c, `${nameOf(p, seat)} · safe`, 0, g.y < 14 ? 6 : -10, 3.4, '#ffe14d');
+        },
+      });
+      return;
+    }
     if (g.hit === null) {
       things.push({ y: g.y, draw: () => (c.translate(g.x, g.y), drawGoat(c, g)) });
       return;
@@ -129,6 +151,7 @@ function after(s: HerdState) {
     if (e.t === 'splash' && e.sneak) [660, 880, 1175].forEach((f, i) => playNote(f, 0.2, { gain: 0.13, inMs: 60 + i * 90 }));
     if (e.t === 'splash' && !e.sneak) [330, 262, 311, 247].forEach((f, i) => playNote(f, 0.1, { gain: 0.11, inMs: 60 + i * 75 }));
     if (e.t === 'ring') [1047, 1319].forEach((f, i) => playNote(f + e.flag * 90, 0.35, { gain: 0.12, inMs: i * 130 }));
+    if (e.t === 'safe') [784, 988, 1175, 1568].forEach((f, i) => playNote(f, 0.22, { gain: 0.12, inMs: i * 90 }));
   }
 }
 
@@ -140,7 +163,7 @@ const Balloon = ({ className, color }: { className?: string; color: string }) =>
 
 function Over({ v, p }: { v: LiveView<HerdHud>; p: MinigameProps }) {
   const need = sneaksNeeded(v.b.length);
-  const home = v.b.filter((k) => v.hud.got[k] === ALL_FLAGS).length;
+  const safe = v.b.filter((k) => v.hud.got[k] === ALL_FLAGS).length;
   const names = v.b.length <= 8;
   const waiting = useSecondsLeft(Math.max(0, v.goIn));
   return (
@@ -161,9 +184,9 @@ function Over({ v, p }: { v: LiveView<HerdHud>; p: MinigameProps }) {
         ))}
         <span className="h-14 w-0.5 shrink-0 bg-white/30" />
         <span className="flex shrink-0 flex-col items-center" role="status">
-          <span className="text-lg leading-tight font-bold">Finished</span>
+          <span className="text-lg leading-tight font-bold">Safe</span>
           <span className="font-heading text-2xl leading-none font-bold tabular-nums">
-            {home} of {need}
+            {safe} of {need}
           </span>
         </span>
         <div className="flex min-w-0 flex-1 items-center justify-between gap-1">
@@ -182,10 +205,11 @@ function Over({ v, p }: { v: LiveView<HerdHud>; p: MinigameProps }) {
                 </span>
                 {names && <span className="max-w-full truncate text-sm leading-tight font-semibold">{nameOf(p, k)}</span>}
                 {names ? (
-                  <span className="mt-0.5 flex gap-px">
+                  <span className="mt-0.5 flex items-center gap-px">
                     {[0, 1, 2].map((i) => (
                       <FlagMark key={i} i={i} on={!!(got & (1 << i))} className="size-4" />
                     ))}
+                    <span className="font-heading ml-1 text-sm leading-none font-bold tabular-nums">+{sneakBonus(flagsIn(got), !out)}</span>
                   </span>
                 ) : (
                   <span className="font-heading text-base leading-tight font-bold tabular-nums">{flagsIn(got)}/3</span>
@@ -197,7 +221,7 @@ function Over({ v, p }: { v: LiveView<HerdHud>; p: MinigameProps }) {
       </div>
       {(waiting ?? 0) > 3 && (
         <p className="absolute bottom-6 left-1/2 -translate-x-1/2 rounded-full bg-[#1f2430]/85 px-6 py-2 text-2xl font-bold whitespace-nowrap text-white">
-          {need === v.b.length ? `${need === 1 ? 'The sneak has' : `All ${need} sneaks have`}` : `${need} of the ${v.b.length} sneaks have`} to reach all three flags. Find your goat on your phone!
+          {need === v.b.length ? `${need === 1 ? 'The sneak has' : `All ${need} sneaks have`}` : `${need} of the ${v.b.length} sneaks have`} to be safe at all three flags. Find your goat on your phone!
         </p>
       )}
     </>
@@ -262,7 +286,7 @@ function FindMe({ v, you }: { v: LiveView<HerdHud>; you: string }) {
   return (
     <div className="flex flex-col gap-1.5">
       <p className="font-heading text-center text-lg leading-tight font-bold" role="status">
-        {before ? 'Find your goat on the TV!' : got === ALL_FLAGS ? 'All three flags! Stay hidden' : 'You’re about here'}
+        {before ? 'Find your goat on the TV!' : got === ALL_FLAGS ? 'All three flags! You’re safe now' : 'You’re about here'}
       </p>
       <svg viewBox={`0 0 ${HERD_W} ${HERD_H}`} className="w-full rounded-2xl border-2 border-[#1f2430]" style={{ background: '#7fb65a' }} role="img" aria-label={before ? 'The herd, with your goat ringed' : 'The field, with about where your goat is'}>
         {herd.flags.map((f, i) => (
@@ -282,12 +306,13 @@ function FindMe({ v, you }: { v: LiveView<HerdHud>; you: string }) {
           </g>
         )}
       </svg>
-      <p className="flex items-center justify-center gap-3 text-sm font-semibold">
+      <p className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-sm font-semibold">
         {[0, 1, 2].map((i) => (
           <span key={i} className="flex items-center gap-1">
             <FlagMark i={i} on={!!(got & (1 << i))} className="size-5" /> {FLAG_NAMES[i]}
           </span>
         ))}
+        <span className="font-heading tabular-nums">+{sneakBonus(flagsIn(got), true)} if you stay dry</span>
       </p>
     </div>
   );
@@ -321,7 +346,7 @@ const screens = liveScreens<HerdState, HerdHud>({
         color: '#b4530a',
         top: (
           <div className="flex flex-col items-center gap-1 text-center">
-            <p className="font-heading text-lg leading-tight font-bold">Splash the sneaks! Watch who visits the flags</p>
+            <p className="font-heading text-lg leading-tight font-bold">Splash every sneak before they reach all three flags</p>
             <p className="font-heading flex items-center gap-2 text-3xl font-bold tabular-nums" role="status">
               <Balloon className="h-9" color={color} /> {left} <span className="text-muted-foreground text-base font-semibold">{left === 1 ? 'balloon left' : 'balloons left'}</span>
             </p>
@@ -339,7 +364,9 @@ const screens = liveScreens<HerdState, HerdHud>({
       <div className="flex flex-col items-center gap-2 py-8 text-center" role="status">
         <Balloon className="h-20" color="#7fd0ff" />
         <p className="font-heading text-3xl font-bold">Splash! You’re out</p>
-        <p className="text-muted-foreground">{v.hud.got[you] === ALL_FLAGS ? 'You’d been to all three flags, so you still count.' : 'Cheer on the other sneaks, but don’t point at them.'}</p>
+        <p className="text-muted-foreground">
+          {[`No flags, so no marbles of your own this time.`, 'Your flag earns you a marble.', 'Your 2 flags earn you 2 marbles.'][flagsIn(v.hud.got[you] ?? 0)] ?? ''} Cheer on the other sneaks, but don’t point at them.
+        </p>
       </div>
     );
   },

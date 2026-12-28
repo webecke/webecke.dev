@@ -8,9 +8,10 @@
  *   side only shoulder each other aside.
  * - **Off the edge:** a small goat climbs back up a few seconds later, so nobody sits out. A
  *   Billy who falls is out for good.
- * - **The edge** crumbles away a ring at a time (`edgeAt`), after a warning.
- * - **The end:** the goats win when every Billy has fallen. The Billies win if one is still up
- *   at time, or if every goat is off at once.
+ * - **The edge** crumbles away a ring at a time (`edgeAt`), after a warning, and the last
+ *   rings leave Billy little room.
+ * - **The end:** the goats win when every Billy has fallen. The Billies win only if one is
+ *   still up at time. Knocking every goat off at once wins nothing: they climb back up.
  *
  * No React.
  */
@@ -25,7 +26,7 @@ export const CRUMBLE_BY = 5;
 export const CRUMBLE_WARN = 3;
 export const GOAT_R = 3;
 /** Seconds till a goat that fell is back up, and how long nobody can bump it then. */
-export const BACK = 4;
+export const BACK = 3.5;
 export const FRESH = 1;
 /** A press this long before the rest is over still counts, when it is. */
 const EARLY = 0.3;
@@ -35,7 +36,7 @@ const LAST_LOOK = 65;
 const BOUNCE = 0.8;
 
 export const GOAT = { speed: 27, dash: 62, dashFor: 0.24, rest: 1.5, grip: 0.16 };
-export const BILLY = { speed: 20, dash: 50, dashFor: 0.32, rest: 2.1, grip: 0.07 };
+export const BILLY = { speed: 20, dash: 50, dashFor: 0.32, rest: 2.3, grip: 0.07 };
 
 /** A Billy's radius: two are smaller than one. */
 export const billySize = (billies: number): number => (billies > 1 ? 6.5 : 8);
@@ -43,10 +44,17 @@ export const billySize = (billies: number): number => (billies > 1 ? 6.5 : 8);
 /** A Billy's weight in small goats, for how far they fly. */
 const WEIGHT = 9;
 
-/** How much of a small goat's speed a Billy takes when it's rammed: less against a bigger crowd, so he's heavier, for near even chances (from the test's games). */
+/** How much harder than even for the computer's goats Billy is to keep up. */
+const HARDER = 1.1;
+
+/**
+ * How much of a small goat's speed a Billy takes when it's rammed: less against a bigger crowd,
+ * so he's heavier. Set so the test's computer goats win about two games in three: people
+ * playing Billy found him far too easy when it was even for the computer's.
+ */
 export function shoveOn(goats: number, billies: number): number {
   const big = Math.max(1, billies);
-  return ((1.28 / (goats / big) ** 1.19) * (1 + 0.035 * Math.max(0, goats - 7))) / big ** 0.49;
+  return HARDER * ((1.28 / (goats / big) ** 1.19) * (1 + 0.035 * Math.max(0, goats - 7))) / big ** 0.49;
 }
 
 /** The mountaintop's radius `t` seconds in. */
@@ -108,7 +116,7 @@ const seconds = (s: BillyState) => s.at / LIVE_HZ;
 /** Who's won as it stands, or null. */
 function judge(s: BillyState): 'a' | 'b' | null {
   if (billies(s).every((g) => g.off)) return 'b';
-  if (goats(s).every((g) => g.off) || seconds(s) >= BILLY_RUN_MS / 1000) return 'a';
+  if (seconds(s) >= BILLY_RUN_MS / 1000) return 'a';
   return null;
 }
 
@@ -294,11 +302,11 @@ export const billy = liveGame<BillyHud>({
     'Goats who fall climb back up a few seconds later. Billy doesn’t.',
     'Billy, stay near the middle. The edge crumbles as time goes on.',
     'Get between Billy and the middle, then charge.',
-    'Knock every goat off at once and Billy wins right there.',
+    'Billy, the last minute leaves hardly any room. Save a charge for it.',
   ],
   sides: {
     shape: 'few',
-    a: { one: 'Big Billy', many: 'Big Billies', how: 'You’re huge. Stay on the mountain till the minute is up, or knock every goat off at once.' },
+    a: { one: 'Big Billy', many: 'Big Billies', how: 'You’re huge. Stay on the mountain till the minute is up.' },
     b: { one: 'Goat', many: 'Goats', how: 'Charge together and shove Billy over the edge. Fall off and you climb back up.' },
   },
   min: 3,
