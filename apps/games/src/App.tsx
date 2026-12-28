@@ -42,7 +42,7 @@
  *                  /skullking/cards  how every card works;
  *                  /skullking/<CODE>  watch someone's score live
  *         /ember  Emberwild: a new game or the one you're playing;  /ember/play  the game, on this phone
- *         /chalice  Chalice: pick 3D, 4D or 5D and who you play;  /chalice/play  the game, on this phone
+ *         /chalice  Chalice: pick 3D, 4D or 5D chess and who you play;  /chalice/play  the game, on this phone
  *         /pulse  Pulse: pick a song and a level;  /pulse/play/<song>/<level>  play it;
  *                 /pulse/timing  tap along to set your timing
  *         /starslice  Star Slice's levels;  /starslice/<n>  level n;  /starslice/leaderboard  its leaderboard

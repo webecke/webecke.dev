@@ -1,29 +1,32 @@
-// Chalice: the board in 3 to 5 dimensions, the pieces, the endings, the computer player
+// Chalice: real chess on a board of 3 to 5 dimensions, its endings, the computer player
 // (shared/chalice/) and how the board is laid out flat (src/games/chalice/layout.ts).
 import { describe, expect, it } from 'vitest';
 import { bestMove, seeded } from '../shared/chalice/ai';
 import {
-  CHALICE,
+  BISHOP,
   DIMS,
   GARNET,
   GOLD,
-  LEAPER,
+  KING,
+  KNIGHT,
+  PAWN,
+  QUEEN,
   QUIET_LIMIT,
-  SEER,
-  SQUIRE,
-  TOWER,
+  ROOK,
   attacked,
   canUndo,
   captured,
-  chaliceOf,
+  ending,
   geometry,
+  inCheck,
   isGame,
   isLegal,
-  leavesChaliceOpen,
-  movesFor,
+  kingOf,
+  legalMoves,
   newGame,
-  pieceCount,
   play,
+  pseudoMoves,
+  reach,
   resign,
   squareName,
   startBoard,
@@ -33,24 +36,23 @@ import {
   type Game,
   type Side,
 } from '../shared/chalice/rules';
-import { bestLayout, layout, placeOf, stepAlong } from '../src/games/chalice/layout';
+import { bestLayout, layout, orientations, placeOf, stepAlong } from '../src/games/chalice/layout';
 
 const at = (dims: Dims, c: number[]) => c.reduce((sum, v, a) => sum + v * geometry(dims).stride[a]!, 0);
 const empty = (dims: Dims) => new Array<number>(geometry(dims).cells).fill(0);
 const game = (dims: Dims, board: number[], turn: Side = GOLD, extra: Partial<Game> = {}): Game => ({ ...newGame({ dims, opponent: 'friend', you: GOLD, id: 1 }), board, turn, ...extra });
 const sorted = (xs: number[]) => [...xs].sort((a, b) => a - b);
 
-/** Where a piece may go, worked out the slow way from its coordinates. */
-function bruteTargets(dims: Dims, board: number[], from: number): number[] {
+/** Where a piece could go (check aside), worked out the slow way from its coordinates. */
+function bruteReach(dims: Dims, board: number[], from: number): number[] {
   const g = geometry(dims);
   const p = board[from]!;
   const side = Math.sign(p);
   const a = g.coords[from]!;
   const out: number[] = [];
   const clear = (to: number) => {
-    // Every square strictly between on a straight or diagonal line is empty.
-    const b = g.coords[to]!;
-    const d = b.map((v, i) => v - a[i]!);
+    // Every square strictly between, on a straight line, is empty.
+    const d = g.coords[to]!.map((v, i) => v - a[i]!);
     const n = Math.max(...d.map(Math.abs));
     for (let k = 1; k < n; k++) if (board[at(dims, a.map((v, i) => v + (d[i]! / n) * k))] !== 0) return false;
     return true;
@@ -58,210 +60,303 @@ function bruteTargets(dims: Dims, board: number[], from: number): number[] {
   for (let to = 0; to < g.cells; to++) {
     if (to === from) continue;
     const q = board[to]!;
-    if (Math.sign(q) === side) continue;
+    if (q !== 0 && Math.sign(q) === side) continue;
     const d = g.coords[to]!.map((v, i) => v - a[i]!);
-    const moved = d.filter((v) => v !== 0);
-    const sizes = sorted(moved.map(Math.abs));
+    const moved = d.filter((v) => v !== 0).map(Math.abs);
+    const straight = moved.every((v) => v === moved[0]);
     const kind = Math.abs(p);
     let ok = false;
-    if (kind === TOWER) ok = moved.length === 1 && clear(to);
-    else if (kind === SEER) ok = moved.length === 2 && sizes[0] === sizes[1] && clear(to);
-    else if (kind === LEAPER) ok = moved.length === 2 && sizes[0] === 1 && sizes[1] === 2;
-    else if (kind === CHALICE) ok = (moved.length === 1 || moved.length === 2) && sizes.every((s) => s === 1);
-    else if (kind === SQUIRE) {
-      const forward = moved.every((v) => v === side);
-      ok = forward && ((moved.length === 1 && q === 0) || (moved.length === 2 && q !== 0));
+    if (kind === ROOK) ok = moved.length === 1 && clear(to);
+    else if (kind === BISHOP) ok = moved.length === 2 && straight && clear(to);
+    else if (kind === QUEEN) ok = straight && clear(to);
+    else if (kind === KING) ok = moved.every((v) => v === 1);
+    else if (kind === KNIGHT) ok = sorted(moved).join() === '1,2';
+    else if (kind === PAWN) {
+      // One forward direction (not X) moves by one, forwards for this side.
+      const fwd = d.slice(1).filter((v) => v !== 0);
+      const oneForward = fwd.length === 1 && fwd[0] === side;
+      ok = oneForward && ((d[0] === 0 && q === 0) || (Math.abs(d[0]!) === 1 && q !== 0));
     }
     if (ok) out.push(to);
   }
   return out;
 }
 
+/** Whether `side`'s king can be taken, the slow way. */
+function bruteCheck(dims: Dims, board: number[], side: Side): boolean {
+  const k = board.indexOf(KING * side);
+  return board.some((p, i) => p !== 0 && Math.sign(p) === -side && bruteReach(dims, board, i).includes(k));
+}
+
+/** A random position with both kings and a handful of other pieces. */
+function randomBoard(dims: Dims, random: () => number, pieces = 14): number[] {
+  const g = geometry(dims);
+  const b = empty(dims);
+  const put = (p: number) => {
+    for (;;) {
+      const i = Math.floor(random() * g.cells);
+      if (b[i] === 0) return void (b[i] = p);
+    }
+  };
+  put(KING);
+  put(-KING);
+  for (let n = 0; n < pieces; n++) put((random() < 0.5 ? 1 : -1) * (1 + Math.floor(random() * 5)));
+  return b;
+}
+
 describe('the board', () => {
-  it('has 64, 256 and 243 squares, and every square a name', () => {
-    expect(geometry(3).cells).toBe(64);
-    expect(geometry(4).cells).toBe(256);
-    expect(geometry(5).cells).toBe(243);
-    expect(squareName(4, at(4, [1, 0, 3, 2]))).toBe('2·1·4·3');
+  it('has 125, 256 and 1024 squares, and every square a name', () => {
+    expect(DIMS.map((d) => geometry(d).cells)).toEqual([125, 256, 1024]);
+    expect(squareName(4, 0)).toBe('1·1·1·1');
+    expect(squareName(3, 124)).toBe('5·5·5');
+    expect(new Set(Array.from({ length: 1024 }, (_, i) => squareName(5, i))).size).toBe(1024);
   });
 
-  it('sets the sides up as mirror images, with nothing to take on the first move', () => {
-    for (const dims of DIMS) {
+  it('sets 3D up as Raumschach, with bishops where the unicorns stood', () => {
+    const b = startBoard(3);
+    const row = (y: number, z: number) => [0, 1, 2, 3, 4].map((x) => b[at(3, [x, y, z])]);
+    expect(row(0, 0)).toEqual([ROOK, KNIGHT, KING, KNIGHT, ROOK]);
+    expect(row(0, 1)).toEqual([BISHOP, BISHOP, QUEEN, BISHOP, BISHOP]);
+    expect(row(1, 0)).toEqual(Array(5).fill(PAWN));
+    expect(row(1, 1)).toEqual(Array(5).fill(PAWN));
+    expect(row(4, 4)).toEqual([-ROOK, -KNIGHT, -KING, -KNIGHT, -ROOK]);
+    expect(row(4, 3)).toEqual([-BISHOP, -BISHOP, -QUEEN, -BISHOP, -BISHOP]);
+    expect(row(3, 3)).toEqual(Array(5).fill(-PAWN));
+  });
+
+  it('gives 20, 32 and 64 pieces a side as mirror images, kings facing each other', () => {
+    for (const [dims, n] of [
+      [3, 20],
+      [4, 32],
+      [5, 64],
+    ] as const) {
+      const g = geometry(dims);
       const b = startBoard(dims);
-      const pieces = { 3: 8, 4: 16, 5: 16 }[dims];
-      expect(pieceCount(b)).toEqual([pieces, pieces]);
-      for (let i = 0; i < b.length; i++) expect(b[i]).toBe(-b[b.length - 1 - i]! || 0);
-      expect(chaliceOf(b, GOLD)).toBe(0);
-      expect(chaliceOf(b, GARNET)).toBe(b.length - 1);
-      for (const side of [GOLD, GARNET] as const) {
-        const moves = movesFor(dims, b, side);
-        expect(moves.length).toBeGreaterThan(10);
-        expect(moves.filter((m) => b[m.to] !== 0)).toEqual([]);
+      expect(b.filter((p) => p > 0).length).toBe(n);
+      expect(b.filter((p) => p < 0).length).toBe(n);
+      expect(b.filter((p) => p === PAWN).length).toBe(n / 2);
+      for (let i = 0; i < g.cells; i++) {
+        const mirror = at(dims, g.coords[i]!.map((v, a) => (a === 0 ? v : g.side - 1 - v)));
+        expect(b[mirror]).toBe(b[i] ? -b[i]! : 0);
       }
+      expect(g.coords[kingOf(b, GOLD)]![0]).toBe(g.coords[kingOf(b, GARNET)]![0]);
+      expect(b.filter((p) => p === QUEEN).length).toBe(1);
+      // Bishops on both colours.
+      const shades = new Set(b.flatMap((p, i) => (p === BISHOP ? [g.coords[i]!.reduce((s, v) => s + v, 0) % 2] : [])));
+      expect(shades.size).toBe(2);
+    }
+  });
+
+  it('leaves nothing to take on the first move in 4D and 5D, and only defended pawns in 3D', () => {
+    for (const dims of [4, 5] as const) {
+      const b = startBoard(dims);
+      for (const side of [GOLD, GARNET]) expect(pseudoMoves(dims, b, side).filter((m) => b[m.to] !== 0)).toEqual([]);
+    }
+    const b = startBoard(3);
+    for (const m of pseudoMoves(3, b, GOLD).filter((m) => b[m.to] !== 0)) {
+      expect(b[m.to]).toBe(-PAWN);
+      expect(attacked(3, b, m.to, GARNET)).toBe(true);
     }
   });
 });
 
 describe('the pieces', () => {
-  it('move as the rules say, in every dimension, alone on the board', () => {
+  it('move as the rules say in every dimension, checked the slow way', { timeout: 60_000 }, () => {
     for (const dims of DIMS) {
-      const g = geometry(dims);
-      for (const kind of [SQUIRE, LEAPER, SEER, TOWER, CHALICE])
-        for (const side of [GOLD, GARNET] as const)
-          for (let from = 0; from < g.cells; from += 7) {
-            const b = empty(dims);
-            b[from] = kind * side;
-            expect(sorted(targets(dims, b, from)), `${dims}D ${kind} at ${from}`).toEqual(sorted(bruteTargets(dims, b, from)));
-          }
-    }
-  });
-
-  it('are blocked, and take, as the rules say in busy positions', () => {
-    const random = seeded(7);
-    for (const dims of DIMS) {
-      const g = geometry(dims);
-      for (let n = 0; n < 40; n++) {
-        const b = empty(dims);
-        for (let i = 0; i < g.cells; i++) if (random() < 0.3) b[i] = (1 + Math.floor(random() * 5)) * (random() < 0.5 ? 1 : -1);
-        for (let from = 0; from < g.cells; from++) if (b[from]) expect(sorted(targets(dims, b, from))).toEqual(sorted(bruteTargets(dims, b, from)));
+      const random = seeded(dims * 7);
+      for (let n = 0; n < (dims === 5 ? 6 : 20); n++) {
+        const b = randomBoard(dims, random, dims === 5 ? 24 : 14);
+        for (let i = 0; i < b.length; i++) if (b[i]) expect(sorted(reach(dims, b, i)), `${dims}D piece ${b[i]} at ${squareName(dims, i)}`).toEqual(bruteReach(dims, b, i));
       }
     }
   });
 
-  it('a Squire steps away from home and takes along two directions at once', () => {
-    const b = empty(3);
-    const from = at(3, [1, 1, 1]);
-    b[from] = SQUIRE;
-    b[at(3, [2, 1, 1])] = -TOWER; // blocks a step; can't be taken straight ahead
-    b[at(3, [2, 2, 1])] = -SEER; // can be taken
-    b[at(3, [0, 0, 1])] = -LEAPER; // behind: never
-    expect(sorted(targets(3, b, from))).toEqual(sorted([at(3, [1, 2, 1]), at(3, [1, 1, 2]), at(3, [2, 2, 1])]));
+  it('know when a king is in check, and never move into it', { timeout: 60_000 }, () => {
+    for (const dims of DIMS) {
+      const random = seeded(dims * 11);
+      for (let n = 0; n < (dims === 5 ? 2 : 10); n++) {
+        const b = randomBoard(dims, random, dims === 5 ? 12 : 14);
+        for (const side of [GOLD, GARNET]) {
+          expect(inCheck(dims, b, side)).toBe(bruteCheck(dims, b, side));
+          const legal = legalMoves(dims, b, side).map((m) => `${m.from}>${m.to}`);
+          const expected = pseudoMoves(dims, b, side)
+            .filter((m) => {
+              const c = b.slice();
+              c[m.to] = c[m.from]!;
+              c[m.from] = 0;
+              return !bruteCheck(dims, c, side);
+            })
+            .map((m) => `${m.from}>${m.to}`);
+          expect(legal.length).toBe(expected.length);
+          expect(new Set(legal)).toEqual(new Set(expected));
+        }
+      }
+    }
   });
 
-  it('knows what is under attack, and which moves leave the Chalice open', () => {
+  it('a pawn steps forward along any direction but X, and takes one forward and one along X', () => {
     const b = empty(4);
-    b[at(4, [0, 0, 0, 0])] = CHALICE;
-    b[at(4, [0, 0, 0, 3])] = -TOWER;
-    b[at(4, [0, 0, 0, 2])] = SEER; // in the way
-    expect(attacked(4, b, 0, GARNET)).toBe(false);
-    const g = game(4, b);
-    expect(leavesChaliceOpen(g, { from: at(4, [0, 0, 0, 2]), to: at(4, [1, 0, 1, 2]) })).toBe(true);
-    expect(leavesChaliceOpen(g, { from: 0, to: at(4, [1, 0, 0, 0]) })).toBe(false);
+    const p = at(4, [1, 1, 1, 1]);
+    b[p] = PAWN;
+    b[at(4, [0, 0, 0, 0])] = KING;
+    b[at(4, [3, 3, 3, 0])] = -KING;
+    b[at(4, [2, 2, 1, 1])] = -KNIGHT; // takes: forward on Y, one along X
+    b[at(4, [1, 1, 2, 1])] = -ROOK; // blocks the step forward on Z
+    b[at(4, [0, 1, 2, 1])] = GOLD * ROOK; // its own piece: not taken
+    expect(sorted(reach(4, b, p))).toEqual(sorted([at(4, [1, 2, 1, 1]), at(4, [1, 1, 1, 2]), at(4, [2, 2, 1, 1])]));
+  });
+
+  it('a pawn becomes a queen on the row the enemy king starts on, and turns back into a pawn when taken back', () => {
+    const b = empty(3);
+    b[at(3, [0, 3, 4])] = PAWN;
+    b[at(3, [4, 0, 0])] = KING;
+    b[at(3, [4, 2, 2])] = -KING;
+    let g = game(3, b);
+    g = play(g, { from: at(3, [0, 3, 4]), to: at(3, [0, 4, 4]) });
+    expect(g.board[at(3, [0, 4, 4])]).toBe(QUEEN);
+    expect(g.history.at(-1)!.promo).toBe(true);
+    // A pawn at the far end of Y alone isn't there yet.
+    const b2 = empty(3);
+    b2[at(3, [0, 3, 2])] = PAWN;
+    b2[at(3, [4, 0, 0])] = KING;
+    b2[at(3, [4, 2, 4])] = -KING;
+    const g2 = play(game(3, b2), { from: at(3, [0, 3, 2]), to: at(3, [0, 4, 2]) });
+    expect(g2.board[at(3, [0, 4, 2])]).toBe(PAWN);
+    // Taking moves back replays the game from the start.
+    const real = undo(play(newGame({ dims: 3, opponent: 'friend', you: GOLD, id: 2 }), legalMoves(3, startBoard(3), GOLD)[0]!));
+    expect(real.board).toEqual(startBoard(3));
   });
 });
 
+/** A 3D position: Garnet's king in the corner, about to be mated by Gold's queen. */
+function mateBoard() {
+  const b = empty(3);
+  b[at(3, [4, 4, 4])] = KING;
+  b[at(3, [2, 0, 4])] = QUEEN;
+  b[at(3, [0, 1, 4])] = ROOK;
+  b[at(3, [0, 4, 1])] = ROOK;
+  b[at(3, [0, 0, 0])] = -KING;
+  return b;
+}
+
 describe('a game', () => {
   it('plays, refuses illegal moves, and takes moves back', () => {
-    let g = newGame({ dims: 3, opponent: 'friend', you: GOLD, id: 1 });
-    const m = movesFor(3, g.board, GOLD)[0]!;
-    expect(isLegal(g, { from: m.from, to: m.from })).toBe(false);
-    expect(() => play(g, { from: g.board.length - 1, to: 0 })).toThrow();
-    const after = play(g, m);
-    expect(after.turn).toBe(GARNET);
-    expect(after.quiet).toBe(1);
-    expect(canUndo(after)).toBe(true);
-    expect(undo(after)).toEqual(g);
-    // Against the computer, taking back goes back to your turn.
-    g = newGame({ dims: 3, opponent: 'easy', you: GOLD, id: 1 });
-    const two = play(play(g, m), movesFor(3, play(g, m).board, GARNET)[0]!);
-    expect(undo(two)).toEqual(g);
-    expect(canUndo(g)).toBe(false);
+    let g = newGame({ dims: 4, opponent: 'friend', you: GOLD, id: 1 });
+    const first = legalMoves(4, g.board, GOLD)[0]!;
+    expect(isLegal(g, first)).toBe(true);
+    expect(isLegal(g, { from: first.from, to: first.from })).toBe(false);
+    expect(() => play(g, { from: kingOf(g.board, GARNET), to: 0 })).toThrow();
+    g = play(g, first);
+    expect(g.turn).toBe(GARNET);
+    expect(canUndo(g)).toBe(true);
+    const back = undo(g);
+    expect(back.board).toEqual(startBoard(4));
+    expect(back.turn).toBe(GOLD);
+    // Against the computer, taking back goes to your last turn.
+    let vs = newGame({ dims: 4, opponent: 'easy', you: GOLD, id: 1 });
+    vs = play(vs, first);
+    vs = play(vs, legalMoves(4, vs.board, GARNET)[0]!);
+    expect(undo(vs).history).toEqual([]);
   });
 
-  it('is won by taking the Chalice', () => {
+  it('is won by checkmate', () => {
+    const g = play(game(3, mateBoard()), { from: at(3, [2, 0, 4]), to: at(3, [2, 0, 0]) });
+    expect(inCheck(3, g.board, GARNET)).toBe(true);
+    expect(legalMoves(3, g.board, GARNET)).toEqual([]);
+    expect(g.over).toEqual({ winner: GOLD, why: 'checkmate' });
+  });
+
+  it('is drawn by stalemate', () => {
     const b = empty(3);
-    b[0] = CHALICE;
-    b[5] = SQUIRE;
-    b[at(3, [3, 0, 0])] = TOWER;
-    b[at(3, [3, 3, 3])] = -CHALICE;
-    b[at(3, [3, 3, 0])] = -SQUIRE;
-    b[at(3, [0, 3, 3])] = -SQUIRE;
-    const end = play(game(3, b), { from: at(3, [3, 0, 0]), to: at(3, [3, 3, 0]) });
-    expect(end.over).toBeNull();
-    expect(captured(end).garnet).toEqual([SQUIRE]);
-    const b2 = end.board.slice();
-    const won = play(game(3, b2, GOLD), { from: at(3, [3, 3, 0]), to: at(3, [3, 3, 3]) });
-    expect(won.over).toEqual({ winner: GOLD, why: 'chalice' });
+    b[at(3, [4, 4, 4])] = KING;
+    for (const c of [
+      [1, 4, 0],
+      [1, 4, 1],
+      [0, 4, 1],
+      [0, 1, 4],
+    ])
+      b[at(3, c)] = ROOK;
+    b[at(3, [0, 0, 0])] = -KING;
+    const g = game(3, b, GARNET);
+    expect(inCheck(3, b, GARNET)).toBe(false);
+    expect(ending(g)).toEqual({ winner: 0, why: 'stalemate' });
   });
 
-  it('is lost by the side left with only its Chalice', () => {
-    const b = empty(3);
-    b[0] = CHALICE;
-    b[at(3, [0, 3, 0])] = TOWER;
-    b[at(3, [3, 3, 3])] = -CHALICE;
-    b[at(3, [0, 3, 3])] = -SEER;
-    const g = play(game(3, b), { from: at(3, [0, 3, 0]), to: at(3, [0, 3, 3]) });
-    expect(g.over).toEqual({ winner: GOLD, why: 'bare' });
-  });
+  it('is drawn with only the kings, after 50 quiet moves each, and on a third repetition', () => {
+    const b = empty(4);
+    b[at(4, [0, 0, 0, 0])] = KING;
+    b[at(4, [3, 3, 3, 3])] = -KING;
+    expect(ending(game(4, b))).toEqual({ winner: 0, why: 'kings' });
+    b[at(4, [1, 0, 0, 0])] = ROOK;
+    expect(ending(game(4, b))).toBeNull();
+    expect(ending(game(4, b, GOLD, { quiet: QUIET_LIMIT }))).toEqual({ winner: 0, why: 'fifty' });
 
-  it('is lost by the side with no move', () => {
-    // Garnet's Chalice sits in the corner, walled in by its own Squires, which all point
-    // into the corner and can't move either.
-    const b = empty(3);
-    b[at(3, [3, 3, 3])] = CHALICE;
-    b[at(3, [3, 3, 2])] = TOWER;
-    b[0] = -CHALICE;
-    for (const c of geometry(3).steps[0]!) b[c] = -SQUIRE;
-    const g = play(game(3, b), { from: at(3, [3, 3, 2]), to: at(3, [3, 3, 1]) });
-    expect(movesFor(3, g.board, GARNET)).toEqual([]);
-    expect(g.over).toEqual({ winner: GOLD, why: 'stuck' });
-  });
-
-  it('ends after a long quiet spell, the bigger side winning', () => {
-    const b = startBoard(3);
-    b[at(3, [1, 1, 1])] = 0; // Gold is a Squire down
-    const g = game(3, b, GOLD, { quiet: QUIET_LIMIT - 1 });
-    const end = play(g, movesFor(3, b, GOLD).find((m) => b[m.to] === 0)!);
-    expect(end.over).toEqual({ winner: GARNET, why: 'quiet' });
-    const even = play(game(3, startBoard(3), GOLD, { quiet: QUIET_LIMIT - 1 }), movesFor(3, startBoard(3), GOLD)[0]!);
-    expect(even.over).toEqual({ winner: 0, why: 'quiet' });
+    let g = newGame({ dims: 4, opponent: 'friend', you: GOLD, id: 1 });
+    const knight = (side: Side) => legalMoves(4, g.board, side).find((m) => Math.abs(g.board[m.from]!) === KNIGHT)!;
+    const out = [knight(GOLD)];
+    g = play(g, out[0]!);
+    out.push(knight(GARNET));
+    g = play(g, out[1]!);
+    for (let round = 0; round < 2 && !g.over; round++) {
+      g = play(g, { from: out[0]!.to, to: out[0]!.from });
+      g = play(g, { from: out[1]!.to, to: out[1]!.from });
+      if (g.over) break;
+      g = play(g, out[0]!);
+      g = play(g, out[1]!);
+    }
+    expect(g.over).toEqual({ winner: 0, why: 'repetition' });
   });
 
   it('can be resigned', () => {
-    const g = resign(newGame({ dims: 5, opponent: 'hard', you: GARNET, id: 1 }), GARNET);
-    expect(g.over).toEqual({ winner: GOLD, why: 'resigned' });
+    const g = resign(newGame({ dims: 3, opponent: 'friend', you: GOLD, id: 1 }), GOLD);
+    expect(g.over).toEqual({ winner: GARNET, why: 'resigned' });
+  });
+
+  it('counts what has been taken', () => {
+    const b = mateBoard();
+    b[at(3, [2, 0, 2])] = -KNIGHT;
+    const g = play(game(3, b), { from: at(3, [2, 0, 4]), to: at(3, [2, 0, 2]) });
+    expect(captured(g)).toEqual({ gold: [], garnet: [KNIGHT] });
   });
 
   it('reads saved games back, and nothing else', () => {
-    const g = play(newGame({ dims: 4, opponent: 'normal', you: GOLD, id: 9 }), movesFor(4, startBoard(4), GOLD)[3]!);
+    const g = newGame({ dims: 5, opponent: 'hard', you: GARNET, id: 9 });
     expect(isGame(JSON.parse(JSON.stringify(g)))).toBe(true);
     expect(isGame(null)).toBe(false);
-    expect(isGame({ ...g, dims: 6 })).toBe(false);
+    expect(isGame({ ...g, v: 1 })).toBe(false);
     expect(isGame({ ...g, board: g.board.slice(1) })).toBe(false);
-    expect(isGame({ ...g, board: g.board.map((p, i) => (i === 3 ? 9 : p)) })).toBe(false);
-    expect(isGame({ ...g, opponent: 'grandmaster' })).toBe(false);
-    expect(isGame({ ...g, history: [{ from: -1, to: 2, took: 0 }] })).toBe(false);
+    expect(isGame({ ...g, board: g.board.map((p) => (p === KING ? 0 : p)) })).toBe(false);
+    expect(isGame({ ...g, opponent: 'expert' })).toBe(false);
+    expect(isGame({ ...g, history: [{ from: 0, to: 1, took: 0 }] })).toBe(false);
   });
 });
 
 describe('the computer', () => {
-  it('takes a Chalice left open', () => {
-    for (const dims of DIMS) {
-      const g = geometry(dims);
-      const b = startBoard(dims);
-      // Garnet's Chalice wanders onto the far end of the line of Gold's Tower (axis 0),
-      // and the Tower's way is cleared.
-      b[g.cells - 1] = 0;
-      const open = at(dims, g.coords[0]!.map((_, a) => (a === 0 ? g.side - 1 : 0)));
-      b[open] = -CHALICE;
-      for (let v = 2; v < g.side - 1; v++) b[at(dims, g.coords[0]!.map((_, a) => (a === 0 ? v : 0)))] = 0;
-      const tower = at(dims, g.coords[0]!.map((_, a) => (a === 0 ? 1 : 0)));
-      expect(b[tower]).toBe(TOWER);
-      expect(targets(dims, b, tower)).toContain(open);
-      for (const level of ['easy', 'normal', 'hard'] as const) expect(bestMove({ dims, board: b, turn: GOLD }, level, seeded(1))).toEqual({ from: tower, to: open });
-    }
+  it('finds checkmate in one', () => {
+    for (const level of ['normal', 'hard'] as const) expect(bestMove(game(3, mateBoard()), level, seeded(1))).toEqual({ from: at(3, [2, 0, 4]), to: at(3, [2, 0, 0]) });
   });
 
-  it('plays whole games to the end on every board', { timeout: 120_000 }, () => {
+  it('takes a queen left hanging, and only plays legal moves', () => {
+    const b = empty(4);
+    b[at(4, [0, 0, 0, 0])] = KING;
+    b[at(4, [0, 3, 0, 0])] = ROOK;
+    b[at(4, [3, 3, 3, 3])] = -KING;
+    b[at(4, [0, 3, 2, 0])] = -QUEEN;
+    expect(bestMove(game(4, b), 'normal', seeded(2))).toEqual({ from: at(4, [0, 3, 0, 0]), to: at(4, [0, 3, 2, 0]) });
+  });
+
+  it('plays long games legally on every board', { timeout: 120_000 }, () => {
     for (const dims of DIMS) {
       const random = seeded(dims);
       let g = newGame({ dims, opponent: 'easy', you: GOLD, id: 1 });
-      for (let n = 0; n < 600 && !g.over; n++) {
-        const m = bestMove(g, n % 2 ? 'easy' : dims === 3 ? 'normal' : 'easy', random);
+      const plies = { 3: 40, 4: 24, 5: 12 }[dims];
+      for (let n = 0; n < plies && !g.over; n++) {
+        const m = bestMove(g, 'easy', random);
         expect(m).not.toBeNull();
+        expect(targets(dims, g.board, m!.from)).toContain(m!.to);
         g = play(g, m!);
       }
-      expect(g.over, `${dims}D`).not.toBeNull();
+      expect(g.history.length).toBeGreaterThanOrEqual(12);
     }
   });
 });
@@ -269,7 +364,7 @@ describe('the computer', () => {
 describe('the layout', () => {
   it('gives every square its own place, inside the board', () => {
     for (const dims of DIMS)
-      for (const o of ['wide', 'tall'] as const) {
+      for (const o of orientations(dims)) {
         const l = layout(dims, o);
         const seen = new Set<string>();
         for (let i = 0; i < geometry(dims).cells; i++) {
@@ -281,22 +376,30 @@ describe('the layout', () => {
         }
         expect(seen.size).toBe(geometry(dims).cells);
         expect(l.boards.length).toBe(geometry(dims).cells / geometry(dims).side ** 2);
-        expect([...l.across, ...l.down].sort()).toEqual([...Array(dims).keys()]);
+        expect([...l.across, ...l.down, ...(l.wrap ? [l.wrap.axis] : [])].sort()).toEqual([...Array(dims).keys()]);
         expect(placeOf(l, 0)).toEqual({ dir: 'across', level: 0 });
         expect(placeOf(l, 1)).toEqual({ dir: 'down', level: 0 });
       }
   });
 
+  it('puts the 5D blocks two by two when that gives bigger squares', () => {
+    const l = layout(5, 'square');
+    expect(l.blocks.length).toBe(4);
+    expect(placeOf(l, 4)).toEqual({ dir: 'blocks', level: 2 });
+    expect(Math.abs(l.width - l.height)).toBeLessThan(1e-9);
+    expect(bestLayout(5, 800, 700).layout.orientation).toBe('square');
+  });
+
   it('picks the shape that gives the biggest squares', () => {
-    for (const dims of [3, 5] as const) {
-      expect(bestLayout(dims, 1200, 500).layout.orientation).toBe('wide');
-      expect(bestLayout(dims, 360, 700).layout.orientation).toBe('tall');
-    }
+    expect(bestLayout(3, 1200, 500).layout.orientation).toBe('wide');
+    expect(bestLayout(3, 360, 700).layout.orientation).toBe('tall');
+    expect(bestLayout(5, 2400, 400).layout.orientation).toBe('wide');
   });
 
   it('steps along a direction and stops at the edge', () => {
     expect(stepAlong(3, 0, 2, 1)).toBe(at(3, [0, 0, 1]));
     expect(stepAlong(3, 0, 2, -1)).toBe(0);
-    expect(stepAlong(5, at(5, [2, 2, 2, 2, 1]), 4, 1)).toBe(at(5, [2, 2, 2, 2, 2]));
+    expect(stepAlong(5, at(5, [2, 2, 2, 2, 2]), 4, 1)).toBe(at(5, [2, 2, 2, 2, 3]));
+    expect(stepAlong(5, at(5, [2, 2, 2, 2, 3]), 4, 1)).toBe(at(5, [2, 2, 2, 2, 3]));
   });
 });

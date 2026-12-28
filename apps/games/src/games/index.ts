@@ -446,8 +446,8 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
   chalice: {
     slug: 'chalice',
     name: 'Chalice',
-    hook: 'Chess in more dimensions',
-    tagline: 'Chess in 3, 4 or 5 dimensions: one set of rules, with boards inside boards.',
+    hook: 'Real chess in more dimensions',
+    tagline: 'Real chess in 3, 4 or 5 dimensions, starting from 1907’s Raumschach: boards inside boards.',
     Icon: ChaliceIcon,
     players: { min: 1, max: 2, computer: true },
     theme: { name: 'chalice', color: '#3b1f4a' },
