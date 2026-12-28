@@ -263,18 +263,18 @@ function CrochetChoiceButton({
       type="button"
       aria-pressed={pressed}
       onClick={onClick}
-      className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border px-2 text-center text-sm leading-tight font-semibold ${
+      className={`relative inline-flex min-h-11 items-center justify-center rounded-md border px-2 text-center text-sm leading-tight font-semibold whitespace-nowrap ${
         pressed ? 'border-primary bg-primary text-primary-foreground' : 'bg-card text-foreground'
       }`}
     >
-      <span
-        aria-hidden="true"
-        className={`flex size-4 shrink-0 items-center justify-center rounded-sm border ${
-          pressed ? 'border-primary-foreground bg-primary-foreground text-primary' : 'border-muted-foreground bg-background'
-        }`}
-      >
-        {pressed && <Check className="size-3" strokeWidth={3} />}
-      </span>
+      {pressed && (
+        <span
+          aria-hidden="true"
+          className="bg-primary-foreground text-primary absolute top-1 right-1 flex size-3.5 items-center justify-center rounded-full"
+        >
+          <Check className="size-2.5" strokeWidth={3} />
+        </span>
+      )}
       <span>{children}</span>
     </button>
   );
