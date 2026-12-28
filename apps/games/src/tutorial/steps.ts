@@ -880,7 +880,7 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
   chalice: [
     {
       title: 'Boards inside boards',
-      text: 'Each small board runs across and down. Each next direction steps from one small board to the same spot on the next one.',
+      text: 'Each small board runs across and down, like a chessboard. Each next direction steps from one small board to the same spot on the next one.',
       art: 'chalice-1',
     },
     {
@@ -889,13 +889,13 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
       art: 'chalice-2',
     },
     {
-      title: 'One or two directions',
-      text: 'Towers slide along one direction, Seers along two at once, Leapers jump 2 and 1. More dimensions only means more ways to go.',
+      title: 'The real pieces',
+      text: 'Rooks slide along one direction, bishops along two at once, knights jump 2 and 1, and queens go any straight way. More dimensions only means more ways to go.',
       art: 'chalice-3',
     },
     {
-      title: 'Take the Chalice',
-      text: 'Take the enemy Chalice to win. There is no check: a red glow means a Chalice can be taken, so watch yours.',
+      title: 'Checkmate wins',
+      text: 'As in chess, you can\'t leave your king in check. A king in check glows red; trap the other king so it can\'t get out, and you win.',
       art: 'chalice-4',
     },
   ],

@@ -1,6 +1,6 @@
 /**
- * Chalice's pages: the front page (/chalice), where you pick 3D, 4D or 5D and who you
- * play, and the game (/chalice/play): the whole board at once, with what's going on
+ * Chalice's pages: the front page (/chalice), where you pick 3D, 4D or 5D chess and who
+ * you play, and the game (/chalice/play): the whole board at once, with what's going on
  * beside it on a laptop and under it on a phone.
  *
  * The rules are in shared/chalice/rules.ts and the computer's play in shared/chalice/ai.ts.
@@ -21,19 +21,19 @@ import {
   LEVELS,
   LEVEL_INFO,
   QUIET_LIMIT,
-  attacked,
   attackers,
   canUndo,
   captured,
-  chaliceOf,
   geometry,
+  inCheck,
   kindOf,
-  leavesChaliceOpen,
+  kingOf,
   newGame,
   play,
   resign,
   sideName,
   sideOf,
+  reach,
   squareName,
   targets,
   undo,
@@ -78,7 +78,7 @@ export function ChaliceHome() {
             <p className="text-primary text-sm font-semibold tracking-[0.3em] uppercase">Chess, further out</p>
             <h1 className="font-heading text-5xl leading-none font-bold">{NAME}</h1>
             <p className="text-muted-foreground max-w-lg sm:text-lg">
-              A chess game for 3, 4 or 5 dimensions, with one set of rules for all of them. Every move changes one or two directions, so the pieces work the same however many there are. Take the other side's Chalice to win.
+              Real chess in 3, 4 or 5 dimensions: kings, queens, rooks, bishops, knights and pawns, moving by their own rules along more directions. 3D is Raumschach, the space chess first played in 1907. Checkmate the other king to win.
             </p>
           </div>
         </div>
@@ -202,8 +202,8 @@ function HowToPlay() {
   return (
     <div className="text-muted-foreground flex flex-col gap-3">
       <p>
-        The board is drawn as small boards side by side. Inside each, <Axis i={0} /> runs across and <Axis i={1} /> down. The next directions (<Axis i={2} />, <Axis i={3} /> and <Axis i={4} />) step from one small board to the next: the same spot on the
-        board beside it is one square away.
+        The board is drawn as small boards side by side. Inside each, <Axis i={0} /> runs across and <Axis i={1} /> down, as on a chessboard. The next directions (<Axis i={2} />, <Axis i={3} /> and <Axis i={4} />) step from one small board to the next:
+        the same spot on the board beside it is one square away.
       </p>
       <ul className="flex flex-col gap-2">
         {[...KINDS].reverse().map((k) => (
@@ -216,7 +216,12 @@ function HowToPlay() {
         ))}
       </ul>
       <p>
-        Take the enemy Chalice, or every other piece they have, to win. There's no check, so watch for the red glow: it means a Chalice can be taken. After 30 moves each with nothing taken, the side with more pieces wins.
+        Check and checkmate work as in chess: you can't leave your king where it can be taken, and a king in check that can't get out of it loses. No castling and no two-square pawn moves, as in Raumschach. It's a draw with no legal move and no check, with only
+        the kings left, after 50 moves each with no capture or pawn move, or when a position comes round a third time.
+      </p>
+      <p className="text-sm">
+        Where the rules come from: 3D is Raumschach (Ferdinand Maack, 1907), without its unicorn. 4D uses the 4×4×4×4 board of Hyperchess (Joe Joyce) and TessChess (Ben Reiniger). Nobody has written down a 5D game with real pieces, so 5D is the same rules
+        one direction further.
       </p>
     </div>
   );
@@ -246,17 +251,19 @@ function endLine(g: Game): { title: string; detail: string } {
   const over = g.over!;
   const vs = g.opponent !== 'friend';
   const who = (s: Side) => (vs ? (s === g.you ? 'You' : 'The computer') : sideName(s));
-  if (over.winner === 0) return { title: 'A draw', detail: `30 moves each with nothing taken, and the same number of pieces.` };
+  if (over.winner === 0) {
+    const detail = {
+      stalemate: `${who(g.turn)} had no legal move but wasn't in check: stalemate.`,
+      kings: 'Only the two kings are left.',
+      fifty: '50 moves each with no capture or pawn move.',
+      repetition: 'The same position came round a third time.',
+    }[over.why as 'stalemate' | 'kings' | 'fifty' | 'repetition'];
+    return { title: 'A draw', detail: detail ?? '' };
+  }
   const winner = over.winner;
   const loser = (-winner) as Side;
   const title = vs ? (winner === g.you ? 'You win!' : 'The computer wins') : `${sideName(winner)} wins!`;
-  const detail = {
-    chalice: `${who(winner)} took ${vs && loser === g.you ? 'your' : `the ${sideName(loser)}`} Chalice.`,
-    bare: `${who(loser)} had only the Chalice left.`,
-    stuck: `${who(loser)} had no move left.`,
-    quiet: `30 moves each with nothing taken: ${who(winner).toLowerCase()} had more pieces.`,
-    resigned: `${who(loser)} resigned.`,
-  }[over.why];
+  const detail = over.why === 'resigned' ? `${who(loser)} resigned.` : `Checkmate: ${vs && loser === g.you ? 'your' : `the ${sideName(loser)}`} king can't get out of check.`;
   return { title, detail };
 }
 
@@ -310,9 +317,7 @@ function PlayGame({ initial }: { initial: Game }) {
   const fit = bestLayout(g.dims, Math.max(room.w - 8, 50), Math.max(room.h - 8, 50));
   // Zoomed in, the squares fill the width (or are at least 36 pixels), and the board scrolls.
   const zoomed = useMemo(() => {
-    const tall = layoutFor(g.dims, 'tall');
-    const wide = layoutFor(g.dims, 'wide');
-    const l = room.w < 700 ? tall : wide;
+    const l = layoutFor(g.dims, room.w < 700 ? 'tall' : g.dims === 5 ? 'square' : 'wide');
     return { layout: l, cell: Math.max(36, Math.min(56, (room.w - 8) / l.width)) };
   }, [g.dims, room.w]);
   const view = zoom ? zoomed : fit;
@@ -323,13 +328,11 @@ function PlayGame({ initial }: { initial: Game }) {
   const marks = useMemo(() => {
     const m = new Map<number, Mark>();
     if (sel === null || !piece) return m;
-    for (const to of targets(g.dims, g.board, sel)) {
-      const take = g.board[to] !== 0;
-      const risky = mine && leavesChaliceOpen(g, { from: sel, to });
-      m.set(to, take ? (risky ? 'risky-take' : 'take') : risky ? 'risky' : 'move');
-    }
+    // Your piece shows its legal moves; any other piece, everywhere it reaches.
+    const to = sideOf(piece) === g.turn && !g.over ? targets(g.dims, g.board, sel) : reach(g.dims, g.board, sel);
+    for (const t of to) m.set(t, g.board[t] !== 0 ? 'take' : 'move');
     return m;
-  }, [g, sel, piece, mine]);
+  }, [g, sel, piece]);
   const lines = useMemo(() => {
     const m = new Map<number, number>();
     const at = sel ?? null;
@@ -338,17 +341,12 @@ function PlayGame({ initial }: { initial: Game }) {
     return m;
   }, [geo, sel]);
 
-  // A Chalice in danger glows; on your turn, what threatens yours is outlined.
-  const danger = useMemo(() => {
-    if (g.over) return [];
-    return [GOLD, GARNET].filter((s) => {
-      const c = chaliceOf(g.board, s as Side);
-      return c >= 0 && attacked(g.dims, g.board, c, (-s) as Side);
-    }).map((s) => chaliceOf(g.board, s as Side));
-  }, [g]);
-  const myChalice = chaliceOf(g.board, g.turn);
-  const inDanger = yourTurn && danger.includes(myChalice);
-  const threats = useMemo(() => (inDanger ? attackers(g.dims, g.board, myChalice, (-g.turn) as Side) : []), [g, inDanger, myChalice]);
+  // A king in check glows, and the pieces giving check are outlined.
+  const myKing = kingOf(g.board, g.turn);
+  const check = useMemo(() => (g.over && g.over.why !== 'checkmate' ? false : inCheck(g.dims, g.board, g.turn)), [g]);
+  const danger = check ? [myKing] : [];
+  const threats = useMemo(() => (check ? attackers(g.dims, g.board, myKing, (-g.turn) as Side) : []), [g, check, myKing]);
+  const inDanger = check && !g.over;
 
   const tap = useCallback(
     (cell: number) => {
@@ -374,10 +372,18 @@ function PlayGame({ initial }: { initial: Game }) {
     const l = view.layout;
     const level = e.altKey ? 2 : e.shiftKey ? 1 : 0;
     const dir = { ArrowLeft: ['across', -1], ArrowRight: ['across', 1], ArrowUp: ['down', -1], ArrowDown: ['down', 1] }[e.key] as ['across' | 'down', 1 | -1] | undefined;
-    const at = cursor ?? sel ?? Math.max(0, chaliceOf(g.board, g.turn));
+    const at = cursor ?? sel ?? Math.max(0, kingOf(g.board, g.turn));
     if (dir) {
-      const axis = (dir[0] === 'across' ? l.across : l.down)[level];
       e.preventDefault();
+      if (level === 2 && l.wrap) {
+        // Blocks two by two: across steps to the next block, down to the block below.
+        const by = dir[0] === 'across' ? 1 : l.wrap.cols;
+        let c = at;
+        for (let k = 0; k < by; k++) c = stepAlong(g.dims, c, l.wrap.axis, dir[1]);
+        setCursor(geo.coords[c]![l.wrap.axis]! - geo.coords[at]![l.wrap.axis]! === by * dir[1] ? c : at);
+        return;
+      }
+      const axis = (dir[0] === 'across' ? l.across : l.down)[level];
       if (axis !== undefined) setCursor(stepAlong(g.dims, at, axis, dir[1]));
       else setCursor(at);
     } else if (e.key === 'Enter' || e.key === ' ') {
@@ -401,8 +407,8 @@ function PlayGame({ initial }: { initial: Game }) {
   const status = (() => {
     if (g.over) return null;
     if (computerTurn) return thinking ? 'The computer is thinking…' : 'The computer to play';
-    if (computer !== null) return inDanger ? 'Your Chalice can be taken: move it, block, or take the attacker.' : 'Your move';
-    return inDanger ? `${sideName(g.turn)}'s Chalice can be taken!` : `${sideName(g.turn)} to play`;
+    if (computer !== null) return inDanger ? 'Check! Move your king, block, or take the piece giving check.' : 'Your move';
+    return inDanger ? `Check! ${sideName(g.turn)} to play` : `${sideName(g.turn)} to play`;
   })();
 
   const lost = captured(g);
@@ -479,7 +485,7 @@ function PlayGame({ initial }: { initial: Game }) {
           <Taken label="Garnet has taken" pieces={lost.gold} side={GOLD} />
           {g.quiet >= QUIET_LIMIT / 2 && !g.over ? (
             <p className="text-muted-foreground">
-              {Math.ceil((QUIET_LIMIT - g.quiet) / 2)} more moves each with nothing taken, and the side with more pieces wins.
+              {Math.ceil((QUIET_LIMIT - g.quiet) / 2)} more moves each with no capture or pawn move, and it's a draw.
             </p>
           ) : null}
           <p className="text-muted-foreground">
@@ -512,9 +518,6 @@ function SelectedInfo({ g, sel, mine }: { g: Game; sel: number | null; mine: boo
           <p className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 leading-snug">
             <Legend dot>move</Legend>
             <Legend ring>take</Legend>
-            <Legend dot amber>
-              leaves your Chalice open
-            </Legend>
           </p>
         ) : null}
       </div>
@@ -522,8 +525,8 @@ function SelectedInfo({ g, sel, mine }: { g: Game; sel: number | null; mine: boo
   );
 }
 
-function Legend({ dot, ring, amber, children }: { dot?: boolean; ring?: boolean; amber?: boolean; children: ReactNode }) {
-  const color = amber ? '#f59e0b' : 'currentColor';
+function Legend({ dot, ring, children }: { dot?: boolean; ring?: boolean; children: ReactNode }) {
+  const color = 'currentColor';
   return (
     <span className="inline-flex items-center gap-1">
       <svg viewBox="0 0 10 10" className="size-3" aria-hidden>
@@ -573,9 +576,7 @@ function AxisKey({ layout: l }: { layout: Layout }) {
             <span className="rounded px-1 font-bold text-white" style={{ background: a.color }}>
               {a.name}
             </span>
-            <span className="text-muted-foreground">
-              {p.dir === 'across' ? '→' : '↓'} {LEVEL_WORDS[p.level]}
-            </span>
+            <span className="text-muted-foreground">{p.dir === 'blocks' ? '→ from block to block, then the next row' : `${p.dir === 'across' ? '→' : '↓'} ${LEVEL_WORDS[p.level]}`}</span>
           </li>
         );
       })}

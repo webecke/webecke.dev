@@ -3682,7 +3682,7 @@ export const ART: Record<ArtName, () => ReactNode> = {
       {[0, 1, 2].map((b) => (
         <rect key={b} x={24 + b * 70 + 18} y={62} width="18" height="18" fill="none" stroke={AXES[2]!.color} strokeWidth="2.5" />
       ))}
-      <ChalicePiece x={24 + 18 + 9} y={71} kind="tower" />
+      <ChalicePiece x={24 + 18 + 9} y={71} kind="rook" />
       <Arrow x1={52} y1={34} x2={126} y2={34} c={AXES[2]!.color} w={2.5} />
       <Arrow x1={122} y1={34} x2={196} y2={34} c={AXES[2]!.color} w={2.5} />
       <Arrow x1={28} y1={112} x2={74} y2={112} c={AXES[0]!.color} w={2.5} />
@@ -3694,7 +3694,7 @@ export const ART: Record<ArtName, () => ReactNode> = {
   'chalice-2': () => (
     <Scene bg="#2b1636">
       <ChaliceBoard x={70} y={13} n={4} s={31} tint={(c, r) => (r === 1 ? AXES[0]!.color : c === 2 ? AXES[1]!.color : undefined)} />
-      <ChalicePiece x={70 + 2 * 31 + 15.5} y={13 + 31 + 15.5} kind="tower" s={27} />
+      <ChalicePiece x={70 + 2 * 31 + 15.5} y={13 + 31 + 15.5} kind="rook" s={27} />
       {[
         [0, 1],
         [1, 1],
@@ -3704,26 +3704,26 @@ export const ART: Record<ArtName, () => ReactNode> = {
       ].map(([c, r]) => (
         <circle key={`${c},${r}`} cx={70 + c! * 31 + 15.5} cy={13 + r! * 31 + 15.5} r="5" fill="#2b1636" opacity="0.6" />
       ))}
-      <ChalicePiece x={70 + 2 * 31 + 15.5} y={13 + 3 * 31 + 15.5} kind="squire" side={GARNET} s={24} />
+      <ChalicePiece x={70 + 2 * 31 + 15.5} y={13 + 3 * 31 + 15.5} kind="pawn" side={GARNET} s={24} />
       <circle cx={70 + 2 * 31 + 15.5} cy={13 + 3 * 31 + 15.5} r="13" fill="none" stroke="#2b1636" strokeWidth="3" />
       <Tap x={70 + 2 * 31 + 27} y={13 + 31 + 27} />
     </Scene>
   ),
   'chalice-3': () => (
     <Scene bg="#2b1636">
-      {(['tower', 'seer', 'leaper'] as const).map((kind, i) => {
+      {(['rook', 'bishop', 'knight'] as const).map((kind, i) => {
         const x = 18 + i * 74;
         const at = [0, 2];
-        const path: [number, number][] = kind === 'tower' ? [[1, 2], [2, 2]] : kind === 'seer' ? [[1, 1], [2, 0]] : [[2, 1]];
+        const path: [number, number][] = kind === 'rook' ? [[1, 2], [2, 2]] : kind === 'bishop' ? [[1, 1], [2, 0]] : [[2, 1]];
         return (
           <g key={kind}>
-            <ChaliceBoard x={x} y={34} s={20} tint={(c, r) => (path.some(([pc, pr]) => pc === c && pr === r) ? (kind === 'tower' ? AXES[0]!.color : kind === 'seer' ? AXES[3]!.color : AXES[4]!.color) : undefined)} />
+            <ChaliceBoard x={x} y={34} s={20} tint={(c, r) => (path.some(([pc, pr]) => pc === c && pr === r) ? (kind === 'rook' ? AXES[0]!.color : kind === 'bishop' ? AXES[3]!.color : AXES[4]!.color) : undefined)} />
             <ChalicePiece x={x + at[0]! * 20 + 10} y={34 + at[1]! * 20 + 10} kind={kind} s={18} />
             <Label x={x + 30} y={114} size={12}>
-              {kind === 'tower' ? 'Tower' : kind === 'seer' ? 'Seer' : 'Leaper'}
+              {kind === 'rook' ? 'Rook' : kind === 'bishop' ? 'Bishop' : 'Knight'}
             </Label>
             <Label x={x + 30} y={130} size={10} c="#c3a6d3">
-              {kind === 'tower' ? '1 direction' : kind === 'seer' ? '2 at once' : '2 and 1'}
+              {kind === 'rook' ? '1 direction' : kind === 'bishop' ? '2 at once' : '2 and 1'}
             </Label>
           </g>
         );
@@ -3734,11 +3734,11 @@ export const ART: Record<ArtName, () => ReactNode> = {
     <Scene bg="#2b1636">
       <ChaliceBoard x={62} y={20} n={4} s={29} />
       <circle className="tut-pulse" cx={62 + 29 + 14.5} cy={20 + 2 * 29 + 14.5} r="15" fill="#ef4444" opacity="0.5" style={{ transformOrigin: `${62 + 29 + 14.5}px ${20 + 2 * 29 + 14.5}px` }} />
-      <ChalicePiece x={62 + 29 + 14.5} y={20 + 2 * 29 + 14.5} kind="chalice" side={GARNET} s={25} />
+      <ChalicePiece x={62 + 29 + 14.5} y={20 + 2 * 29 + 14.5} kind="king" side={GARNET} s={25} />
       <rect x={62 + 3 * 29 + 2} y={20 + 2 * 29 + 2} width="25" height="25" rx="4" fill="none" stroke="#ef4444" strokeWidth="2.5" />
-      <ChalicePiece x={62 + 3 * 29 + 14.5} y={20 + 2 * 29 + 14.5} kind="tower" s={25} />
-      <Arrow x1={62 + 3 * 29 + 4} y1={20 + 2 * 29 + 4} x2={62 + 2 * 29 - 2} y2={20 + 2 * 29 + 4} c="#f6c443" w={2.5} />
-      <Label x={120} y={12} c="#f6c443" size={11}>Gold takes the Chalice: a win</Label>
+      <ChalicePiece x={62 + 3 * 29 + 14.5} y={20 + 2 * 29 + 14.5} kind="rook" s={25} />
+      <ChalicePiece x={62 + 3 * 29 + 14.5} y={20 + 0 * 29 + 14.5} kind="queen" s={25} />
+      <Label x={120} y={12} c="#f6c443" size={11}>Check: the king glows red</Label>
     </Scene>
   ),
   'pulse-1': () => {

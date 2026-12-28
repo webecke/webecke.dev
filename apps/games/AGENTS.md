@@ -1540,26 +1540,34 @@ floats up, and the other tribes' turns play back on the map (`runComputers` take
 watcher for this), then the next turn drops in. The tests play whole games between
 computer tribes.
 
-**Chalice** (`/chalice`) is chess in 3, 4 or 5 dimensions, with one set of rules for all
-three: every move changes one or two coordinates, so a piece moves the same however many
-directions there are. Boards are 4 a side in 3D and 4D (64 and 256 squares) and 3 a side
-in 5D (243); each side has 8, 16 and 16 pieces in a corner camp, Gold first. Towers slide
-along one direction, Seers along two at once the same distance, Leapers jump 2 and 1,
-the Chalice steps along one or two, and Squires step away from home along one and take
-along two (no promotion). There's no check: you win by taking the enemy Chalice, or when
-they have only the Chalice left or no move; after 30 moves each without a capture the side
-with more pieces wins (equal is a draw). Two people on one phone, or you against the
-computer (easy, normal, hard), saved on the phone after every move. The rules are
-`shared/chalice/rules.ts` and the computer's play `ai.ts` (alpha-beta search with a node
-budget, so hard thinks about half a second on a laptop in 4D and 5D). The page draws the
-board flat as small boards (X across, Y down) placed side by side and in rows for Z and
-W, and in blocks for V (`layout.ts` picks wide or tall, whichever gives bigger squares;
-"Bigger squares" zooms and scrolls). Each direction has a color, and a tapped piece's
-lines light up in them; dots and rings show its moves (amber when the move leaves your
-Chalice open), and a Chalice that can be taken glows red. Keys: arrows move inside a small
-board, with Shift from board to board, with Alt from block to block; Enter picks and moves,
-Escape lets go. The tests check every piece's moves against a slow brute-force version in
-all three dimensions, and play whole games between computers.
+**Chalice** (`/chalice`) is real chess in 3, 4 or 5 dimensions: king, queen, rook,
+bishop, knight and pawns, with check, checkmate and stalemate. 3D is Raumschach (Ferdinand
+Maack, 1907; 5×5×5, 20 pieces a side) with bishops where its unicorns stood; 4D uses the
+4×4×4×4 board of Hyperchess and TessChess (32 pieces a side); 5D, which no one has written
+down with real pieces, carries the same rules to a 4×4×4×4×4 board (1024 squares, 64 a
+side). X runs across; every other direction is forward. Rooks slide along one direction,
+bishops along two at once, queens along any straight line (any number of directions the
+same distance), kings step one square any of those ways, knights jump 2 and 1. Pawns step
+forward along any direction but X and take one forward and one along X (Raumschach's
+rule); no double step, en passant or castling. A pawn on the row the enemy king starts on
+(the far end of every forward direction, as TessChess has it) becomes a queen. Draws:
+stalemate, only kings left, 50 moves each without a capture or pawn move, or a third
+repetition (`seen` keeps position numbers since the last capture or pawn move). Each
+side's camp is the corner where every forward coordinate is 0 or 1 (`ROWS` in
+`shared/chalice/rules.ts` lists the back rows); Garnet mirrors Gold on the forward
+directions only, so the kings face each other. Two people on one phone, or you against the
+computer (easy, normal, hard), saved on the phone after every move; saves from before the
+change (`v: 1`) are dropped. The computer (`ai.ts`) is an alpha-beta search with a node
+budget that lets the king be taken inside the search instead of sorting out check move by
+move; hard thinks about half a second on a laptop. The page draws the board flat as small
+boards (X across, Y down) placed side by side and in rows for Z and W, and in blocks for V
+(`layout.ts` picks wide, tall or, in 5D, blocks two by two, whichever gives bigger squares;
+"Bigger squares" zooms and scrolls). Each direction has a color, and a tapped piece's lines
+light up in them; dots and rings show its legal moves, and a king in check glows red with
+the checking pieces outlined. Keys: arrows move inside a small board, with Shift from board
+to board, with Alt from block to block; Enter picks and moves, Escape lets go. The tests
+check every piece's moves and check against a slow brute-force version in all three
+dimensions, mate, stalemate and the draws, and play games between computers.
 
 **Gambit Grove** (`/gambit`) is a chess teacher, on one phone and offline once loaded. Its
 id and address are `gambit`; its theme is `grove`. Everything thinks with our own engine
@@ -2258,7 +2266,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/questions/` | 36 Questions: the packs (`packs.ts`), the deck maker (`generate.ts`) and a game (`deck.ts`: steps, whose turn, swapping, reading a saved game back). No React |
 | `shared/ember/` | Emberwild: the hex grid (`hex.ts`), the numbers (`data.ts`), the map maker (`map.ts`), the rules (`game.ts`) and the computer tribes (`ai.ts`). No React |
 | `shared/gambit/` | Gambit Grove: the engine (`engine.ts`), the coach (`coach.ts`), the coaches (`bots.ts`), lessons, puzzles and their file, the account save, and the ids the router checks (`names.ts`). No React. `tools/make-gambit-puzzles.ts` makes the puzzles |
-| `shared/chalice/` | Chalice: the board in any of 3 to 5 dimensions, the pieces and the endings (`rules.ts`) and the computer player (`ai.ts`). No React |
+| `shared/chalice/` | Chalice: chess on a board of 3 to 5 dimensions, the pieces, check and the endings (`rules.ts`) and the computer player (`ai.ts`). No React |
 | `shared/starslice/` | Star Slice: the levels (`levels.ts`: the first 12, then more from the level number), the rules (`game.ts`: tossing, gravity, slicing, hearts, winning and losing, on a seed) and its leaderboard's shape (`board.ts`). No React |
 | `shared/beacon/` | Beacon: the gear, slots and loadouts (`gear.ts`), the campaign levels and stars (`campaign.ts`: the first 20, then more from the level number), and the upgrades, shades, waves and the run itself (`rules.ts`: targeting, lenses, abilities, augments, sparks, `autoplay()`), and the save (`save.ts`). No React |
 | `shared/bannerfall/` | Bannerfall: the troops (`troops.ts`), maps (`maps.ts`), rules (`game.ts`), computer players (`ai.ts`), campaign (`campaign.ts`), what it keeps (`save.ts`), Bannerfall in a party room (`activity.ts`: seats, troops, the runner's word and the stream) and what a battle's pages send each other (`online.ts`: asks and snaps). No React |
