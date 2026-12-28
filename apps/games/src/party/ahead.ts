@@ -11,8 +11,8 @@
  * at once, or not at all if it's more than `late` ms past (a page that slept shouldn't play
  * a walk's hops all together).
  */
-import { onScreensHeld, screenPerf, screenTimeout, screensHeld } from '../../party/clock';
-import { engine } from '../../sound';
+import { onScreensHeld, screenPerf, screenTimeout, screensHeld } from './clock';
+import { engine } from '../sound';
 
 /** Woken this long before a sound has to start, for a timer that runs late. */
 export const SLACK_MS = 60;

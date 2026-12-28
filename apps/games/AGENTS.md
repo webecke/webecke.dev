@@ -789,7 +789,7 @@ with the shelf's games going by while none is picked (`.party-marquee` in
   - **Each TV's mute.** On a party TV every game's Sound button is the TV's own switch
     (`games:party:v1:tv-sound`, kept on that device), top right beside full screen on the
     lobby, Quest (its pick step, The Library, the board, minigames and the big moments),
-    Tuned In, Mafia, Rang Riot, Clash of Quips and Undertow. It says "Sound on", "Muted" or
+    Tuned In, Mafia, Rang Riot, Clash of Quips, Undertow, Con Artists, Goat Royale and Bannerfall. It says "Sound on", "Muted" or
     "Click to turn on sound" (`TvSoundButton`). A TV plays at its mute × Volume × the bus,
     each level squared so the sliders feel even, gliding to a change in about a tenth of
     a second. Solo pages play at full with their own switches.
@@ -803,6 +803,14 @@ with the shelf's games going by while none is picked (`.party-marquee` in
     `tests/sound-engine.test.ts` plays them with a fake context. Opening a TV at
     `/party/<CODE>/tv?sounddebug` shows what the browser reports (how long it says sound takes to reach the speakers
     among it), with a **Test beep** straight to the speakers (`src/components/SoundDebug.tsx`).
+  - **The last 5 seconds beep** (`src/party/beeps.ts`, `tests/party-beeps.test.ts`): whenever a
+    party game's TV shows a clock running down, it beeps once a second from 5 to 1, rising;
+    phones never do. A clock in the game's view uses `useTimerBeeps(timeLeft, view, key)` (it
+    holds for a pause and stops if the clock goes early), and one the TV runs itself (Goat
+    Royale's fight, its and Rang Riot's 3, 2, 1) `useSecondBeeps(secs)`. A clock not on the
+    screen (Con Artists's reveal) doesn't beep. Quest adds a warning at 10 and a buzz at 0
+    (Countdown alerts, below), Tuned In ticks through its last 10, and Sol & Nox only counts
+    up. A new party game does the same and adds its line to the test.
   - **Music** plays only on TVs (`useMusic` in `src/music/player.ts`): one song at a time,
     fetched and decoded the first time it's wanted, looping with no gap between its loop
     points, crossfading over 1.5 seconds to the next cue, fading out and in again from the
@@ -1215,7 +1223,7 @@ then marbles: they "won all the marbles".
   not a CSS counter, which Safari leaves on 0 until it's done; one shows its real total until its turn, never a 0. They're set in the map's scene (`moments/scene.tsx`: Goat Mountain
   at dusk, sunset over the Isles, space round the Station). On a map where the Box moves, the board then shows it drifting
   across the water to its new beach or beaming out and into its new room (`Delivery`). Sounds are made on the page (`sound.ts`), on until turned off.
-  **Sounds on time** (`ahead.ts`, `cueLine.ts`, `tests/quest-sound-ahead.test.ts`): a sound whose moment is known
+  **Sounds on time** (`src/party/ahead.ts`, `cueLine.ts`, `tests/quest-sound-ahead.test.ts`): a sound whose moment is known
   (the die landing, each hop, what's at the end of a walk, the wheel's pegs and ding, a payout's marbles, a countdown's
   beeps, Copycat's lights, Stop the Clock's count) is asked for with `inMs` and set on the audio clock a little early. It
   makes up for the delay the browser reports, but never more than 45 ms of it (`outputLead` in `src/soundEngine.ts`): over
@@ -1230,7 +1238,7 @@ then marbles: they "won all the marbles".
   watch games `gameshow`, live ones `arcade`. Tiles Race, Quick Draw, Copycat and Stop the Clock play by ear,
   so they have none and keep the board's song quietly on their intro (`OWN`, where a
   minigame can get a song of its own). `questSoon` loads the next songs early.
-  **Countdown alerts** (`countdown.ts`, `tests/quest-countdown.test.ts`): every clock
+  **Countdown alerts** (`src/party/countdown.ts`, `tests/party-countdown.test.ts`): every clock
   someone's choosing against (rolling, a fork, the Shop, the Box offer, the duel's pick of
   a rival) and the minigames' clocks on the TV (a race's time where it shows one, a watch
   game's answer time; not a speed duel's 3-second move clock) beep

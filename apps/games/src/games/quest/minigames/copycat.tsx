@@ -123,7 +123,7 @@ function Lights({ order, startAt }: { order: number[]; startAt: number }) {
   const now = useNow(true, 40);
   const at = showAt(order, startAt, now);
   // Each light's note, as it comes on (not one already halfway through, for a TV that just joined).
-  // Set ahead, so it's heard with its light (../ahead.ts).
+  // Set ahead, so it's heard with its light (src/party/ahead.ts).
   const pads = order.join();
   useEffect(() => {
     const t = screenNow() - startAt - COPYCAT_LEAD_MS;

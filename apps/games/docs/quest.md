@@ -139,7 +139,7 @@ picked, and opens once the host's Settings fit.
    and what they'd have left) so the room sees the moment. In a team, whoever is rolling decides. It has the
    same 30 seconds as a fork or the Shop, and time's up buys it: Boxes win the game. Then
    you walk on with the steps you had left. Without the marbles, nothing stops you.
-   **Every one of these clocks warns as it runs out** (`src/games/quest/countdown.ts`): the
+   **Every one of these clocks warns as it runs out** (`src/party/countdown.ts`): the
    TV gives a double beep at 10 seconds, a beep each second for the last 5 (each a little
    higher) and a short buzz at 0 if nobody chose; the phone that must choose buzzes at 10
    and at 5 (where phones can, and not with buzzing turned off), and its seconds go red and

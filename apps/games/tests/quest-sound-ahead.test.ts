@@ -1,6 +1,6 @@
 /**
  * Quest's sounds are heard as the picture shows them: set ahead on the audio clock, less the
- * browser's reported delay (src/games/quest/ahead.ts, cueLine.ts, sound.ts), and taken back
+ * browser's reported delay (src/party/ahead.ts, cueLine.ts, sound.ts), and taken back
  * by a pause or a page that goes.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -98,10 +98,10 @@ afterEach(() => {
 async function load() {
   const { engine } = await page('../src/sound');
   engine.context();
-  const { soundAhead } = await page('../src/games/quest/ahead');
+  const { soundAhead } = await page('../src/party/ahead');
   const { CueLine } = await page('../src/games/quest/cueLine');
   const sound = await page('../src/games/quest/sound');
-  return { engine, soundAhead, CueLine, sound, ...(await import('../src/party/clock')), ...(await import('../src/games/quest/countdown')) };
+  return { engine, soundAhead, CueLine, sound, ...(await import('../src/party/clock')), ...(await import('../src/party/countdown')) };
 }
 /** Notes heard (their first frequency) with when, less the start of the test; what was cut before its time isn't. */
 const heard = (t0: number) => started.filter((s) => s.out && !s.out.cut).map((s) => Math.round(s.at - t0));

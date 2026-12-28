@@ -1,7 +1,8 @@
 /**
- * Webecke Quest's countdown alerts: when a clock someone's waiting on reaches 10 seconds,
- * each of its last 5, and 0. The TV beeps for them (`playCountdown` in sound.ts); the phone
- * of whoever must choose buzzes at 10 and 5 (`buzzCountdown` in QuestPages.tsx).
+ * A party game's countdown alerts: when a clock on the TV reaches each of its last 5
+ * seconds (`useTimerBeeps` in beeps.ts), and in Webecke Quest 10 seconds and 0 too
+ * (`playCountdown` in its sound.ts); there the phone of whoever must choose buzzes at 10
+ * and 5 (`buzzCountdown` in QuestPages.tsx).
  *
  * - Each mark sounds once, when the clock passes it: a re-render or a fresh view with the
  *   same deadline doesn't sound it again.
@@ -18,14 +19,14 @@
  * - The choice made, the countdown is gone (`endAt` null) and so are its alerts.
  */
 import { useEffect, useRef } from 'react';
-import { screenNow, screenTimeout } from '../../party/clock';
+import { screenNow, screenTimeout } from './clock';
 
 /** A second a countdown alerts at: 10 (the warning), 5 to 1 (the ticks), 0 (time's up). */
 export type Mark = 10 | 5 | 4 | 3 | 2 | 1 | 0;
 
-/** Every mark, latest last: the TV's set. */
+/** Every mark, latest last: Quest's TV's set. */
 export const MARKS: readonly Mark[] = [10, 5, 4, 3, 2, 1, 0];
-/** The phone's: a buzz at 10 and at 5. */
+/** Quest's phones': a buzz at 10 and at 5. */
 export const PHONE_MARKS: readonly Mark[] = [10, 5];
 
 /** More time left than the least seen by this much is a new countdown, not the same one's clock catching up. */

@@ -16,7 +16,7 @@ import type { PlayerView } from "../../../shared/mafia/online";
 import { screenNow, useScreenNow } from "../../party/clock";
 import { Link } from "../../router";
 import { RoleBadge, TeamBadge } from "./art";
-import { useSoundSwitch } from "../../sound";
+import { onPartyTv, useSoundSwitch } from "../../sound";
 import { TvSoundButton } from "../../components/TvSoundButton";
 import { cue, usePref } from "./sound";
 
@@ -287,7 +287,8 @@ export function Countdown({
         );
   const lastTick = useRef<number | null>(null);
   useEffect(() => {
-    if (secs !== null && secs > 0 && secs <= 5 && lastTick.current !== secs)
+    // A party TV beeps for its clock instead, once however many show it (TvGame.tsx).
+    if (secs !== null && secs > 0 && secs <= 5 && lastTick.current !== secs && !onPartyTv())
       cue("tick");
     lastTick.current = secs;
   }, [secs]);

@@ -117,10 +117,10 @@ import {
 import { Wheel as MomentWheel } from './moments/Wheel';
 import { loadMinigame, minigameIcon, useMinigameScreens } from './minigames/index';
 import { useSecondsLeft, type MinigameProps } from './minigames/types';
-import { soundAhead } from './ahead';
+import { soundAhead } from '../../party/ahead';
 import { playCountdown, useSound, type Cue } from './sound';
 import { TvSoundButton } from '../../components/TvSoundButton';
-import { MARKS, PHONE_MARKS, useCountdownAlerts, type Mark } from './countdown';
+import { MARKS, PHONE_MARKS, useCountdownAlerts, type Mark } from '../../party/countdown';
 import { loadHaptics } from '../waddle/storage';
 import { usePlayback, type Playback } from './usePlayback';
 import { forkSigns, wayLabel } from './ways';

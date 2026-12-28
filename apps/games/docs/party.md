@@ -145,6 +145,8 @@ people can rejoin from the lobby, as a new seat.
   game picked, and during any game, paused too. The sliders send a few times a second
   while they move and once more when let go. A change is saved and goes to every page
   (the room's view has `audio`), but doesn't write the room's row in the database.
+- **A TV beeps for a clock's last 5 seconds**, once a second, in every game that shows one
+  running down (`src/party/beeps.ts`). It's a sound effect, so the levels and mute here apply.
 - **Each TV can mute itself** with its own Sound button (kept on that device), which
   mutes its music and sound effects and nothing on another TV. What a TV plays is: its
   mute × Volume × Music or Sound effects (`src/soundLevels.ts`, each level on a curve).
