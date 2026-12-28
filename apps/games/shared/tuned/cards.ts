@@ -108,7 +108,7 @@ export const CARDS: readonly Card[] = [
   { left: 'Close to home', right: 'Edge of the galaxy' },
   { left: 'Worst spaceship snack', right: 'Best spaceship snack' },
   { left: 'Bad alien pet', right: 'Great alien pet' },
-  { left: 'Would leave Earth for it', right: 'Would stay on Earth for it' },
+  { left: 'Lazy Sunday', right: 'Busy Monday' },
   { left: 'Boring planet', right: 'Planet worth visiting' },
   { left: 'Robot would love it', right: 'Robot would hate it' },
   { left: 'Bad song to wake up to', right: 'Great song to wake up to' },
