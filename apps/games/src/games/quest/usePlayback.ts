@@ -11,7 +11,7 @@
  * `slideMs`. The board draws each hop and slide from `at` (`board/motion.ts`).
  *
  * Each event's sound is set ahead, when what comes next is known, so it's heard as the
- * picture shows it (`CueLine`, ahead.ts): the die's landing, every hop, and what a goat
+ * picture shows it (`CueLine`, src/party/ahead.ts): the die's landing, every hop, and what a goat
  * finds where the walk ends. A hop sounds as the goat starts it.
  *
  * Events from before the page opened aren't played: it starts with every goat where it is.

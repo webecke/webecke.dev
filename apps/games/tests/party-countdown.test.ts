@@ -1,9 +1,9 @@
 /**
- * Quest's countdown alerts (src/games/quest/countdown.ts): the TV's double beep at 10
+ * The party's countdown alerts (src/party/countdown.ts): the TV's double beep at 10
  * seconds, a beep for each of the last 5 and a buzz at 0, and the phone's buzz at 10 and 5.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { alertStep, followCountdown, kindOf, nextMarkIn, PHONE_MARKS, type Mark, type Seen } from '../src/games/quest/countdown';
+import { alertStep, followCountdown, kindOf, nextMarkIn, PHONE_MARKS, type Mark, type Seen } from '../src/party/countdown';
 import { holdScreens, screenNow } from '../src/party/clock';
 
 /** The marks a countdown sounds, looked at every `every` ms from `from` down to `to` ms left. */

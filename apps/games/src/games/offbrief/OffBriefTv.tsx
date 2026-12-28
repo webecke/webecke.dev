@@ -10,6 +10,7 @@ import { PLAY_MS, payRate, quarterName, type AdView, type GameView, type OptionV
 import type { RoomView } from '../../../shared/party/online';
 import { PartyTvSound } from '../../components/TvSoundButton';
 import { Finale } from '../../party/Finale';
+import { useTimerBeeps } from '../../party/beeps';
 import { screenNow } from '../../party/clock';
 import { SketchView } from '../../sketch/SketchView';
 import { useFullscreen } from '../../tv';
@@ -20,6 +21,8 @@ export function OffBriefTv({ g, room, connected, corner }: { g: GameView; room: 
   const full = useFullscreen();
   const left = useTimeLeft(g);
   const { shown, out } = useReveal(g, left);
+  // A reveal has no clock on the screen, so no beeps either.
+  useTimerBeeps(g.phase === 'reveal' || g.phase === 'over' ? null : g.timeLeft, g, `${g.quarter}-${g.phase}-${g.ad?.n ?? 0}`);
   const controls = (
     <span className="flex items-center">
       <PartyTvSound className="text-white hover:bg-white/10 hover:text-white" />

@@ -20,6 +20,7 @@ import { Check, Crosshair, Crown, DoorOpen, Eye, Gavel, Ghost, Landmark, LoaderC
 import { useCallback, useMemo, type CSSProperties, type ReactNode } from 'react';
 import type { DeathCause, GameView, NewsItem, PlayerView } from '../../../shared/mafia/online';
 import { ROLES, SPECIAL_ROLES, specialCount, type RoleId, type Team } from '../../../shared/mafia/roles';
+import { useTimerBeeps } from '../../party/beeps';
 import { useFullscreen } from '../../tv';
 import { RoleBadge, RoleIcon, Scene, TEAM_NAMES, TeamBadge, type SceneTime } from './art';
 import { Curtain, useMoments } from './Curtain';
@@ -40,6 +41,7 @@ export function TvBoard({ g, connected, corner }: { g: GameView | null; connecte
   useAtmosphere(g?.phase);
   useAnnouncer(g, who);
   const moments = useMoments(g);
+  useTimerBeeps(g?.timeLeft ?? null, g, `${g?.day}-${g?.phase}`);
 
   return (
     <>

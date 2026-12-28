@@ -88,7 +88,7 @@ export function Wheel({ wheel }: { wheel: WheelSpin }) {
     void loadMinigame(pick.id).catch(() => {});
   }, [pick.id]);
 
-  // Every click and the ding, set ahead so they're heard as the pegs pass (../ahead.ts).
+  // Every click and the ding, set ahead so they're heard as the pegs pass (src/party/ahead.ts).
   useEffect(() => {
     const t = screenNow() - start;
     if (t >= lands) return;

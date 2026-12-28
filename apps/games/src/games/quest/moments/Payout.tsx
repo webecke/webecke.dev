@@ -4,7 +4,7 @@
  * the first, so the winner lands last, and the "+10" ticks up a marble at a time as they
  * land (payoutPlan.ts says when; the TV's standings tick up from the same plan). People
  * who tied share a step. About 5 seconds, then the standings slide to their new order.
- * Each landing clinks, set ahead so it's heard as the marble lands (../ahead.ts).
+ * Each landing clinks, set ahead so it's heard as the marble lands (src/party/ahead.ts).
  *
  * Beside the TV's standings (`beside`), it keeps clear of the right edge, where they are.
  * A podium too wide for the screen (many people tied) is shrunk to fit.

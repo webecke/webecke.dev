@@ -33,6 +33,7 @@ import {
 import type { ClientMessage as RoomMessage, RoomView } from '../../../shared/party/online';
 import { Finale } from '../../party/Finale';
 import { placesOf } from '../../party/beats';
+import { useTimerBeeps } from '../../party/beeps';
 import { screenNow, useScreenNow } from '../../party/clock';
 import { trackPlay } from '../../plays';
 import { Link } from '../../router';
@@ -640,6 +641,7 @@ export function QuipsTv({ view, room, connected, corner }: { view: unknown; room
   const list = ranked(g.players);
   const crowded = g.players.length > 10;
   const b = g.bout;
+  useTimerBeeps(g.phase === 'over' ? null : g.timeLeft, g, `${g.round}-${g.phase}-${b?.n ?? 0}`);
   const controls = (
     <span className="flex items-center">
       <PartyTvSound className="text-white hover:bg-white/10 hover:text-white" />

@@ -17,7 +17,9 @@ import type { Hud, RoyaleActivityView, RoyaleSettings, Snapshot } from '../../..
 import { GOAT_LOOKS } from '../../../shared/royale-online';
 import type { ClientMessage as RoomMessage, RoomView } from '../../../shared/party/online';
 import { EndGameButton, EndGameIcon, PauseGameIcon } from '../../components/EndGame';
+import { PartyTvSound } from '../../components/TvSoundButton';
 import { Finale } from '../../party/Finale';
+import { useSecondBeeps } from '../../party/beeps';
 import type { StreamPort } from '../../party/stream';
 import { listNames } from '../../party/words';
 import { LEVEL_NAMES, Segmented, placeName } from '../../table/parts';
@@ -38,7 +40,7 @@ function slotNames(v: RoyaleActivityView, room: RoomView): string[] {
 
 /** A board for the shared parts (`GoatChip`) and the finale, from what the lead TV said. */
 function boardOfHud(hud: Hud): Board {
-  return { phase: hud.phase, goats: hud.goats.map((g) => ({ ...g, out: g.lives <= 0 })), places: hud.places, timeLeft: 0 };
+  return { phase: hud.phase, goats: hud.goats.map((g) => ({ ...g, out: g.lives <= 0 })), places: hud.places, timeLeft: 0, count: null };
 }
 
 // ---------- Banner and settings ----------
@@ -333,6 +335,8 @@ export function RoyaleTv({
   }, [run, v.slots, v.settings.bots]);
 
   const board = useBrawl(canvas, run?.brawl ?? null, (i) => pads.current[i] ?? IDLE, names, undefined, !!room.activity?.paused);
+  // The 3, 2, 1, then the fight's clock.
+  useSecondBeeps(board && !over && board.phase !== 'over' ? (board.count ?? board.timeLeft) : null);
 
   // Tell the room what the phones show. A board left from the last brawl never counts as this one's end.
   const hudText = useMemo(() => {
@@ -381,6 +385,12 @@ export function RoyaleTv({
       {fs.on ? <Minimize /> : <Maximize />}
     </Button>
   );
+  const controls = (
+    <span className="flex items-center gap-2">
+      <PartyTvSound className="bg-white/85 text-slate-900 hover:bg-white hover:text-slate-900" />
+      {fullButton}
+    </span>
+  );
   return (
     <div className="relative flex h-svh flex-col overflow-hidden bg-[linear-gradient(180deg,#5aa9e6,#bfe3ff)] text-slate-900">
       {ended && (
@@ -400,7 +410,7 @@ export function RoyaleTv({
             unit: g.kos === 1 ? 'KO' : 'KOs',
           }))}
           corner={corner}
-          controls={fullButton}
+          controls={controls}
           className="bg-[#10243f]/85 backdrop-blur-sm"
         />
       )}
@@ -414,7 +424,7 @@ export function RoyaleTv({
           </span>
         )}
         <span className="rounded-2xl bg-white/85 px-4 py-1">{corner}</span>
-        {fullButton}
+        {controls}
       </div>
       <div className="flex min-h-0 flex-1 gap-[1.5vw] px-[2vw] pb-[2vh]">
         <div className="relative min-w-0 flex-1 overflow-hidden rounded-[2em]">
