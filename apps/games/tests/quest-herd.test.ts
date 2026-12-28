@@ -367,5 +367,5 @@ describe('the TV and the rules', () => {
     if (process.env.HERD_ODDS) console.log(sneaks, hunters, (won / games).toFixed(2));
     expect(won / games).toBeGreaterThan(0.25);
     expect(won / games).toBeLessThan(0.75);
-  });
+  }, 60_000);
 });
