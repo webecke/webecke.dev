@@ -52,6 +52,7 @@
   --sky-mid: #a8574f;
   --sky-low: #f6bd78;
   --orb: #ffe3ab;
+  --cloud: rgb(255 208 160 / 0.32);
   --stars: 0;
 }
 
@@ -76,8 +77,12 @@
     --sky-mid: #3b2d50;
     --sky-low: #6a4a68;
     --orb: #f8edd2;
+    --cloud: rgb(190 170 220 / 0.14);
     --stars: 0.9;
-    --land: brightness(0.55) sepia(0.4) hue-rotate(200deg) saturate(1.1);
+    --rise: -34px;
+    --land: url(#night);
+    --halo: 50px;
+    --mist: 0.45;
   }
 }
 
@@ -99,6 +104,13 @@
 .sky {
   background: linear-gradient(var(--header), var(--sky-mid) 36%, var(--sky-low) 66%);
 }
+/* The sun is setting behind the mountains; the moon is well up. */
+.orb {
+  transform: translateY(var(--rise, 0));
+}
+.halo {
+  r: var(--halo, 92px);
+}
 .land {
   filter: var(--land, none);
 }
@@ -112,6 +124,51 @@
 .lamp {
   animation: lamp 5s ease-in-out infinite alternate;
 }
+.mist {
+  opacity: var(--mist, 1);
+  animation: mist 24s ease-in-out infinite alternate;
+}
+/* Snow, petals and leaves drift down; fireflies wander and blink. */
+.air > * {
+  animation: fall linear infinite;
+}
+.air-summer > * {
+  animation-name: firefly;
+  animation-timing-function: ease-in-out;
+}
+@keyframes mist {
+  to {
+    transform: translateX(40px);
+  }
+}
+@keyframes fall {
+  from {
+    transform: translate(-14px, -60px);
+    opacity: 0;
+  }
+  20%,
+  70% {
+    opacity: 0.85;
+  }
+  to {
+    transform: translate(26px, 110px);
+    opacity: 0;
+  }
+}
+@keyframes firefly {
+  0%,
+  50%,
+  100% {
+    opacity: 0.1;
+  }
+  25%,
+  75% {
+    opacity: 1;
+  }
+  50% {
+    transform: translate(16px, -12px);
+  }
+}
 @keyframes smoke {
   to {
     transform: skewX(-9deg) scaleY(1.08);
@@ -124,7 +181,9 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .smoke,
-  .lamp {
+  .lamp,
+  .mist,
+  .air > * {
     animation: none;
   }
 }

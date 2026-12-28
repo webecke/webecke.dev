@@ -29,7 +29,7 @@ work on each week. **The rule behind everything: the app never says you're behin
 - Everything is **private to each person**. Nothing is shared, not even with family.
 
 **The look is cozy**: dusk colors, paper patches with stitching, Averia Serif Libre for
-headings and for words people wrote themselves. The scene at the top of every page
+headings and for words people wrote themselves. The scene (a cabin under the mountains) at the top of every page
 (`src/components/Scene.tsx`) follows the season and dark mode, and each week that moved a
 theme along is a light in it. Never draw where a light is missing.
 
