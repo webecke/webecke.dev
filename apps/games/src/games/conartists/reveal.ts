@@ -1,11 +1,11 @@
-/** The timing of Off Brief's reveals. No React, so the tests can check it. */
-import type { OptionView } from '../../../shared/offbrief/online';
+/** The timing of Con Artists' reveals. No React, so the tests can check it. */
+import type { OptionView } from '../../../shared/conartists/online';
 
 const FIRST_MS = 900;
 const EACH_MS = 1300;
 
 /**
- * When a reveal shows each brief, in ms from its start, by its place: the made-up ones
+ * When a reveal shows each prompt, in ms from its start, by its place: the made-up ones
  * people fell for, one at a time, then the real one. The ones nobody picked show with the
  * first. The same on every screen, so no phone gives away what the TV is about to say.
  */

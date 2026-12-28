@@ -1,5 +1,5 @@
 /**
- * A drawing, for every game where people draw (Off Brief and Pen Pals). It's saved as the
+ * A drawing, for every game where people draw (Con Artists and Pen Pals). It's saved as the
  * strokes that made it, in order, not as a picture: small, sharp at any size, and it can
  * draw itself again line by line. The pad and the replay are src/sketch/. No React.
  *

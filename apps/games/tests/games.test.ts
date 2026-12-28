@@ -15,7 +15,7 @@ describe('the games', () => {
     expect(gamesOfType('arcade')).toEqual(['dash', 'parry', 'slinger', 'tiles', 'pulse', 'starslice', 'buzzybee', 'beacon', 'gatecrash', 'nightshift', 'puppatch', 'turkeytrot', 'conductor']);
     expect(gamesOfType('turn-based')).toEqual(['chess', 'tack', 'tidepool', 'skyfleet', 'runes', 'orbit', 'heist', 'crowns', 'mahjong', 'connect4', 'filler', 'dots', 'penpals', 'ember', 'chalice', 'gambit', 'lowstar']);
     expect(gamesOfType('brawl')).toEqual(['sumo', 'royale', 'rangriot', 'bannerfall', 'solnox']);
-    expect(gamesOfType('party')).toEqual(['mafia', 'undertow', 'tuned', 'quips', 'offbrief', 'quest']);
+    expect(gamesOfType('party')).toEqual(['mafia', 'undertow', 'tuned', 'quips', 'conartists', 'quest']);
     expect(gamesOfType('talk')).toEqual(['questions', 'twenty']);
     expect(gamesOfType('scores')).toEqual(['skullking']);
     expect(GAME_TYPES.flatMap(gamesOfType).sort()).toEqual([...GAME_IDS].sort());
