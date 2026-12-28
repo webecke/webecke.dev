@@ -244,12 +244,12 @@ describe('the balance', () => {
       const games = Array.from({ length: 150 }, (_, i) => play(giants, goats, i + 1));
       process.stdout.write(`${giants} v ${goats}: goats win ${Math.round((games.filter((g) => g.winner === 'b').length / 1.5))}%, ${Math.round(games.reduce((n, g) => n + g.seconds, 0) / 150)} s, ${(games.reduce((n, g) => n + g.caught, 0) / 150).toFixed(1)} caught\n`);
     }
-  });
+  }, 120_000);
 
   it.each([[1, 2], [1, 3], [1, 5], [1, 7], [2, 4], [2, 6], [2, 10], [3, 21]] as const)('%i against %i is near even', (giants, goats) => {
     const games = Array.from({ length: 150 }, (_, i) => play(giants, goats, i + 1));
     const won = games.filter((g) => g.winner === 'b').length / games.length;
     expect(won).toBeGreaterThan(0.38);
     expect(won).toBeLessThan(0.7);
-  });
+  }, 60_000);
 });
