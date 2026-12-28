@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- A compass whose needle points a little east of north. -->
+  <rect width="512" height="512" fill="#17443f"/>
+  <circle cx="256" cy="256" r="158" fill="none" stroke="#ffffff" stroke-width="24"/>
+  <g transform="rotate(35 256 256)">
+    <path d="M256 128 296 256H216Z" fill="#f2b45c"/>
+    <path d="M256 384 216 256H296Z" fill="#ffffff"/>
+  </g>
+  <circle cx="256" cy="256" r="15" fill="#17443f"/>
+</svg>
