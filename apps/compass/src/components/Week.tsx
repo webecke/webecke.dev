@@ -1,11 +1,12 @@
 /** The front page: the theme, this week's focuses, and whichever way into the week fits. */
-import { Alert, Button, Container, Dialog, cn } from '@webecke/ui';
+import { Alert, Button, Container, Dialog } from '@webecke/ui';
 import { Check, LoaderCircle, Pencil } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { addDays, dayOfWeek, inPlay, weekLabel, weekStart, weeksTouched } from '../../shared/calendar';
-import type { Focus, FocusInput, Journal, Theme } from '../../shared/types';
+import type { Focus, FocusInput, Journal } from '../../shared/types';
 import { useSave, type Change } from '../journal';
 import { EMPTY, filled, FocusFields } from './FocusFields';
+import { Patch, Scene } from './Scene';
 import { Reminder } from './Reminder';
 import { ThemeDialog, ThemeForm } from './ThemeForm';
 
@@ -15,28 +16,6 @@ interface Props {
   change: Change;
   /** Opens the check-in for a week. */
   onCheckIn: (start: string) => void;
-}
-
-/** A compass rose, faint behind the theme's name. */
-const Rose = () => (
-  <svg viewBox="0 0 200 200" aria-hidden className="pointer-events-none absolute -top-10 -right-16 size-72 opacity-10 sm:right-0" fill="currentColor">
-    <path d="M100 0 112 88 100 100 88 88ZM200 100 112 112 100 100 112 88ZM100 200 88 112 100 100 112 112ZM0 100 88 88 100 100 88 112Z" />
-    <circle cx="100" cy="100" r="62" fill="none" stroke="currentColor" strokeWidth="3" />
-  </svg>
-);
-
-function Hero({ themes, label }: { themes: Theme[]; label: string }) {
-  const headline = themes.at(-1);
-  return (
-    <div className="bg-header text-header-foreground relative overflow-hidden">
-      <Rose />
-      <Container wide className="relative py-8 sm:py-12">
-        {themes.length > 1 && <p className="mb-1 opacity-80">{themes.slice(0, -1).map((t) => t.name).join(' › ')}</p>}
-        <h2 className="text-3xl font-bold text-balance break-words sm:text-5xl">{headline?.name ?? 'This week'}</h2>
-        <p className="mt-3 text-sm opacity-80">{label}</p>
-      </Container>
-    </div>
-  );
 }
 
 function FocusList({ focuses, onTouch }: { focuses: Focus[]; onTouch?: (f: Focus) => void }) {
@@ -52,7 +31,7 @@ function FocusList({ focuses, onTouch }: { focuses: Focus[]; onTouch?: (f: Focus
       {main && (
         <div className="flex flex-col gap-3">
           <div>
-            <p className="font-heading text-2xl leading-tight font-semibold break-words sm:text-3xl">{main.body}</p>
+            <p className="font-heading text-3xl leading-tight font-bold break-words sm:text-4xl">{main.body}</p>
             {main.plan && <p className="text-muted-foreground mt-2 text-lg break-words">{main.plan}</p>}
           </div>
           {tap(main)}
@@ -121,19 +100,24 @@ export function WeekPage({ journal, today, change, onCheckIn }: Props) {
   const of = (s: string) => focuses.filter((f) => f.weekStart === s);
   const current = inPlay(themes, today);
   const headline = current.at(-1);
+  const lights = headline ? weeksTouched(headline, themes, focuses) : 0;
   // The shorter theme often leaves these to the longer one.
   const why = current.filter((t) => t.why).at(-1);
   const signs = current.filter((t) => t.signs.length).at(-1)?.signs;
 
   if (!themes.length && !weeks.length && !skipped) {
     return (
-      <Container className="flex flex-col gap-6 py-8 sm:py-12">
-        <div className="flex flex-col gap-2">
-          <h2 className="text-3xl font-bold">Which way are you heading?</h2>
-          <p className="text-muted-foreground text-lg">A theme is a direction, not a target. Pick one for a year, a quarter or a month. You can add the others later, or never.</p>
-        </div>
-        <ThemeForm themes={themes} today={today} change={change} onDone={() => window.scrollTo(0, 0)} cancel={{ label: 'Skip for now', onClick: () => setSkipped(true) }} />
-      </Container>
+      <>
+        <Scene today={today}>
+          <h2 className="text-3xl font-bold text-balance sm:text-5xl">Which way are you heading?</h2>
+        </Scene>
+        <Container className="relative -mt-6 pb-8 sm:-mt-10">
+          <Patch className="flex flex-col gap-7">
+            <p className="text-lg">A theme is a direction, not a target. Pick one for a year, a quarter or a month. You can add the others later, or never.</p>
+            <ThemeForm themes={themes} today={today} change={change} onDone={() => window.scrollTo(0, 0)} cancel={{ label: 'Skip for now', onClick: () => setSkipped(true) }} />
+          </Patch>
+        </Container>
+      </>
     );
   }
 
@@ -144,16 +128,21 @@ export function WeekPage({ journal, today, change, onCheckIn }: Props) {
 
   return (
     <>
-      <Hero themes={current} label={weekLabel(start)} />
-      <Container wide className="grid gap-x-16 gap-y-10 py-8 sm:py-10 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <section aria-label="This week" className="flex min-w-0 flex-col gap-8">
+      <Scene today={today} lights={lights} wide>
+        {current.length > 1 && <p className="mb-1 opacity-85">{current.slice(0, -1).map((t) => t.name).join(' › ')}</p>}
+        <h2 className="text-4xl font-bold text-balance break-words sm:text-6xl">{headline?.name ?? 'This week'}</h2>
+        <p className="mt-2 opacity-85">{weekLabel(start)}</p>
+      </Scene>
+      <Container wide className="relative -mt-6 grid items-start gap-x-12 gap-y-10 pb-8 sm:-mt-10 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <section aria-label="This week">
+          <Patch className="flex flex-col gap-8">
           {week && !week.checkedInAt && (
             <>
               <FocusList focuses={of(start)} onTouch={(f) => void touching.save(() => change('PUT', `/api/focuses/${f.id}`, { touched: !f.touched }))} />
               {touching.error && <Alert variant="destructive">{touching.error}</Alert>}
               <div className="flex flex-wrap gap-2">
                 <Button variant={closing ? 'default' : 'outline'} onClick={() => onCheckIn(start)}>Check in</Button>
-                <Button variant="ghost" onClick={() => setEditing(start)}>
+                <Button variant="ghost" className="px-2 has-[>svg]:px-2" onClick={() => setEditing(start)}>
                   <Pencil /> Change this week
                 </Button>
               </div>
@@ -166,7 +155,7 @@ export function WeekPage({ journal, today, change, onCheckIn }: Props) {
                 <h3 className="flex items-center gap-2 text-xl font-semibold">
                   <Check className="text-primary size-5" aria-hidden /> You’ve checked in
                 </h3>
-                {week.win && <p className="mt-2 text-lg whitespace-pre-line break-words">{week.win}</p>}
+                {week.win && <p className="font-heading mt-2 text-xl whitespace-pre-line break-words">{week.win}</p>}
               </div>
               {nextWeek ? (
                 <div className="flex flex-col gap-4 border-t pt-6">
@@ -185,7 +174,7 @@ export function WeekPage({ journal, today, change, onCheckIn }: Props) {
           {!week && (
             <>
               {lastOpen && (
-                <div className="bg-secondary text-secondary-foreground flex flex-col gap-3 rounded-xl p-4 sm:p-6">
+                <div className="bg-secondary text-secondary-foreground flex flex-col gap-3 rounded-lg p-4 sm:p-6">
                   <p>
                     Last week was about <strong className="break-words">{of(last)[0]?.body}</strong>. Want to look back on it first?
                   </p>
@@ -198,9 +187,10 @@ export function WeekPage({ journal, today, change, onCheckIn }: Props) {
               </div>
             </>
           )}
+          </Patch>
         </section>
 
-        <aside className="flex min-w-0 flex-col gap-8 md:border-l md:pl-10">
+        <aside className="flex min-w-0 flex-col gap-8 px-2 md:pt-20">
           {headline ? (
             <>
               {why && (
@@ -217,7 +207,7 @@ export function WeekPage({ journal, today, change, onCheckIn }: Props) {
                   </ul>
                 </section>
               )}
-              <Touched count={weeksTouched(headline, themes, focuses)} name={headline.name} />
+              <Touched count={lights} name={headline.name}>Each one is a light on the hillside.</Touched>
             </>
           ) : (
             <section className="flex flex-col gap-3">
@@ -249,11 +239,11 @@ export function WeekPage({ journal, today, change, onCheckIn }: Props) {
 }
 
 /** Weeks that moved a theme along: only ever a count of what happened. */
-export function Touched({ count, name, className }: { count: number; name: string; className?: string }) {
+export function Touched({ count, name, children }: { count: number; name: string; children?: ReactNode }) {
   if (!count) return null;
   return (
-    <p className={cn('text-muted-foreground', className)}>
-      <strong className="text-foreground">{count} {count === 1 ? 'week' : 'weeks'}</strong> touched {name}.
+    <p className="text-muted-foreground">
+      <strong className="text-foreground">{count} {count === 1 ? 'week' : 'weeks'}</strong> touched {name}. {children}
     </p>
   );
 }

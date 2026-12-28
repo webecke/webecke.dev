@@ -9,6 +9,7 @@ import { addDays, inPlay, openIn, periodLabel, periodOf, toWrapUp, weekLabel } f
 import { MAX, type CheckInInput, type Decision, type FocusInput, type Journal, type Outcome, type WrapInput } from '../../shared/types';
 import { useSave, type Change } from '../journal';
 import { Choice } from './Choice';
+import { Patch, Scene } from './Scene';
 import { EMPTY, filled, FocusFields } from './FocusFields';
 
 const OUTCOMES = [
@@ -92,7 +93,10 @@ export function CheckIn({ journal, start, today, change, onClose }: { journal: J
   const changing = focuses.filter((f) => answers[f.id]!.decision === 'change');
 
   return (
-    <Container className="py-6 sm:py-10">
+    <>
+      <Scene today={today} />
+      <Container className="relative -mt-6 pb-8 sm:-mt-10">
+      <Patch>
       <form onSubmit={forward} className="flex flex-col gap-8">
         <div>
           <div className="mb-4 flex items-center justify-between gap-2">
@@ -191,6 +195,8 @@ export function CheckIn({ journal, start, today, change, onClose }: { journal: J
           )}
         </div>
       </form>
-    </Container>
+      </Patch>
+      </Container>
+    </>
   );
 }

@@ -5,6 +5,7 @@ import { useId, useState } from 'react';
 import { addDays, moved, periodLabel, periodRange, themesOfWeek, weekLabel, weeksTouched } from '../../shared/calendar';
 import { LEVELS, MAX, type Focus, type Journal, type Theme, type Week } from '../../shared/types';
 import { useSave, type Change } from '../journal';
+import { Patch, Scene } from './Scene';
 import { ThemeDialog, ThemeForm } from './ThemeForm';
 import { Touched } from './Week';
 
@@ -50,9 +51,6 @@ export function ThemesPage({ journal, today, change }: { journal: Journal; today
           </p>
           <h3 className={`font-bold break-words ${LEVEL_SIZE[t.level]}`}>{t.name}</h3>
         </div>
-        {!t.closedOn && t.startedOn <= today && (
-          <Button variant="ghost" className="text-muted-foreground" aria-label={`Finish ${t.name}`} onClick={() => setFinishing(t)}>Finish</Button>
-        )}
         <Button variant="ghost" size="icon" aria-label={`Change ${t.name}`} onClick={() => setEditing(t)}>
           <Pencil />
         </Button>
@@ -63,7 +61,12 @@ export function ThemesPage({ journal, today, change }: { journal: Journal; today
           {t.signs.map((s) => <li key={s}>{s}</li>)}
         </ul>
       )}
-      <Touched count={weeksTouched(t, themes, focuses)} name="this theme" />
+      <div className="flex flex-wrap items-center gap-x-2">
+        <Touched count={weeksTouched(t, themes, focuses)} name="this theme" />
+        {!t.closedOn && t.startedOn <= today && (
+          <Button variant="ghost" className="text-muted-foreground px-1 underline underline-offset-4" aria-label={`Finish ${t.name}`} onClick={() => setFinishing(t)}>Finish it</Button>
+        )}
+      </div>
       {t.learned && (
         <p className="max-w-2xl whitespace-pre-line break-words">
           <strong>What you learned:</strong> {t.learned}
@@ -75,16 +78,23 @@ export function ThemesPage({ journal, today, change }: { journal: Journal; today
   );
 
   return (
-    <Container wide className="flex flex-col gap-10 py-8 sm:py-10">
+    <>
+    <Scene today={today} lights={told.length} wide>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-3xl font-bold">Themes</h2>
-        <Button onClick={() => setAdding(true)}>
+        <h2 className="text-4xl font-bold sm:text-5xl">Themes</h2>
+        <Button className="bg-brand-accent text-brand-accent-foreground hover:bg-brand-accent/90" onClick={() => setAdding(true)}>
           <Plus /> New theme
         </Button>
       </div>
-      {years.length === 0 && <p className="text-muted-foreground">Your themes will collect here, with the wins from each week.</p>}
+    </Scene>
+    <Container wide className="relative -mt-6 flex flex-col gap-8 pb-8 sm:-mt-10">
+      {years.length === 0 && (
+        <Patch>
+          <p className="text-lg">Your themes will collect here, with the wins from each week.</p>
+        </Patch>
+      )}
       {years.map((y) => (
-        <div key={y} className="flex flex-col gap-10">
+        <Patch key={y} className="flex flex-col gap-10">
           {roots.filter((t) => t.period.startsWith(y)).map(block)}
           {loose.some((w) => yearOf(w) === y) && (
             <section className="flex flex-col gap-4">
@@ -92,7 +102,7 @@ export function ThemesPage({ journal, today, change }: { journal: Journal; today
               <Weeks weeks={loose.filter((w) => yearOf(w) === y)} focuses={focuses} />
             </section>
           )}
-        </div>
+        </Patch>
       ))}
       <ThemeDialog open={adding} onClose={() => setAdding(false)} themes={themes} today={today} change={change} />
       <Dialog open={!!editing} onClose={() => setEditing(null)} title="Change this theme">
@@ -102,6 +112,7 @@ export function ThemesPage({ journal, today, change }: { journal: Journal; today
         {finishing && <FinishTheme key={finishing.id} theme={finishing} journal={journal} change={change} onClose={() => setFinishing(null)} />}
       </Dialog>
     </Container>
+    </>
   );
 }
 
@@ -114,7 +125,7 @@ function Weeks({ weeks, focuses }: { weeks: Week[]; focuses: Focus[] }) {
         return (
           <li key={w.start} className="min-w-0 border-t pt-3">
             <p className="text-muted-foreground text-sm">{weekLabel(w.start)}</p>
-            {w.win && <p className="mt-1 font-medium whitespace-pre-line break-words">{w.win}</p>}
+            {w.win && <p className="font-heading mt-1 text-lg whitespace-pre-line break-words">{w.win}</p>}
             {did.length > 0 && <p className="text-muted-foreground mt-1 break-words">{did.map((f) => f.body).join(' · ')}</p>}
             {w.note && <p className="text-muted-foreground mt-1 text-sm whitespace-pre-line break-words">{w.note}</p>}
           </li>

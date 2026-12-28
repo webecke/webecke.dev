@@ -28,6 +28,11 @@ work on each week. **The rule behind everything: the app never says you're behin
   only notification, and it never says anything personal.
 - Everything is **private to each person**. Nothing is shared, not even with family.
 
+**The look is cozy**: dusk colors, paper patches with stitching, Averia Serif Libre for
+headings and for words people wrote themselves. The scene at the top of every page
+(`src/components/Scene.tsx`) follows the season and dark mode, and each week that moved a
+theme along is a light in it. Never draw where a light is missing.
+
 Dates are the person's own: the page sends its date as `x-today`, and the Worker refuses
 one more than a day from UTC.
 

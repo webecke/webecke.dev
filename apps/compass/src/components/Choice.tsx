@@ -13,11 +13,11 @@ export function Choice<T extends string>({ legend, options, value, onChange, hid
   return (
     <fieldset className="min-w-0">
       <legend className={cn('mb-2 text-sm font-medium', hideLegend && 'sr-only')}>{legend}</legend>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-1.5 sm:gap-2">
         {options.map((o) => (
           <label
             key={o.value}
-            className="border-input bg-card has-checked:border-primary has-checked:bg-primary has-checked:text-primary-foreground has-focus-visible:ring-ring/50 flex h-11 cursor-pointer items-center rounded-full border px-4 font-medium transition-colors has-focus-visible:ring-[3px]"
+            className="border-input bg-card has-checked:border-primary has-checked:bg-primary has-checked:text-primary-foreground has-focus-visible:ring-ring/50 flex h-11 cursor-pointer items-center rounded-full border px-3 font-medium whitespace-nowrap sm:px-4 transition-colors has-focus-visible:ring-[3px]"
           >
             <input type="radio" className="sr-only" name={name} checked={value === o.value} onChange={() => onChange(o.value)} />
             {o.label}
