@@ -128,7 +128,7 @@ const BEEPS: Record<ActivityId, [file: string, call: string] | null> = {
   undertow: ['undertow/TvGame.tsx', 'useTimerBeeps('],
   royale: ['royale/RoyaleParty.tsx', 'useSecondBeeps('],
   quips: ['quips/QuipsPages.tsx', 'useTimerBeeps('],
-  offbrief: ['offbrief/OffBriefTv.tsx', 'useTimerBeeps('],
+  conartists: ['conartists/ConArtistsTv.tsx', 'useTimerBeeps('],
   rangriot: ['rangriot/RiotParty.tsx', 'useSecondBeeps('],
   // Its clock only counts up.
   solnox: null,

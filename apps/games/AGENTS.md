@@ -789,7 +789,7 @@ with the shelf's games going by while none is picked (`.party-marquee` in
   - **Each TV's mute.** On a party TV every game's Sound button is the TV's own switch
     (`games:party:v1:tv-sound`, kept on that device), top right beside full screen on the
     lobby, Quest (its pick step, The Library, the board, minigames and the big moments),
-    Tuned In, Mafia, Rang Riot, Clash of Quips, Undertow, Off Brief, Goat Royale and Bannerfall. It says "Sound on", "Muted" or
+    Tuned In, Mafia, Rang Riot, Clash of Quips, Undertow, Con Artists, Goat Royale and Bannerfall. It says "Sound on", "Muted" or
     "Click to turn on sound" (`TvSoundButton`). A TV plays at its mute × Volume × the bus,
     each level squared so the sliders feel even, gliding to a change in about a tenth of
     a second. Solo pages play at full with their own switches.
@@ -808,7 +808,7 @@ with the shelf's games going by while none is picked (`.party-marquee` in
     phones never do. A clock in the game's view uses `useTimerBeeps(timeLeft, view, key)` (it
     holds for a pause and stops if the clock goes early), and one the TV runs itself (Goat
     Royale's fight, its and Rang Riot's 3, 2, 1) `useSecondBeeps(secs)`. A clock not on the
-    screen (Off Brief's reveal) doesn't beep. Quest adds a warning at 10 and a buzz at 0
+    screen (Con Artists's reveal) doesn't beep. Quest adds a warning at 10 and a buzz at 0
     (Countdown alerts, below), Tuned In ticks through its last 10, and Sol & Nox only counts
     up. A new party game does the same and adds its line to the test.
   - **Music** plays only on TVs (`useMusic` in `src/music/player.ts`): one song at a time,
