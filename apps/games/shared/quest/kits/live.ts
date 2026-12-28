@@ -102,6 +102,8 @@ export interface LiveRules<H> {
   hud(a: string[], b: string[]): H;
   /** The TV's hud, checked and cleaned, or null to refuse it. */
   parseHud(raw: unknown, d: { a: string[]; b: string[] }): H | null;
+  /** Marbles of their own for some players, on top of their side's, from the last hud (Hiding in the Herd's flags). */
+  bonus?(hud: H, d: { a: string[]; b: string[] }): Record<string, number>;
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -170,7 +172,7 @@ export function liveGame<H>(g: LiveRules<H>): Minigame<LiveData<H>, never> {
       endsIn: d.phase === 'done' ? 0 : Math.max(0, d.until - looking.now),
     }),
 
-    result: (d) => (d.phase === 'done' && d.winner ? sidePlaces(d, d.winner) : null),
+    result: (d) => (d.phase === 'done' && d.winner ? { ...sidePlaces(d, d.winner), ...(g.bonus && { bonus: g.bonus(d.hud, d) }) } : null),
   };
 }
 

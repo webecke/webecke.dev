@@ -1411,8 +1411,8 @@ function endRound(d: QuestData, ctx: ActivityCtx, result: Result | null): QuestD
   return { ...d, phase: 'payout', until: nowOf(ctx) + PAYOUT_MS, mg: null, payout: { places: ranked, earned, double } };
 }
 
-/** Two sides: every piece on the winning side wins the same, and the other side a little (SIDE_PAYOUT). */
-function paySides(d: QuestData, ctx: ActivityCtx, result: Result & { side?: 'a' | 'b' }, split: Split): QuestData {
+/** Two sides: every piece on the winning side wins the same, and the other side a little (SIDE_PAYOUT), and any marbles its players earned on their own (`bonus`). */
+function paySides(d: QuestData, ctx: ActivityCtx, result: Result & { side?: 'a' | 'b'; bonus?: Record<string, number> }, split: Split): QuestData {
   const double = isDouble(d);
   const { a, b } = d.mg!.sides!;
   const aWon = result.side ? result.side === 'a' : result.winners.some((k) => a.includes(k)) || (!result.winners.some((k) => b.includes(k)) && !b.length);
@@ -1420,7 +1420,8 @@ function paySides(d: QuestData, ctx: ActivityCtx, result: Result & { side?: 'a' 
   // A piece whose people all left mid-minigame gets nothing, like in any other.
   const at = (won: boolean) => d.pieces.flatMap((p, i) => (p.players.length && split.color[i] && (split.color[i] === split.a) === (won === aWon) ? [i] : []));
   const [first, rest] = [at(true), at(false)];
-  const earned = d.pieces.map((_, i) => (first.includes(i) ? (aWon ? pay.a : pay.b) : rest.includes(i) ? pay.lost : 0) * (double ? 2 : 1));
+  const own = (i: number) => d.pieces[i]!.players.reduce((n, k) => n + Math.max(0, Math.min(20, Math.floor(result.bonus?.[k] ?? 0))), 0);
+  const earned = d.pieces.map((_, i) => (first.includes(i) ? (aWon ? pay.a : pay.b) + own(i) : rest.includes(i) ? pay.lost + own(i) : 0) * (double ? 2 : 1));
   const none = d.pieces.flatMap((_, i) => (first.includes(i) || rest.includes(i) ? [] : [i]));
   const pieces = d.pieces.map((p, i) => ({ ...p, marbles: p.marbles + earned[i]!, won: p.won + (first.includes(i) ? 1 : 0) }));
   return { ...d, pieces, phase: 'payout', until: nowOf(ctx) + PAYOUT_MS, mg: null, payout: { places: [first, rest, none].filter((tie) => tie.length), earned, double } };

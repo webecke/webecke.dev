@@ -1,7 +1,8 @@
 /**
  * Big Billy (shared/quest/minigames/billy.ts): its rules, and its balance, played by simple
  * computer players: goats who get behind Billy and charge, and Billies who chase the nearest
- * goat and keep off the edge.
+ * goat and keep off the edge. The goats win about two in three, since people found Billy too
+ * easy when the computer's goats won half.
  */
 import { describe, expect, it } from 'vitest';
 import { LIVE_HZ, liveRandom, type PadInput } from '../shared/quest/kits/live';
@@ -133,7 +134,7 @@ describe('the rules', () => {
     expect(s.did).toMatchObject({ crumbled: true, falls: 1 });
   });
 
-  it('is the goats’ once every Billy’s off, and the Billies’ at time or with every goat off at once', () => {
+  it('is the goats’ once every Billy’s off, and the Billies’ only at time', () => {
     const s = begin(2, 4);
     of(s, 'u0').off = true;
     expect(billySim.winner(s)).toBeNull();
@@ -142,11 +143,13 @@ describe('the rules', () => {
     expect(billySim.winner(s)).toBeNull(); // a moment to see the fall
     run(s, 1);
     expect(billySim.winner(s)).toBe('b');
+    // Every goat off at once wins Billy nothing: they climb back up.
     const t = begin(1, 2);
-    for (const k of ['g0', 'g1']) Object.assign(of(t, k), { off: true, back: k === 'g0' ? 0.5 : BACK });
-    // Decided, even if one climbs back up before it's said.
+    for (const k of ['g0', 'g1']) Object.assign(of(t, k), { off: true, back: BACK });
     run(t, 1.5);
-    expect(billySim.winner(t)).toBe('a');
+    expect(billySim.winner(t)).toBeNull();
+    run(t, BACK);
+    expect(billySim.hud(t).down).toEqual([]);
     const late = begin(1, 2);
     late.at = (BILLY_RUN_MS / 1000) * LIVE_HZ - 1;
     billySim.step(late, () => null);
@@ -205,7 +208,7 @@ describe('the rules', () => {
 describe('the odds', () => {
   const GAMES = 100;
   it.each([[1, 2], [1, 3], [1, 5], [1, 7], [2, 4], [2, 6], [2, 10], [3, 9], [3, 21], [6, 18]])(
-    '%i big against %i small comes out about even, inside a minute',
+    '%i big against %i small goes the goats’ way about two games in three, inside a minute',
     (big, small) => {
       let wins = 0;
       let long = 0;
@@ -216,9 +219,9 @@ describe('the odds', () => {
         expect(r.seconds).toBeLessThanOrEqual(BILLY_RUN_MS / 1000);
       }
       if (process.env.ODDS) process.stdout.write(`${big} v ${small}: goats win ${Math.round((wins / GAMES) * 100)}%, ${Math.round(long / GAMES)}s\n`);
-      // Aimed at 45 to 60; the few games here give or take some.
-      expect(wins / GAMES).toBeGreaterThanOrEqual(0.4);
-      expect(wins / GAMES).toBeLessThanOrEqual(0.65);
+      // Aimed at about 70: people playing goats work together less well than these do, and Billy was far too easy when this was even. The few games here give or take some.
+      expect(wins / GAMES).toBeGreaterThanOrEqual(0.55);
+      expect(wins / GAMES).toBeLessThanOrEqual(0.88);
     },
     60_000,
   );

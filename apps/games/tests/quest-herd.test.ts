@@ -1,12 +1,12 @@
 /**
  * Hiding in the Herd (shared/quest/minigames/herd.ts): the herd and the sneaks in it, flags,
- * balloons, who wins, what's told and what isn't, a TV that takes over, and simple bots that
- * play it at a few sizes to keep the odds about even.
+ * balloons, who wins and the marbles each sneak earns, what's told and what isn't, a TV that
+ * takes over, and simple bots that play it at a few sizes to keep the odds about even.
  */
 import { describe, expect, it } from 'vitest';
 import type { Looking } from '../shared/party/activity';
 import { LIVE_COUNT_MS, LIVE_HZ, liveRandom, type LiveData, type PadInput } from '../shared/quest/kits/live';
-import { ALL_FLAGS, FLAG_R, HERD_H, HERD_RUN_MS, HERD_W, THROW_STEPS, balloonsFor, herd, herdSim, lineup, meAt, sneaksNeeded, stride, wayOf, type HerdHud, type HerdState, type Spot } from '../shared/quest/minigames/herd';
+import { ALL_FLAGS, FLAG_R, HERD_H, HERD_RUN_MS, HERD_W, SAFE_BONUS, THROW_STEPS, balloonsFor, herd, herdSim, isDone, lineup, meAt, sneakBonus, sneaksNeeded, stride, wayOf, type HerdHud, type HerdState, type Spot } from '../shared/quest/minigames/herd';
 
 const names = (n: number, p = 's') => Array.from({ length: n }, (_, i) => `${p}${i + 1}`);
 const fresh = (sneaks: number, hunters = 1, seed = 7) => {
@@ -59,7 +59,8 @@ function botGame(sneaks: number, hunters: number, seed: number): 'a' | 'b' {
       const a = aim.get(h.seat)!;
       if (a.goat < 0 && s.t >= a.next) {
         const bits = (n: number) => (n & 1) + ((n >> 1) & 1) + ((n >> 2) & 1);
-        const live = s.goats.map((g, i) => ({ i, g, v: bits(seen[i]!) + rand() * 0.9 })).filter((x) => x.g.hit === null);
+        // A goat that's glowing gold is a sneak who's safe: no use throwing at it.
+        const live = s.goats.map((g, i) => ({ i, g, v: bits(seen[i]!) + rand() * 0.9 })).filter((x) => x.g.hit === null && !(x.g.seat && isDone(s, x.g.seat)));
         a.goat = live.sort((x, y) => y.v - x.v)[0]?.i ?? -1;
       }
       let pad = { x: 0, y: 0, n: a.n };
@@ -210,40 +211,67 @@ describe('balloons and winning', () => {
     expect(s.hunters[0]!.left).toBe(balloonsFor(3));
   });
 
-  it('is the sneaks’ once enough have been to every flag, a moment after the last rings', () => {
-    const s = herdSim.create(fresh(2), 0);
+  it('shows a sneak who’s been to every flag at once, and no balloon can touch them then', () => {
+    const s = herdSim.create(fresh(3), 0);
+    const g = goatOf(s, 's1');
+    const rung: string[] = [];
     for (const f of s.flags) {
-      for (const k of ['s1', 's2']) Object.assign(goatOf(s, k), f);
+      Object.assign(g, f);
       herdSim.step(s, () => null);
+      rung.push(...s.events.map((e) => e.t));
     }
-    expect(s.reached.s1).toBe(ALL_FLAGS);
-    run(s, 500);
-    expect(herdSim.winner(s)).toBe('b');
-    expect([2, 3, 5, 7, 23].map(sneaksNeeded)).toEqual([2, 2, 4, 5, 16]);
+    // The first two wait to ring; the last rings them all, then and there.
+    expect(rung.filter((t) => t === 'safe')).toHaveLength(1);
+    expect(herdSim.hud(s).got.s1).toBe(ALL_FLAGS);
+    Object.assign(s.hunters[0]!, { x: g.x, y: g.y - 3 });
+    s.goats.forEach((o) => o !== g && Object.assign(o, { x: 5, y: 80, to: { x: 5, y: 80 }, wait: 999, going: false }));
+    throwOnce(s, 'h1');
+    expect(herdSim.hud(s).out).toEqual([]);
+    expect(s.events.map((e) => e.t)).toContain('miss');
   });
 
-  it('is the hunters’ once too few sneaks are left, though one who’d reached them all still counts', () => {
-    const s = herdSim.create(fresh(2), 0);
-    s.reached.s1 = s.reached.s2 = ALL_FLAGS;
-    s.ringing.push({ seat: 's1', flag: 0, at: 300 });
-    for (const g of s.goats) if (g.seat) g.hit = 0;
-    herdSim.step(s, () => null);
+  it('goes on till every sneak is splashed or safe, then is the sneaks’ if two in three are safe', () => {
+    expect([2, 3, 5, 7, 23].map(sneaksNeeded)).toEqual([2, 2, 4, 5, 16]);
+    const s = herdSim.create(fresh(3), 0);
+    s.reached.s1 = s.reached.s2 = s.got.s1 = s.got.s2 = ALL_FLAGS;
+    run(s, 300);
     expect(s.over).toBeNull();
+    goatOf(s, 's3').hit = s.t;
+    run(s, 200);
+    expect(herdSim.winner(s)).toBe('b');
+  });
+
+  it('is the hunters’ when every sneak is splashed, or too few are safe once the rest are', () => {
     const x = herdSim.create(fresh(2), 0);
     for (const g of x.goats) if (g.seat) g.hit = 0;
     run(x, 200);
     expect(herdSim.winner(x)).toBe('a');
+    const y = herdSim.create(fresh(3), 0);
+    y.reached.s1 = y.got.s1 = ALL_FLAGS;
+    for (const k of ['s2', 's3']) goatOf(y, k).hit = 0;
+    run(y, 200);
+    expect(herdSim.winner(y)).toBe('a');
   });
 
-  it('is the sneaks’ when the hunters run out of balloons, and the hunters’ at time up', () => {
+  it('plays on when the hunters run out of balloons, and is the hunters’ at time up', () => {
     const s = herdSim.create(fresh(3), 0);
     s.hunters[0]!.left = 0;
     run(s, 200);
-    expect(herdSim.winner(s)).toBe('b');
+    expect(herdSim.winner(s)).toBeNull();
     const x = herdSim.create(fresh(3), 0);
     run(x, 100_000);
     expect(herdSim.winner(x)).toBe('a');
     expect((x.t * 1000) / LIVE_HZ).toBe(HERD_RUN_MS);
+  });
+
+  it('gives each sneak a marble a flag, and two more for staying dry', () => {
+    expect([sneakBonus(0, false), sneakBonus(2, false), sneakBonus(3, true)]).toEqual([0, 2, 3 + SAFE_BONUS]);
+    const ctx = { now: new Date(0), rand: () => 0.5 };
+    const d = herd.start(['h1', 's1', 's2', 's3'].map((key) => ({ key, name: key, picture: null })), ctx, { shape: 'few', a: ['h1'], b: ['s1', 's2', 's3'] }) as LiveData<HerdHud>;
+    const hud: HerdHud = { ...d.hud, out: ['s2'], got: { s1: ALL_FLAGS, s2: 3, s3: 1 } };
+    const over = herd.runner!(d, { t: 'over', winner: 'b', hud }, { ...ctx, now: new Date(LIVE_COUNT_MS + 50_000) }) as { data: LiveData<HerdHud> };
+    const done = herd.timeout(over.data, { ...ctx, now: new Date(LIVE_COUNT_MS + 70_000) })!;
+    expect(herd.result(done)).toMatchObject({ side: 'b', bonus: { s1: 3 + SAFE_BONUS, s2: 2, s3: 1 + SAFE_BONUS } });
   });
 
   it('gives a hunter who leaves’ balloons to the other, and stops counting a sneak who leaves', () => {
@@ -333,7 +361,7 @@ describe('the TV and the rules', () => {
     [4, 2],
     [6, 2],
   ])('is about even between simple bots: %i sneaks, %i hunter(s)', (sneaks, hunters) => {
-    const games = 60;
+    const games = 150;
     let won = 0;
     for (let i = 0; i < games; i++) if (botGame(sneaks, hunters, 1000 + i * 17) === 'b') won++;
     if (process.env.HERD_ODDS) console.log(sneaks, hunters, (won / games).toFixed(2));
