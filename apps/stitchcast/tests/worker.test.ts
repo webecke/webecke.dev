@@ -212,4 +212,98 @@ describe('StitchCast', () => {
     const { status } = await call(SAM, 'GET', '/api/nope');
     expect(status).toBe(404);
   });
+
+  it('marks earlier waiting days crocheted when a later day is marked crocheted', async () => {
+    const created = await createBlanket();
+    const id = created.project.id;
+    for (const [entryDate, crocheted] of [
+      ['2026-01-01', false],
+      ['2026-01-02', false],
+      ['2026-01-03', false],
+    ] as const) {
+      const logged = await call(SAM, 'POST', `/api/projects/${id}/entries`, { entryDate, highTemp: 40, crocheted });
+      expect(logged.status).toBe(201);
+    }
+    const later = (await call(SAM, 'GET', `/api/projects/${id}`)).body.entries.find((e: { entryDate: string }) => e.entryDate === '2026-01-03');
+    const patched = await call(ALEX, 'PATCH', `/api/projects/${id}/entries/${later.id}`, { crocheted: true });
+    expect(patched.status).toBe(200);
+    expect(patched.body.entries.map((e: { entryDate: string; crocheted: boolean }) => [e.entryDate, e.crocheted])).toEqual([
+      ['2026-01-01', true],
+      ['2026-01-02', true],
+      ['2026-01-03', true],
+    ]);
+
+    const again = await createBlanket(SAM, 'Second blanket');
+    const sid = again.project.id;
+    await call(SAM, 'POST', `/api/projects/${sid}/entries`, { entryDate: '2026-02-01', highTemp: 41, crocheted: false });
+    await call(SAM, 'POST', `/api/projects/${sid}/entries`, { entryDate: '2026-02-02', highTemp: 42, crocheted: false });
+    const second = (await call(SAM, 'GET', `/api/projects/${sid}`)).body.entries.find((e: { entryDate: string }) => e.entryDate === '2026-02-02');
+    const put = await call(SAM, 'PUT', `/api/projects/${sid}/entries/${second.id}`, {
+      entryDate: '2026-02-02',
+      highTemp: 42,
+      rowsCount: 1,
+      crocheted: true,
+    });
+    expect(put.status).toBe(200);
+    expect(put.body.entries.map((e: { crocheted: boolean }) => e.crocheted)).toEqual([true, true]);
+  });
+
+  it('marks later crocheted days as needing crochet when an earlier day is marked not crocheted', async () => {
+    const created = await createBlanket();
+    const id = created.project.id;
+    for (const entryDate of ['2026-01-01', '2026-01-02', '2026-01-03']) {
+      const logged = await call(SAM, 'POST', `/api/projects/${id}/entries`, { entryDate, highTemp: 50, crocheted: true });
+      expect(logged.status).toBe(201);
+    }
+    const earlier = (await call(SAM, 'GET', `/api/projects/${id}`)).body.entries.find((e: { entryDate: string }) => e.entryDate === '2026-01-01');
+    const patched = await call(ALEX, 'PATCH', `/api/projects/${id}/entries/${earlier.id}`, { crocheted: false });
+    expect(patched.status).toBe(200);
+    expect(patched.body.entries.map((e: { entryDate: string; crocheted: boolean }) => [e.entryDate, e.crocheted])).toEqual([
+      ['2026-01-01', false],
+      ['2026-01-02', false],
+      ['2026-01-03', false],
+    ]);
+
+    const other = await createBlanket(SAM, 'Put blanket');
+    const oid = other.project.id;
+    for (const entryDate of ['2026-03-01', '2026-03-02', '2026-03-03']) {
+      await call(SAM, 'POST', `/api/projects/${oid}/entries`, { entryDate, highTemp: 55, crocheted: true });
+    }
+    const middle = (await call(SAM, 'GET', `/api/projects/${oid}`)).body.entries.find((e: { entryDate: string }) => e.entryDate === '2026-03-02');
+    const put = await call(SAM, 'PUT', `/api/projects/${oid}/entries/${middle.id}`, {
+      entryDate: '2026-03-02',
+      highTemp: 55,
+      rowsCount: 1,
+      crocheted: false,
+    });
+    expect(put.status).toBe(200);
+    expect(put.body.entries.map((e: { entryDate: string; crocheted: boolean }) => [e.entryDate, e.crocheted])).toEqual([
+      ['2026-03-01', true],
+      ['2026-03-02', false],
+      ['2026-03-03', false],
+    ]);
+  });
+
+  it('keeps crocheted days in order when a new day is logged', async () => {
+    const created = await createBlanket();
+    const id = created.project.id;
+    await call(SAM, 'POST', `/api/projects/${id}/entries`, { entryDate: '2026-01-01', highTemp: 36, crocheted: false });
+    await call(SAM, 'POST', `/api/projects/${id}/entries`, { entryDate: '2026-01-02', highTemp: 38, crocheted: false });
+    const laterDone = await call(SAM, 'POST', `/api/projects/${id}/entries`, { entryDate: '2026-01-03', highTemp: 44, crocheted: true });
+    expect(laterDone.status).toBe(201);
+    expect(laterDone.body.entries.map((e: { entryDate: string; crocheted: boolean }) => [e.entryDate, e.crocheted])).toEqual([
+      ['2026-01-01', true],
+      ['2026-01-02', true],
+      ['2026-01-03', true],
+    ]);
+
+    const earlierWaiting = await call(SAM, 'POST', `/api/projects/${id}/entries`, { entryDate: '2025-12-31', highTemp: 33, crocheted: false });
+    expect(earlierWaiting.status).toBe(201);
+    expect(earlierWaiting.body.entries.map((e: { entryDate: string; crocheted: boolean }) => [e.entryDate, e.crocheted])).toEqual([
+      ['2025-12-31', false],
+      ['2026-01-01', false],
+      ['2026-01-02', false],
+      ['2026-01-03', false],
+    ]);
+  });
 });

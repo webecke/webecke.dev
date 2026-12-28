@@ -146,6 +146,35 @@ async function loadProject(db: D1Database, id: string): Promise<ProjectState | n
   };
 }
 
+
+/** Crocheted days stay one block from the oldest day. Later days still waiting stay at the bottom. */
+async function keepCrochetInOrder(
+  db: D1Database,
+  projectId: string,
+  entryDate: string,
+  crocheted: boolean,
+  userId: string,
+  now: string,
+) {
+  if (crocheted) {
+    await db
+      .prepare(
+        `update day_entries set crocheted = 1, updated_by = ?, updated_at = ?
+         where project_id = ? and entry_date < ? and crocheted = 0`,
+      )
+      .bind(userId, now, projectId, entryDate)
+      .run();
+  } else {
+    await db
+      .prepare(
+        `update day_entries set crocheted = 0, updated_by = ?, updated_at = ?
+         where project_id = ? and entry_date > ? and crocheted = 1`,
+      )
+      .bind(userId, now, projectId, entryDate)
+      .run();
+  }
+}
+
 function readBody(raw: unknown): Record<string, unknown> {
   return raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
 }
@@ -383,6 +412,7 @@ export async function handleApi(request: Request, env: Env, user: WebeckeUser | 
         )
         .bind(crypto.randomUUID(), projectId, input.entryDate, input.highTemp, input.rowsCount, input.crocheted ? 1 : 0, input.notes, user.id, now)
         .run();
+      await keepCrochetInOrder(db, projectId, input.entryDate, input.crocheted, user.id, now);
       return json(await loadProject(db, projectId), 201);
     }
 
@@ -406,10 +436,12 @@ export async function handleApi(request: Request, env: Env, user: WebeckeUser | 
       if (method === 'PATCH') {
         const crocheted = asBool(body.crocheted);
         if (crocheted === null) return fail(400, 'Say whether this day is crocheted.');
+        const now = new Date().toISOString();
         await db
           .prepare('update day_entries set crocheted = ?, updated_by = ?, updated_at = ? where id = ? and project_id = ?')
-          .bind(crocheted ? 1 : 0, user.id, new Date().toISOString(), entryId, projectId)
+          .bind(crocheted ? 1 : 0, user.id, now, entryId, projectId)
           .run();
+        await keepCrochetInOrder(db, projectId, row.entryDate, crocheted, user.id, now);
         return json(await loadProject(db, projectId));
       }
 
@@ -436,6 +468,7 @@ export async function handleApi(request: Request, env: Env, user: WebeckeUser | 
         )
         .bind(input.entryDate, input.highTemp, input.rowsCount, input.crocheted ? 1 : 0, input.notes, user.id, new Date().toISOString(), entryId, projectId)
         .run();
+      await keepCrochetInOrder(db, projectId, input.entryDate, input.crocheted, user.id, new Date().toISOString());
       return json(await loadProject(db, projectId));
     }
   }

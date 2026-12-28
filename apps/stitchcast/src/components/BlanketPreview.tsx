@@ -22,7 +22,8 @@ export function BlanketPreview({
     );
   }
 
-  const shown = expanded ? entries : entries.slice(0, PREVIEW_ROWS);
+  const oldestFirst = [...entries].sort((a, b) => a.entryDate.localeCompare(b.entryDate));
+  const shown = expanded ? oldestFirst : oldestFirst.slice(0, PREVIEW_ROWS);
   const stripe = 10;
   const height = shown.length * stripe;
 

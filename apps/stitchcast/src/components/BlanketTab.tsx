@@ -1,4 +1,4 @@
-import { Alert, AlertDescription, Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Checkbox, Dialog, Input, Label, Textarea } from '@webecke/ui';
+import { Alert, AlertDescription, Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Dialog, Input, Label, Textarea } from '@webecke/ui';
 import { Check, LoaderCircle } from 'lucide-react';
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { matchYarn, rangeLabel, type DayEntry, type ProjectState } from '../../shared/stitchcast';
@@ -38,6 +38,8 @@ export function BlanketTab({
   const previewTemp = temp.trim() === '' ? null : Number(temp);
   const previewYarn = previewTemp !== null && Number.isInteger(previewTemp) ? matchYarn(previewTemp, ranges) : null;
   const queued = stats.daysQueued;
+
+  const oldestFirst = useMemo(() => [...entries].sort((a, b) => a.entryDate.localeCompare(b.entryDate)), [entries]);
 
   const shown = useMemo(() => {
     const newestFirst = [...entries].sort((a, b) => b.entryDate.localeCompare(a.entryDate));
@@ -88,10 +90,10 @@ export function BlanketTab({
       <Card>
         <CardHeader>
           <CardTitle>The blanket so far</CardTitle>
-          <CardDescription>Each stripe is one logged day, oldest at the top. Soft dashed stripes are still waiting to be crocheted.</CardDescription>
+          <CardDescription>Each stripe is one logged day, oldest at the top. Days you still need to crochet sit at the bottom.</CardDescription>
         </CardHeader>
         <CardContent>
-          <BlanketPreview entries={entries} ranges={ranges} expanded={expanded} onToggle={() => setExpanded((v) => !v)} />
+          <BlanketPreview entries={oldestFirst} ranges={ranges} expanded={expanded} onToggle={() => setExpanded((v) => !v)} />
         </CardContent>
       </Card>
 
@@ -131,16 +133,11 @@ export function BlanketTab({
                 </p>
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="log-rows">Rows</Label>
-                <Input id="log-rows" inputMode="numeric" value={rows} onChange={(e) => setRows(e.target.value)} />
-              </div>
-              <Label className="mt-7 min-h-11 items-center rounded-md border px-3">
-                <Checkbox checked={already} onChange={(e) => setAlready(e.target.checked)} />
-                Already crocheted
-              </Label>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="log-rows">Rows</Label>
+              <Input id="log-rows" inputMode="numeric" value={rows} onChange={(e) => setRows(e.target.value)} />
             </div>
+            <CrochetChoice crocheted={already} onChange={setAlready} />
             <div className="flex flex-col gap-2">
               <Label htmlFor="log-notes">Notes (optional)</Label>
               <Textarea id="log-notes" value={notes} maxLength={280} onChange={(e) => setNotes(e.target.value)} placeholder="Worked on the porch…" />
@@ -232,6 +229,54 @@ export function BlanketTab({
         />
       )}
     </div>
+  );
+}
+
+
+function CrochetChoice({ crocheted, onChange }: { crocheted: boolean; onChange: (crocheted: boolean) => void }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-sm font-medium">Crochet status</p>
+      <div className="grid grid-cols-2 gap-2" role="group" aria-label="Crochet status">
+        <CrochetChoiceButton pressed={!crocheted} onClick={() => onChange(false)}>
+          Need to crochet
+        </CrochetChoiceButton>
+        <CrochetChoiceButton pressed={crocheted} onClick={() => onChange(true)}>
+          Already crocheted
+        </CrochetChoiceButton>
+      </div>
+    </div>
+  );
+}
+
+function CrochetChoiceButton({
+  pressed,
+  onClick,
+  children,
+}: {
+  pressed: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={pressed}
+      onClick={onClick}
+      className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border px-2 text-center text-sm leading-tight font-semibold ${
+        pressed ? 'border-primary bg-primary text-primary-foreground' : 'bg-card text-foreground'
+      }`}
+    >
+      <span
+        aria-hidden="true"
+        className={`flex size-4 shrink-0 items-center justify-center rounded-sm border ${
+          pressed ? 'border-primary-foreground bg-primary-foreground text-primary' : 'border-muted-foreground bg-background'
+        }`}
+      >
+        {pressed && <Check className="size-3" strokeWidth={3} />}
+      </span>
+      <span>{children}</span>
+    </button>
   );
 }
 
@@ -344,10 +389,7 @@ function DayDialog({
           <Label htmlFor="edit-rows">Rows</Label>
           <Input id="edit-rows" inputMode="numeric" value={rows} onChange={(e) => setRows(e.target.value)} />
         </div>
-        <Label className="min-h-11 rounded-md border px-3">
-          <Checkbox checked={crocheted} onChange={(e) => setCrocheted(e.target.checked)} />
-          Crocheted
-        </Label>
+        <CrochetChoice crocheted={crocheted} onChange={setCrocheted} />
         <div className="flex flex-col gap-2">
           <Label htmlFor="edit-notes">Notes</Label>
           <Textarea id="edit-notes" value={notes} maxLength={280} onChange={(e) => setNotes(e.target.value)} />
