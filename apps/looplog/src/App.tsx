@@ -1,5 +1,5 @@
 /**
- * StitchCast: a family temperature blanket. Log each day's high, match it to a yarn,
+ * LoopLog: a family temperature blanket. Log each day's high, match it to a yarn,
  * and mark the row crocheted now or later. Anyone signed in can work on every project.
  *
  * Built for phones first: one column, 16px fields, 44px tap targets. Check it at
@@ -9,8 +9,7 @@ import { useUser } from '@webecke/sdk/react';
 import { Alert, AlertDescription, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Container } from '@webecke/ui';
 import { BookOpen, Layers, LoaderCircle, Settings } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import appJson from '../app.json';
-import type { DayEntry, ProjectState, ProjectSummary } from '../shared/stitchcast';
+import type { DayEntry, ProjectState, ProjectSummary } from '../shared/looplog';
 import { api } from './api';
 import { BlanketTab } from './components/BlanketTab';
 import { Header } from './components/Header';
@@ -20,7 +19,7 @@ import { currentYear } from './dates';
 
 type Tab = 'blanket' | 'yarn' | 'project';
 
-const STORE_KEY = 'stitchcast:project';
+const STORE_KEY = 'looplog:project';
 
 function readStoredProject(): string | null {
   try {
@@ -106,8 +105,8 @@ export function App() {
   const waiting = loading || (user && projects === null && !error);
 
   return (
-    <div className="stitch-page flex min-h-svh flex-col overflow-x-hidden">
-      <Header appName={appJson.name} />
+    <div className="looplog-page flex min-h-svh flex-col overflow-x-hidden">
+      <Header appName="LoopLog" />
       <Container wide className="flex flex-1 flex-col gap-4 py-5 pb-[calc(6.5rem+env(safe-area-inset-bottom))] sm:gap-6 sm:py-8">
         {error && (
           <Alert variant="destructive">
@@ -252,7 +251,7 @@ export function App() {
       </Container>
 
       {state && (
-        <nav className="tab-bar bg-card fixed inset-x-0 bottom-0 z-30 border-t" aria-label="StitchCast">
+        <nav className="tab-bar bg-card fixed inset-x-0 bottom-0 z-30 border-t" aria-label="LoopLog">
           <div className="mx-auto grid max-w-lg grid-cols-3">
             <TabButton current={tab} id="blanket" label="Blanket" icon={Layers} onClick={() => setTab('blanket')} />
             <TabButton current={tab} id="yarn" label="Yarn Key" icon={BookOpen} onClick={() => setTab('yarn')} />

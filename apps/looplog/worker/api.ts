@@ -1,5 +1,5 @@
 /**
- * StitchCast API. Anyone signed in can read and update every family blanket.
+ * LoopLog API. Anyone signed in can read and update every family blanket.
  * People are stored as user ids; the page looks names up with usePeople().
  *
  *   GET    /api/projects
@@ -52,7 +52,7 @@ import {
   type ProjectSummary,
   type RangeInput,
   type YarnRange,
-} from '../shared/stitchcast';
+} from '../shared/looplog';
 import type { Env } from './env';
 
 const json = (body: unknown, status = 200) =>

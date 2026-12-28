@@ -1,4 +1,4 @@
-import { matchYarn, rangeLabel, type DayEntry, type YarnRange } from '../../shared/stitchcast';
+import { matchYarn, rangeLabel, type DayEntry, type YarnRange } from '../../shared/looplog';
 import { formatDay } from '../dates';
 
 const PREVIEW_ROWS = 18;

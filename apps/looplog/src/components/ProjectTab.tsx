@@ -2,7 +2,7 @@ import { usePeople } from '@webecke/sdk/react';
 import { Alert, AlertDescription, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Dialog, Input, Label, NativeSelect, Textarea } from '@webecke/ui';
 import { LoaderCircle, Plus } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
-import type { ProjectState, ProjectSummary } from '../../shared/stitchcast';
+import type { ProjectState, ProjectSummary } from '../../shared/looplog';
 import { currentYear } from '../dates';
 
 export function ProjectTab({

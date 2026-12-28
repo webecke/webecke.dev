@@ -1,5 +1,5 @@
 {
-  "name": "@webecke-app/stitchcast",
+  "name": "@webecke-app/looplog",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,7 +8,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.worker.json --noEmit",
     "test": "vitest run",
     "preview": "npm run build && npm run db:migrate:local && wrangler dev --local --port 8787",
-    "db:migrate:local": "wrangler d1 migrations apply webecke-app-stitchcast --local"
+    "db:migrate:local": "wrangler d1 migrations apply webecke-app-looplog --local"
   },
   "dependencies": {
     "@webecke/sdk": "*",

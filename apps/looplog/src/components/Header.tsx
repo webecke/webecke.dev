@@ -36,11 +36,11 @@ export function Header({ appName }: { appName: string }) {
 function YarnMark() {
   return (
     <svg viewBox="0 0 32 32" aria-hidden="true" className="size-7 shrink-0">
-      <circle cx="14" cy="18" r="9" fill="#f3d7c4" />
-      <ellipse cx="14" cy="18" rx="9" ry="3.4" fill="none" stroke="#c46b4a" strokeWidth="1.4" transform="rotate(-24 14 18)" />
-      <ellipse cx="14" cy="18" rx="3.4" ry="9" fill="none" stroke="#8f3d4c" strokeWidth="1.2" />
-      <path d="M22 8.5c0-2.2 2.2-3.6 4-2.6 1.4.8 1.4 2.8-.2 3.6" fill="none" stroke="#f6e7c1" strokeWidth="1.8" strokeLinecap="round" />
-      <rect x="21.2" y="8" width="1.8" height="16" rx="0.9" fill="#f6e7c1" transform="rotate(28 22.1 16)" />
+      <circle cx="14" cy="18" r="9" fill="#f4efe6" />
+      <ellipse cx="14" cy="18" rx="9" ry="3.4" fill="none" stroke="#d99b38" strokeWidth="1.5" transform="rotate(-24 14 18)" />
+      <ellipse cx="14" cy="18" rx="3.4" ry="9" fill="none" stroke="#2d5a43" strokeWidth="1.3" />
+      <path d="M22 8.5c0-2.2 2.2-3.6 4-2.6 1.4.8 1.4 2.8-.2 3.6" fill="none" stroke="#d99b38" strokeWidth="1.9" strokeLinecap="round" />
+      <rect x="21.2" y="8" width="1.9" height="16" rx="0.95" fill="#d99b38" transform="rotate(28 22.1 16)" />
     </svg>
   );
 }

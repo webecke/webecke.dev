@@ -2,7 +2,7 @@
 // with the migrations applied. Locally, WEBECKE_DEV_USER stands in for whoever the
 // gate would have signed in.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { ProjectState } from '../shared/stitchcast';
+import type { ProjectState } from '../shared/looplog';
 import type { Env } from '../worker/env';
 import worker from '../worker/index';
 import { testDb } from './d1';
@@ -47,11 +47,11 @@ async function createBlanket(as: Caller = SAM, name = 'Porch blanket') {
   return res.body as ProjectState;
 }
 
-describe('StitchCast', () => {
+describe('LoopLog', () => {
   it("turns away anyone the gate didn't sign in, without touching the database", async () => {
     for (const path of ['/', '/api/projects']) {
       const res = await worker.fetch!(
-        new Request(`https://stitchcast.webecke.dev${path}`) as Request<unknown, IncomingRequestCfProperties>,
+        new Request(`https://looplog.webecke.dev${path}`) as Request<unknown, IncomingRequestCfProperties>,
         { DB: db, ASSETS: assets } as unknown as Env,
         ctx,
       );
@@ -67,7 +67,7 @@ describe('StitchCast', () => {
   it('serves its icons and manifest to anyone, since phones fetch them without cookies', async () => {
     for (const path of ['/icons/icon-180.png', '/icons/manifest.webmanifest']) {
       const res = await worker.fetch!(
-        new Request(`https://stitchcast.webecke.dev${path}`) as Request<unknown, IncomingRequestCfProperties>,
+        new Request(`https://looplog.webecke.dev${path}`) as Request<unknown, IncomingRequestCfProperties>,
         { DB: db, ASSETS: assets } as unknown as Env,
         ctx,
       );
@@ -75,7 +75,7 @@ describe('StitchCast', () => {
     }
     for (const path of ['/iconsx/a.png', '/icons.png', '/']) {
       const res = await worker.fetch!(
-        new Request(`https://stitchcast.webecke.dev${path}`) as Request<unknown, IncomingRequestCfProperties>,
+        new Request(`https://looplog.webecke.dev${path}`) as Request<unknown, IncomingRequestCfProperties>,
         { DB: db, ASSETS: assets } as unknown as Env,
         ctx,
       );

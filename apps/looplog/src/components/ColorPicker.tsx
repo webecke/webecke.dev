@@ -1,5 +1,5 @@
 import { Input, Label } from '@webecke/ui';
-import { YARN_PRESETS, normalizeHex } from '../../shared/stitchcast';
+import { YARN_PRESETS, normalizeHex } from '../../shared/looplog';
 import { YarnSwatch } from './YarnSwatch';
 
 export function ColorPicker({

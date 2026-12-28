@@ -6,7 +6,8 @@ import {
   projectStats,
   rangeLabel,
   type DayEntry,
-} from '../shared/stitchcast';
+  nextUnmarkedEntry,
+} from '../shared/looplog';
 
 const bands = DEFAULT_YARN_BANDS.map((band, sortOrder) => ({ ...band, sortOrder }));
 
@@ -58,5 +59,16 @@ describe('yarn matching', () => {
       rowsQueued: 2,
       stitchesCrocheted: 300,
     });
+  });
+  it('suggests the oldest unmarked entry or null when caught up', () => {
+    expect(nextUnmarkedEntry([])).toBeNull();
+    const entries: DayEntry[] = [
+      { id: '1', entryDate: '2026-01-01', highTemp: 40, rowsCount: 1, crocheted: true, notes: null, updatedBy: 'usr_sam', updatedAt: '' },
+      { id: '4', entryDate: '2026-01-04', highTemp: 46, rowsCount: 1, crocheted: false, notes: null, updatedBy: 'usr_sam', updatedAt: '' },
+      { id: '2', entryDate: '2026-01-02', highTemp: 41, rowsCount: 1, crocheted: false, notes: null, updatedBy: 'usr_sam', updatedAt: '' },
+      { id: '3', entryDate: '2026-01-03', highTemp: 43, rowsCount: 1, crocheted: false, notes: null, updatedBy: 'usr_sam', updatedAt: '' },
+    ];
+    expect(nextUnmarkedEntry(entries)?.entryDate).toBe('2026-01-02');
+    expect(nextUnmarkedEntry(entries.map((e) => ({ ...e, crocheted: true })))).toBeNull();
   });
 });

@@ -1,4 +1,4 @@
-# StitchCast (stitchcast.webecke.dev)
+# LoopLog (looplog.webecke.dev)
 
 Instructions for coding agents working on this app. Claude Code reads them through
 `CLAUDE.md`. The repo-wide rules in [/AGENTS.md](../../AGENTS.md) apply too; this file
@@ -33,7 +33,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `app.json` | The app's name and who can open it |
 | `icon.svg` | The app's icon: browser tab, phone home screen, and "Your apps" |
 
-## How StitchCast works
+## How LoopLog works
 
 - One family workspace: anyone signed in can see and update every blanket project.
 - A project stores `created_by` as a user id. Show names with `usePeople()`, never store names or emails.

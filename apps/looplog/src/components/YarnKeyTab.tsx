@@ -1,7 +1,7 @@
 import { Alert, AlertDescription, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Dialog, Input, Label } from '@webecke/ui';
 import { LoaderCircle, Plus } from 'lucide-react';
 import { useState } from 'react';
-import { rangeLabel, type ProjectState, type YarnRange } from '../../shared/stitchcast';
+import { rangeLabel, type ProjectState, type YarnRange } from '../../shared/looplog';
 import { ColorPicker } from './ColorPicker';
 import { YarnSwatch } from './YarnSwatch';
 

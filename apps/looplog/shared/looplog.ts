@@ -249,3 +249,15 @@ export function latestAllowedDate(now = Date.now()): string {
   // "Today" can be up to 14 hours ahead of UTC.
   return new Date(now + 14 * 3600_000).toISOString().slice(0, 10);
 }
+
+/** Oldest logged day not yet marked crocheted, or null when every logged day is crocheted. */
+export function nextUnmarkedEntry(entries: readonly DayEntry[]): DayEntry | null {
+  let oldest: DayEntry | null = null;
+  for (const entry of entries) {
+    if (entry.crocheted) continue;
+    if (!oldest || entry.entryDate.localeCompare(oldest.entryDate) < 0) {
+      oldest = entry;
+    }
+  }
+  return oldest;
+}
