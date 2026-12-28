@@ -38,7 +38,7 @@ import { UndertowIcon } from './undertow/art';
 import { TunedIcon } from './tuned/art';
 import { QuestIcon } from './quest/art';
 import { QuipsIcon } from './quips/art';
-import { OffBriefIcon } from './offbrief/art';
+import { ConArtistsIcon } from './conartists/art';
 import { WaddleIcon } from './waddle/WaddleIcon';
 import { QuestionsIcon } from './questions/art';
 import { TwentyIcon } from './twenty/art';
@@ -263,14 +263,14 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
     players: { min: 3, max: 16 },
     theme: { name: 'quips', color: '#4a2a7a' },
   },
-  offbrief: {
-    slug: 'offbrief',
-    name: 'Off Brief',
-    hook: 'Draw the ad, fake the brief',
-    tagline: 'Draw ads for ridiculous clients, then bluff about what they really asked for. 3 to 8 players, in a Webecke Party.',
-    Icon: OffBriefIcon,
+  conartists: {
+    slug: 'conartists',
+    name: 'Con Artists',
+    hook: 'Draw the art, fake the prompt',
+    tagline: 'Draw art for ridiculous patrons, then bluff about what they really asked for. 3 to 8 players, in a Webecke Party.',
+    Icon: ConArtistsIcon,
     players: { min: 3, max: 8 },
-    theme: { name: 'offbrief', color: '#17324d' },
+    theme: { name: 'conartists', color: '#6e1a2b' },
   },
   quest: {
     slug: 'quest',
@@ -446,8 +446,8 @@ const PAGES: Record<GameId, Omit<Game, 'id'>> = {
   chalice: {
     slug: 'chalice',
     name: 'Chalice',
-    hook: 'Chess in more dimensions',
-    tagline: 'Chess in 3, 4 or 5 dimensions: one set of rules, with boards inside boards.',
+    hook: 'Real chess in more dimensions',
+    tagline: 'Real chess in 3, 4 or 5 dimensions, starting from 1907’s Raumschach: boards inside boards.',
     Icon: ChaliceIcon,
     players: { min: 1, max: 2, computer: true },
     theme: { name: 'chalice', color: '#3b1f4a' },

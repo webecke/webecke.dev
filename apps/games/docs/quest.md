@@ -139,7 +139,7 @@ picked, and opens once the host's Settings fit.
    and what they'd have left) so the room sees the moment. In a team, whoever is rolling decides. It has the
    same 30 seconds as a fork or the Shop, and time's up buys it: Boxes win the game. Then
    you walk on with the steps you had left. Without the marbles, nothing stops you.
-   **Every one of these clocks warns as it runs out** (`src/games/quest/countdown.ts`): the
+   **Every one of these clocks warns as it runs out** (`src/party/countdown.ts`): the
    TV gives a double beep at 10 seconds, a beep each second for the last 5 (each a little
    higher) and a short buzz at 0 if nobody chose; the phone that must choose buzzes at 10
    and at 5 (where phones can, and not with buzzing turned off), and its seconds go red and
@@ -436,20 +436,26 @@ game's `onTime` side wins.
   ahead. Goats can jump the edge of a blast. Two UFOs drop half as often each. The goats win if a
   third of them (at least one) last the minute.
 - **Hiding in the Herd** (live). A field of goats that all look and walk alike; a few are people,
-  who find their own goat on their phone. Sneaks win when two in three have visited all three
-  flags, or when the hunters run out of water balloons (three more than there are sneaks, shared).
-  Hunters win when too few sneaks are left, or at time up (80 seconds). A flag rings a few seconds
-  after it's reached, so it gives nobody away.
+  who find their own goat on their phone. Hunters share water balloons (four more than there are
+  sneaks). A flag rings a few seconds after it's reached, so it gives nobody away, but a sneak's
+  third flag rings at once: that goat glows gold with its name, and no balloon can touch it. It
+  plays on (out of balloons too) till every sneak is splashed or safe, and the sneaks win if two
+  in three are safe; time up (2 minutes), anyone still out there counts as splashed. Each sneak
+  also earns marbles of their own, on top of their side's: one a flag, and two more for never
+  being splashed (`bonus`, doubled in a double round).
 - **Sleeping Giant** (live). Goats creep toward the giant's marbles and freeze when it opens its
-  eyes, after a short stir (which it can fake). Caught moving, a goat starts over. The goats win
-  if a third of them get there in 60 seconds.
+  eyes, after a short stir (which it can fake). A goat's phone is one button: hold to creep, let
+  go to stop, at once. Let go during the stir and you're never caught. Caught moving, a goat
+  starts over, once it has let go. A giant alone hardly rests between looks. The goats win if a
+  third of them get there in 60 seconds.
 - **Big Billy** (live). One enormous goat (or two) and everyone else shove each other off a
-  crumbling mountaintop. Small goats climb back after 4 seconds; a Billy who falls is out. The
-  goats win when every Billy is off. A Billy still up at 60 seconds wins, or once every goat is off
-  at once.
+  crumbling mountaintop. Small goats climb back after 3.5 seconds; a Billy who falls is out. The
+  goats win when every Billy is off. A Billy still up at 60 seconds wins; knocking every goat off at
+  once doesn't. Billy is tuned for the goats to win about two in three.
 - **Round-Up** (live). Dogs chase goats round a hedge maze, and a touch sends one to the pen. A
-  goat that waits at a gate lets everyone out. The dogs win when enough are penned at once (the TV
-  says how many); at 60 seconds the goats do.
+  goat that waits at a gate for two seconds or so lets everyone out, but not while a dog is close.
+  A push toward a gap just before it, or just after, still takes it. The dogs win when enough are
+  penned at once (the TV says how many); at 60 seconds the goats do.
 - **Marble Jar.** The TV shows a pile of things for 4.5 seconds and everyone guesses how many. The
   few get a longer look, on their phones. Each side's answer is its middle guess, and the closer one
   takes the round. First to 3.

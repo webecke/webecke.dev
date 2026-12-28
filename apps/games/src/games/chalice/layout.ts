@@ -5,27 +5,32 @@
  *
  * Each direction goes across or down, at a level: 0 within a small board, 1 from small
  * board to small board, 2 from block to block. A wide screen spreads them across; a tall
- * one stacks them, and the page uses whichever gives the bigger squares.
+ * one stacks them. In 5D the four blocks can also sit two by two ("square"), read left to
+ * right and then the next row. The page uses whichever gives the bigger squares.
  */
 import { geometry, type Dims } from '../../../shared/chalice/rules';
 
-export type Orientation = 'wide' | 'tall';
+export type Orientation = 'wide' | 'tall' | 'square';
 
 /** The gap between small boards, and between blocks, in squares. */
 const GAP = [0, 0.45, 1.2];
 
 /** Which directions go across and which down, innermost first. */
-const PLACES: Record<Dims, Record<Orientation, { across: number[]; down: number[] }>> = {
+const PLACES: Record<Dims, Partial<Record<Orientation, { across: number[]; down: number[]; wrap?: { axis: number; cols: number } }>>> = {
   3: { wide: { across: [0, 2], down: [1] }, tall: { across: [0], down: [1, 2] } },
   4: { wide: { across: [0, 2], down: [1, 3] }, tall: { across: [0, 3], down: [1, 2] } },
-  5: { wide: { across: [0, 2, 4], down: [1, 3] }, tall: { across: [0, 3], down: [1, 2, 4] } },
+  5: { wide: { across: [0, 2, 4], down: [1, 3] }, tall: { across: [0, 3], down: [1, 2, 4] }, square: { across: [0, 2], down: [1, 3], wrap: { axis: 4, cols: 2 } } },
 };
+
+export const orientations = (dims: Dims) => Object.keys(PLACES[dims]) as Orientation[];
 
 export interface Layout {
   dims: Dims;
   orientation: Orientation;
   across: number[];
   down: number[];
+  /** A direction whose blocks wrap into rows of `cols`, if any. */
+  wrap: { axis: number; cols: number } | null;
   /** The whole board's size, in squares. */
   width: number;
   height: number;
@@ -60,18 +65,26 @@ export function layout(dims: Dims, orientation: Orientation): Layout {
   const known = layouts.get(key);
   if (known) return known;
   const g = geometry(dims);
-  const { across, down } = PLACES[dims][orientation];
+  const place = PLACES[dims][orientation] ?? PLACES[dims].wide!;
+  const { across, down } = place;
+  const wrap = place.wrap ?? null;
   const a = span(g.side, across);
   const d = span(g.side, down);
-  const x = g.coords.map((c) => across.reduce((sum, axis, level) => sum + c[axis]! * a.step[level]!, 0));
-  const y = g.coords.map((c) => down.reduce((sum, axis, level) => sum + c[axis]! * d.step[level]!, 0));
+  const rows = wrap ? Math.ceil(g.side / wrap.cols) : 1;
+  const blockAt = (c: number[]) => {
+    if (!wrap) return { bx: 0, by: 0 };
+    const v = c[wrap.axis]!;
+    return { bx: (v % wrap.cols) * (a.size + GAP[2]!), by: Math.floor(v / wrap.cols) * (d.size + GAP[2]!) };
+  };
+  const x = g.coords.map((c) => across.reduce((sum, axis, level) => sum + c[axis]! * a.step[level]!, 0) + blockAt(c).bx);
+  const y = g.coords.map((c) => down.reduce((sum, axis, level) => sum + c[axis]! * d.step[level]!, 0) + blockAt(c).by);
   const boards: Layout['boards'] = [];
   const blocks: Layout['blocks'] = [];
   for (let i = 0; i < g.cells; i++) {
     const c = g.coords[i]!;
     if (c[0] !== 0 || c[1] !== 0) continue;
     boards.push({ x: x[i]!, y: y[i]!, size: g.side });
-    const outer = [across[2], down[2]].filter((v) => v !== undefined) as number[];
+    const outer = wrap ? [wrap.axis] : ([across[2], down[2]].filter((v) => v !== undefined) as number[]);
     // A block: everything sharing this square's level-2 coordinate, drawn once.
     if (outer.length && c.every((v, axis) => v === 0 || outer.includes(axis))) {
       const w = across.length > 2 ? span(g.side, across.slice(0, 2)).size : a.size;
@@ -79,7 +92,9 @@ export function layout(dims: Dims, orientation: Orientation): Layout {
       blocks.push({ x: x[i]!, y: y[i]!, w, h });
     }
   }
-  const l: Layout = { dims, orientation, across, down, width: a.size, height: d.size, x, y, boards, blocks };
+  const width = wrap ? wrap.cols * a.size + (wrap.cols - 1) * GAP[2]! : a.size;
+  const height = wrap ? rows * d.size + (rows - 1) * GAP[2]! : d.size;
+  const l: Layout = { dims, orientation, across, down, wrap, width, height, x, y, boards, blocks };
   layouts.set(key, l);
   return l;
 }
@@ -87,7 +102,7 @@ export function layout(dims: Dims, orientation: Orientation): Layout {
 /** The layout that gives the biggest squares in a box `w` by `h`, and that square size. */
 export function bestLayout(dims: Dims, w: number, h: number): { layout: Layout; cell: number } {
   let best: { layout: Layout; cell: number } | null = null;
-  for (const o of ['wide', 'tall'] as const) {
+  for (const o of orientations(dims)) {
     const l = layout(dims, o);
     const cell = Math.min(w / l.width, h / l.height);
     if (!best || cell > best.cell + 0.01) best = { layout: l, cell };
@@ -96,7 +111,8 @@ export function bestLayout(dims: Dims, w: number, h: number): { layout: Layout; 
 }
 
 /** Where an axis sits: across or down, and at what level. */
-export function placeOf(l: Layout, axis: number): { dir: 'across' | 'down'; level: number } {
+export function placeOf(l: Layout, axis: number): { dir: 'across' | 'down' | 'blocks'; level: number } {
+  if (l.wrap?.axis === axis) return { dir: 'blocks', level: 2 };
   const i = l.across.indexOf(axis);
   return i >= 0 ? { dir: 'across', level: i } : { dir: 'down', level: l.down.indexOf(axis) };
 }

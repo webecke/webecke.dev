@@ -3,54 +3,29 @@
  * rattling, a hop for every space a goat climbs, marbles clinking in, thorns, a power-up's
  * sparkle, a fanfare for a Box, a drum roll into a duel, a chime for each round, a clock's
  * alerts as it runs out (a double beep at 10 seconds, a beep a second for the last 5 and a
- * buzz at 0: `playCountdown`, timed by countdown.ts), the minigame wheel's ticks and its
+ * buzz at 0: `playCountdown`, timed by src/party/countdown.ts), the minigame wheel's ticks and its
  * ding, and a cheer at the end. On until someone turns them off: Quest is only ever on a
  * party room's TV, so its Sound button is the TV's own mute (src/sound.ts). They play
  * through the page's effects bus, at the room's levels.
  *
  * A sound known ahead is asked for with `inMs`, how long until it should be heard: it's put
- * on the audio clock early, so it's heard as the picture shows it (ahead.ts). A note starts
- * at full in 3 ms (`ATTACK`): no wait at its front, and no click.
+ * on the audio clock early, so it's heard as the picture shows it (src/party/ahead.ts). A note starts
+ * at full in 3 ms: no wait at its front, and no click.
  *
  * Browsers keep a page silent until someone has clicked or pressed a key on it, so
  * `useSound` says when it's `blocked`; the first click or key anywhere starts it
  * (src/sound.ts).
  */
 import { effectsOut, playing, soundOn, useSoundButton, type SoundButtonState } from '../../sound';
-import { LATE_MS, soundIn, type Cancel } from './ahead';
-import { kindOf, type Mark } from './countdown';
+import { LATE_MS, soundIn, type Cancel } from '../../party/ahead';
+import { secondBeep, tone, type Voice } from '../../party/beeps';
+import { kindOf, type Mark } from '../../party/countdown';
 
 const KEY = 'games:quest:v1:sound';
 
 export type Cue = 'roll' | 'land' | 'hop' | 'marbles' | 'thorns' | 'item' | 'box' | 'nobox' | 'surprise' | 'duel' | 'round' | 'go' | 'payout' | 'win' | 'turn';
 
 const wanted = () => soundOn(KEY);
-
-/** Where a sound plays: the context, the gain it goes out through, and when it starts on the context's clock. */
-interface Voice {
-  a: BaseAudioContext;
-  out: AudioNode;
-  t0: number;
-}
-
-/** How long a note takes to come up to full, seconds. A slower one is heard late; none at all clicks. */
-const ATTACK = 0.003;
-
-/** One note: a frequency (sliding to `to`), from `at` seconds from now, for `dur`. */
-function tone({ a, out, t0 }: Voice, f: number, at: number, dur: number, { type = 'triangle', gain = 0.18, to }: { type?: OscillatorType; gain?: number; to?: number } = {}) {
-  const t = t0 + at;
-  const o = a.createOscillator();
-  const g = a.createGain();
-  o.type = type;
-  o.frequency.setValueAtTime(f, t);
-  if (to) o.frequency.exponentialRampToValueAtTime(to, t + dur);
-  g.gain.setValueAtTime(0, t);
-  g.gain.linearRampToValueAtTime(gain, t + ATTACK);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  o.connect(g).connect(out);
-  o.start(t);
-  o.stop(t + dur + 0.02);
-}
 
 /** A burst of noise through a band filter: rattles, thuds and drums. */
 function noise({ a, out, t0 }: Voice, at: number, dur: number, { freq = 2000, q = 1, gain = 0.25 }: { freq?: number; q?: number; gain?: number } = {}) {
@@ -208,7 +183,7 @@ function ding(s: Voice) {
 }
 
 /**
- * A countdown's alert on the TV (`Mark` in countdown.ts): at 10 seconds a clear double beep;
+ * A countdown's alert on the TV (`Mark` in src/party/countdown.ts): at 10 seconds a clear double beep;
  * each of the last 5 a beep, higher and a little louder as it gets closer; at 0 a short buzz.
  */
 export function playCountdown(m: Mark, inMs = 0): Cancel {
@@ -226,10 +201,7 @@ function countdown(s: Voice, m: Mark) {
     tone(s, 196, 0, 0.45, { type: 'sawtooth', gain: 0.09, to: 165 });
     tone(s, 98, 0, 0.45, { type: 'square', gain: 0.05 });
   } else {
-    // 5 is G5; each second after it a whole tone higher, up to D6 at 1.
-    const f = G5 * 2 ** ((5 - m) / 6);
-    tone(s, f, 0, 0.11, { type: 'square', gain: 0.05 + (5 - m) * 0.008 });
-    tone(s, f * 2, 0, 0.07, { type: 'sine', gain: 0.04 });
+    secondBeep(s, m);
   }
 }
 

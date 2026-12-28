@@ -3,17 +3,17 @@
  * small square boards side by side (layout.ts), drawn in SVG.
  *
  * Squares are shaded by whether their coordinates add up odd or even, which works in any
- * number of dimensions (a Seer keeps to its shade, as a bishop does). When a piece is
+ * number of dimensions (a bishop keeps to its shade, as in chess). When a piece is
  * picked, the lines through it along each direction are tinted in that direction's color,
  * so you can see how the small boards join up, and where it can go is marked: a dot to
- * move, a ring to take, in amber where your Chalice could be taken next.
+ * move, a ring to take. A king in check glows red, and what gives check is outlined.
  */
 import type { CSSProperties, MouseEvent } from 'react';
 import { AXES, geometry, kindOf, sideOf, type Game } from '../../../shared/chalice/rules';
 import { PieceShape } from './art';
 import type { Layout } from './layout';
 
-export type Mark = 'move' | 'take' | 'risky' | 'risky-take';
+export type Mark = 'move' | 'take';
 
 export interface BoardProps {
   game: Game;
@@ -24,7 +24,7 @@ export interface BoardProps {
   marks: Map<number, Mark>;
   /** The squares on the picked piece's lines, by the direction they lie along. */
   lines: Map<number, number>;
-  /** Chalices that could be taken right now, and what threatens them. */
+  /** A king in check, and the pieces giving check. */
   danger: number[];
   threats: number[];
   cursor: number | null;
@@ -92,15 +92,13 @@ export function Board({ game, layout: l, cell, selected, marks, lines, danger, t
           </g>
         );
       })}
-      {[...marks].map(([i, m]) => {
-        const risky = m === 'risky' || m === 'risky-take';
-        const color = risky ? '#f59e0b' : '#2b1636';
-        return m === 'take' || m === 'risky-take' ? (
-          <circle key={`m${i}`} cx={l.x[i]! + 0.5} cy={l.y[i]! + 0.5} r="0.43" fill="none" stroke={color} strokeWidth="0.1" pointerEvents="none" />
+      {[...marks].map(([i, m]) =>
+        m === 'take' ? (
+          <circle key={`m${i}`} cx={l.x[i]! + 0.5} cy={l.y[i]! + 0.5} r="0.43" fill="none" stroke="#2b1636" strokeWidth="0.1" pointerEvents="none" />
         ) : (
-          <circle key={`m${i}`} cx={l.x[i]! + 0.5} cy={l.y[i]! + 0.5} r="0.17" fill={color} opacity={risky ? 0.95 : 0.6} pointerEvents="none" />
-        );
-      })}
+          <circle key={`m${i}`} cx={l.x[i]! + 0.5} cy={l.y[i]! + 0.5} r="0.17" fill="#2b1636" opacity={0.6} pointerEvents="none" />
+        ),
+      )}
       {cursor !== null ? (
         <rect x={l.x[cursor]! + 0.02} y={l.y[cursor]! + 0.02} width="0.96" height="0.96" rx="0.1" fill="none" stroke="#0ea5e9" strokeWidth="0.09" strokeDasharray="0.18 0.1" pointerEvents="none" />
       ) : null}

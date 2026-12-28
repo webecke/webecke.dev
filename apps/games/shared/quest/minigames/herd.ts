@@ -6,13 +6,17 @@
  *   way and stopping to graze (`wander`, all from the seed). The sneaks each steer one. A
  *   sneak's goat walks just as the computer's do: one speed, eight directions, and a direction
  *   kept for a moment (`stride`), so only how it's steered can give it away.
- * - **Sneaks** visit all three flags. The sneaks win once enough of them have (`sneaksNeeded`).
- *   A flag rings a few seconds after it's reached, never at once, and that's when the hud
- *   hears of it too, so neither points at a goat.
+ * - **Sneaks** visit all three flags. A flag rings a few seconds after it's reached, never at
+ *   once, and that's when the hud hears of it too, so neither points at a goat. A sneak's last
+ *   flag is different: it rings at once, and that goat is shown to everyone (`done`), but no
+ *   balloon can touch it now.
  * - **Hunters** each steer a crosshair and throw water balloons, few of them (`balloonsFor`). A
  *   splashed sneak is out; a splashed computer goat runs off, and the balloon's gone.
- * - **The end:** the hunters win when too few sneaks are left, or at time up. Out of balloons,
- *   they lose.
+ * - **The end:** it goes on, out of balloons too, till every sneak is splashed or safe. All
+ *   splashed, the hunters win; the sneaks win if enough are safe (`sneaksNeeded`, two in three,
+ *   so all of them when nobody's splashed). Time up, anyone still out there counts as splashed.
+ * - **Points:** each sneak earns marbles of their own besides their side's (`sneakBonus`): one
+ *   for each flag, and more for not being splashed.
  * - **Finding yourself:** nothing on the TV says which goat is whose. Each sneak's own phone
  *   shows the herd as it stands before GO with their goat marked, and after GO works out about
  *   where they are from their own stick (`Me`). Another TV hears where the sneaks are from the one
@@ -26,7 +30,7 @@ import { LIVE_HZ, liveGame, liveRandom, placeAll, spotsOf, type LiveSim, type Pa
 /** The field, in its own units. */
 export const HERD_W = 160;
 export const HERD_H = 88;
-export const HERD_RUN_MS = 80_000;
+export const HERD_RUN_MS = 120_000;
 /** How fast every goat walks, units a second. */
 export const HERD_WALK = 9;
 /** This near a flag's foot counts as reaching it (the ring drawn round it). */
@@ -55,10 +59,11 @@ export interface Spot {
 
 /** How many computer goats stand among this many sneaks. */
 export const computerGoats = (sneaks: number): number => 15 + Math.round(sneaks * 1.1);
-/** How many sneaks must visit every flag: two in three (both, of two). */
-export const sneaksNeeded = (sneaks: number): number => Math.max(1, Math.ceil((sneaks * 2) / 3));
-/** Water balloons in all, shared between the hunters. */
-export const balloonsFor = (sneaks: number): number => sneaks + 3;
+/** Water balloons in all, shared between the hunters: enough to splash every sneak, and miss a few. */
+export const balloonsFor = (sneaks: number): number => sneaks + 4;
+/** A sneak's own marbles at the end: one a flag, and this many more for not being splashed. */
+export const SAFE_BONUS = 2;
+export const sneakBonus = (flags: number, safe: boolean): number => flags + (safe ? SAFE_BONUS : 0);
 
 export interface HerdHud {
   /** Every sneak at the start, in order, leavers too: the herd is dealt from this and the seed. */
@@ -103,7 +108,7 @@ export interface HerdHunter extends Spot {
   threw: number;
 }
 
-export type HerdEvent = { t: 'throw' } | { t: 'splash'; sneak: boolean } | { t: 'miss' } | { t: 'ring'; flag: number } | { t: 'done' };
+export type HerdEvent = { t: 'throw' } | { t: 'splash'; sneak: boolean } | { t: 'miss' } | { t: 'ring'; flag: number } | { t: 'safe' } | { t: 'done' };
 
 export interface HerdState {
   /** Steps since GO. */
@@ -226,21 +231,27 @@ function shareOut(hunters: string[], sneaks: number): Record<string, number> {
 
 function finish(s: HerdState, winner: 'a' | 'b', soon = false): void {
   if (s.over) return;
+  // Every flag reached rings now, so the points are right.
+  for (const r of s.ringing) if (s.sneaks.includes(r.seat)) s.got[r.seat] = has(s.got, r.seat) | (1 << r.flag);
+  s.ringing = [];
   s.over = { winner, at: soon ? s.t : Math.min(s.t + OVER, Math.max(s.t, LAST)) };
   s.events.push({ t: 'done' });
 }
 
-/** Whether it's decided. */
+/** A sneak who's been to every flag: shown to all, and no balloon can touch them. */
+export const isDone = (s: Pick<HerdState, 'reached'>, seat: string): boolean => has(s.reached, seat) === ALL_FLAGS;
+
+/** How many sneaks must end up safe for the sneaks to win: two in three (both, of two). */
+export const sneaksNeeded = (sneaks: number): number => Math.max(1, Math.ceil((sneaks * 2) / 3));
+
+/** Who's won: the sneaks if enough are safe, the hunters if not. */
+const ahead = (s: HerdState, safe: (k: string) => boolean): 'a' | 'b' => (s.sneaks.filter(safe).length >= sneaksNeeded(s.sneaks.length) ? 'b' : 'a');
+
+/** Whether it's decided: once every sneak is splashed or safe, whoever has more. */
 function judge(s: HerdState): void {
   if (s.over) return;
-  const need = sneaksNeeded(s.sneaks.length);
-  const rung = s.sneaks.filter((k) => has(s.got, k) === ALL_FLAGS).length;
   const out = outNow(s);
-  // Someone who'd reached the last flag before they were splashed still counts, once it rings.
-  const could = s.sneaks.filter((k) => !out.includes(k) || has(s.reached, k) === ALL_FLAGS).length;
-  if (rung >= need) finish(s, 'b');
-  else if (could < need) finish(s, 'a');
-  else if (s.hunters.every((h) => h.left <= 0)) finish(s, 'b');
+  if (s.sneaks.every((k) => out.includes(k) || has(s.got, k) === ALL_FLAGS)) finish(s, ahead(s, (k) => has(s.got, k) === ALL_FLAGS));
 }
 
 function throwAt(s: HerdState, h: HerdHunter): void {
@@ -252,7 +263,7 @@ function throwAt(s: HerdState, h: HerdHunter): void {
   // Aimed at the middle of a goat, a little above its feet.
   for (const g of s.goats) {
     const r = Math.hypot(g.x - h.x, g.y - 3 - h.y);
-    if (g.hit === null && r < d) (d = r), (best = g);
+    if (g.hit === null && !(g.seat !== null && isDone(s, g.seat)) && r < d) (d = r), (best = g);
   }
   s.splashes.push({ x: best ? best.x : h.x, y: best ? best.y - 3 : h.y, at: s.t, goat: best ? s.goats.indexOf(best) : null, seat: best?.seat ?? null });
   if (!best) return void s.events.push({ t: 'miss' });
@@ -305,6 +316,13 @@ export const herdSim: LiveSim<HerdState, PadInput, HerdHud> = {
       s.flags.forEach((f, i) => {
         if (near(g, f) > FLAG_R || has(s.reached, g.seat!) & (1 << i)) return;
         s.reached[g.seat!] = has(s.reached, g.seat!) | (1 << i);
+        if (isDone(s, g.seat!)) {
+          // The last one: shown at once, and safe from now on, so every flag of theirs rings now.
+          for (const r of s.ringing) if (r.seat === g.seat) r.at = s.t;
+          s.ringing.push({ seat: g.seat!, flag: i, at: s.t });
+          s.events.push({ t: 'safe' });
+          return;
+        }
         // The wait hangs on the seat and step, not the herd's dice, so the herd stays the seed's.
         const late = liveRandom(s.t * 31 + s.goats.indexOf(g))() * RING;
         s.ringing.push({ seat: g.seat!, flag: i, at: s.t + RING + Math.floor(late) });
@@ -329,9 +347,8 @@ export const herdSim: LiveSim<HerdState, PadInput, HerdHud> = {
       if (pressed && !s.over && h.left > 0 && s.t - h.threw >= THROW_STEPS) throwAt(s, h);
     }
     judge(s);
-    // Time's up: whoever has reached every flag counts, rung or not.
-    if (!s.over && s.t >= LAST)
-      finish(s, s.sneaks.filter((k) => has(s.reached, k) === ALL_FLAGS).length >= sneaksNeeded(s.sneaks.length) ? 'b' : 'a', true);
+    // Time's up: a sneak still out there counts as splashed.
+    if (!s.over && s.t >= LAST) finish(s, ahead(s, (k) => isDone(s, k)), true);
   },
 
   drop(s, seat) {
@@ -375,26 +392,28 @@ const count = (n: unknown, max: number): n is number => Number.isInteger(n) && (
 export const herd = liveGame<HerdHud>({
   id: 'herd',
   name: 'Hiding in the Herd',
-  how: 'Sneaks look like every other goat. Visit all three flags without being spotted. Hunters, splash the goats that aren’t what they seem.',
+  how: 'Sneaks look like every other goat. Visit all three flags without being spotted. Hunters, splash every goat that isn’t what it seems.',
   controls: 'Drag to walk or aim. Hunters tap to throw',
   tips: [
     'Sneaks: your phone shows which goat is yours. Find it before GO!',
     'Act like the herd. Walk a bit, stop and graze, then walk again.',
     'A flag rings a few seconds after someone gets there, never at once.',
-    'The sneaks win once two in three of them have been to all three flags.',
-    'Hunters: you only have a few water balloons. Run out and you lose.',
-    'Time’s up? The hunters win, so don’t graze all day.',
+    'Visit all three and you’re shown to everyone, but no balloon can touch you.',
+    'Each flag earns you a marble, and not being splashed earns two more.',
+    'It goes on till every sneak is splashed or safe. The sneaks win if two in three are safe.',
   ],
   sides: {
     shape: 'few',
-    a: { one: 'Hunter', many: 'Hunters', how: 'Some of those goats are people. Splash them before they reach the flags. You only have a few balloons!' },
-    b: { one: 'Sneak', many: 'Sneaks', how: 'Blend in with the herd and visit all three flags. Your phone shows which goat is you.' },
+    a: { one: 'Hunter', many: 'Hunters', how: 'Some of those goats are people. Splash every one before they reach all three flags. You only have a few balloons!' },
+    b: { one: 'Sneak', many: 'Sneaks', how: 'Blend in and visit all three flags: a marble each, and two more if you’re never splashed. Your phone shows which goat is you.' },
   },
   min: 3,
   runMs: HERD_RUN_MS,
   onTime: 'a',
 
   hud: (a, b) => ({ cast: b, out: [], got: Object.fromEntries(b.map((k) => [k, 0])), left: shareOut(a, b.length), gone: [], takes: 0 }),
+
+  bonus: (hud, d) => Object.fromEntries(d.b.map((k) => [k, sneakBonus([0, 1, 2].filter((i) => has(hud.got, k) & (1 << i)).length, !hud.out.includes(k))])),
 
   parseHud(raw, d) {
     const m = raw as Partial<HerdHud> | null;

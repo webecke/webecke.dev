@@ -1,7 +1,7 @@
 /**
  * Sleeping Giant's screens (shared/quest/minigames/giant.ts): the TV shows the meadow from the
- * side, goats creeping right in rows to the marbles by the giant, and each phone is a stick,
- * with a Look! button for the giants.
+ * side, goats creeping right in rows to the marbles by the giant. A goat's phone is one
+ * hold-to-creep button; a giant's is a stick, to fake a stir, and a Look! button.
  *
  * Asleep, stirring and awake each look different without color: Zs, a shaking giant with a "?",
  * and wide eyes with a "!" and a beam over the whole meadow.
@@ -282,7 +282,7 @@ function GoatTop({ caught, line }: { caught: number; line: string }) {
     }
     return screenTimeout(() => setJust(false), 2_500);
   }, [caught]);
-  return <div role="status">{just ? <Top title="Caught moving!" line="Back to the start. Off you go again!" /> : <Top title="You’re a goat" line={line} />}</div>;
+  return <div role="status">{just ? <Top title="Caught moving!" line="Back to the start. Let go, then hold to go again." /> : <Top title="You’re a goat" line={line} />}</div>;
 }
 
 export default liveScreens<GiantState, GiantHud>({
@@ -305,7 +305,12 @@ export default liveScreens<GiantState, GiantHud>({
         hint: 'Flick to fake a stir',
         color: '#5f6f52',
       };
-    return { top: <GoatTop caught={v.hud.caught[p.you ?? ''] ?? 0} line={`Let go when the giant stirs! ${left === 1 ? 'One more goat wins it.' : `${left} more goats win it.`}`} />, hint: 'Drag right to creep. Let go to stop', color: '#15803d' };
+    return {
+      top: <GoatTop caught={v.hud.caught[p.you ?? ''] ?? 0} line={`Let go when the giant stirs! ${left === 1 ? 'One more goat wins it.' : `${left} more goats win it.`}`} />,
+      hold: { up: 'Hold to creep', down: 'Creeping…' },
+      hint: 'Let go when the giant stirs',
+      color: '#15803d',
+    };
   },
   Out(v, p) {
     if (!p.you || !v.hud.home.includes(p.you)) return null;

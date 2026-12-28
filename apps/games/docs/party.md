@@ -145,6 +145,8 @@ people can rejoin from the lobby, as a new seat.
   game picked, and during any game, paused too. The sliders send a few times a second
   while they move and once more when let go. A change is saved and goes to every page
   (the room's view has `audio`), but doesn't write the room's row in the database.
+- **A TV beeps for a clock's last 5 seconds**, once a second, in every game that shows one
+  running down (`src/party/beeps.ts`). It's a sound effect, so the levels and mute here apply.
 - **Each TV can mute itself** with its own Sound button (kept on that device), which
   mutes its music and sound effects and nothing on another TV. What a TV plays is: its
   mute × Volume × Music or Sound effects (`src/soundLevels.ts`, each level on a curve).
@@ -547,7 +549,7 @@ Each step is one pull request:
 - Only the lead TV can send a TV-run activity's TV messages.
 - Stream messages are passed on and never saved.
 - A game's own messages (`act`) are at most 4,000 characters, unless its activity sets
-  `bigActs`: then as long as a stream message, for drawings (Off Brief).
+  `bigActs`: then as long as a stream message, for drawings (Con Artists).
 - Each game's wins are counted once, even if its result arrives twice.
 - Each activity's own tests, as today (Tuned In's hidden signal, Mafia's roles).
 

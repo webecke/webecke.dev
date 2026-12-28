@@ -28,7 +28,7 @@
  *   join code. Sol & Nox is a co-op platformer: pairs race the same level online, or two
  *   share one keyboard, or one person on a phone plays both.
  * - party: a room of people, each on their own phone, by a join code, with a host.
- *   Clash of Quips and Off Brief are played only in a Webecke Party room.
+ *   Clash of Quips and Con Artists are played only in a Webecke Party room.
  * - talk: games you play by talking, on one phone: questions that go a little deeper as
  *   you take turns, or twenty yes-or-no questions to guess what someone's thinking of.
  * - scores: score trackers for games played with real cards at a real table. The phone does
@@ -100,7 +100,7 @@ export const GAME_TYPE_OF = {
   undertow: 'party',
   tuned: 'party',
   quips: 'party',
-  offbrief: 'party',
+  conartists: 'party',
   quest: 'party',
   questions: 'talk',
   twenty: 'talk',

@@ -1,0 +1,189 @@
+/*
+ * The shared webecke.dev look (packages/ui): shapes, sizes and type. Lantern is cozier:
+ * dusk colors, warm paper, softer corners, and its own typeface for headings and for the
+ * words people write themselves.
+ */
+@import "tailwindcss";
+@import "@webecke/ui/styles.css";
+@import "@webecke/ui/fonts.css";
+/* Let Tailwind see the classes used in this app. */
+@source "../src";
+
+/* Averia Serif Libre: SIL Open Font License (fonts/LICENSE-AveriaSerifLibre.txt). */
+@font-face {
+  font-family: "Averia Serif Libre";
+  font-weight: 400;
+  font-display: swap;
+  src: url("./fonts/averia-serif-libre-latin-400-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Averia Serif Libre";
+  font-weight: 700;
+  font-display: swap;
+  src: url("./fonts/averia-serif-libre-latin-700-normal.woff2") format("woff2");
+}
+
+@theme {
+  --font-heading: "Averia Serif Libre", Georgia, "Times New Roman", serif;
+  --shadow-card: 0 1px 2px rgb(74 38 32 / 0.07);
+  --shadow-lifted: 0 10px 30px rgb(74 38 32 / 0.16);
+}
+
+/* The brand color needs white text to read on it. Keep theme-color in index.html the same. */
+:root {
+  --radius: 1.1rem;
+  --brand: #59303f;
+  --brand-accent: #f3b562;
+  --brand-accent-foreground: #2c1710;
+  --background: #f8eddd;
+  --foreground: #38242a;
+  --card: #fffaf1;
+  --card-foreground: #38242a;
+  --muted: #f0e0cb;
+  --muted-foreground: #735a58;
+  --secondary: #f5dfc3;
+  --secondary-foreground: #59303f;
+  --accent: #f6e6d0;
+  --accent-foreground: #59303f;
+  --border: #e9d6bd;
+  --input: #d8bfa2;
+
+  /* The scene (components/Scene.tsx): dusk. The sky starts at the header's color. */
+  --sky-mid: #a8574f;
+  --sky-low: #f6bd78;
+  --orb: #ffe3ab;
+  --cloud: rgb(255 208 160 / 0.32);
+  --stars: 0;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #1b1418;
+    --foreground: #f3e6d8;
+    --card: #281d22;
+    --card-foreground: #f3e6d8;
+    --primary-foreground: #2c1710;
+    --muted: #33262b;
+    --muted-foreground: #c3aca3;
+    --secondary: #42303a;
+    --secondary-foreground: #f8e4cb;
+    --accent: #38292f;
+    --accent-foreground: #f8e4cb;
+    --border: #40303a;
+    --input: #5e4852;
+    --header: #251b33;
+
+    /* Night. */
+    --sky-mid: #3b2d50;
+    --sky-low: #6a4a68;
+    --orb: #f8edd2;
+    --cloud: rgb(190 170 220 / 0.14);
+    --stars: 0.9;
+    --rise: -34px;
+    --land: url(#night);
+    --halo: 50px;
+    --mist: 0.45;
+  }
+}
+
+/* A line of stitching just inside the edge, like a quilt patch. */
+@utility stitched {
+  position: relative;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 7px;
+    border: 2px dashed var(--input);
+    border-radius: calc(var(--radius) - 2px);
+    opacity: 0.6;
+    pointer-events: none;
+  }
+}
+
+/* On the drawing itself, so it always starts at the header's color, however it's cropped. */
+.sky {
+  background: linear-gradient(var(--header), var(--sky-mid) 36%, var(--sky-low) 66%);
+}
+/* The sun is setting behind the mountains; the moon is well up. */
+.orb {
+  transform: translateY(var(--rise, 0));
+}
+.halo {
+  r: var(--halo, 92px);
+}
+.land {
+  filter: var(--land, none);
+}
+
+/* Smoke and lamplight, barely moving. */
+.smoke {
+  animation: smoke 9s ease-in-out infinite alternate;
+  transform-box: fill-box;
+  transform-origin: bottom;
+}
+.lamp {
+  animation: lamp 5s ease-in-out infinite alternate;
+}
+.mist {
+  opacity: var(--mist, 1);
+  animation: mist 24s ease-in-out infinite alternate;
+}
+/* Snow, petals and leaves drift down; fireflies wander and blink. */
+.air > * {
+  animation: fall linear infinite;
+}
+.air-summer > * {
+  animation-name: firefly;
+  animation-timing-function: ease-in-out;
+}
+@keyframes mist {
+  to {
+    transform: translateX(40px);
+  }
+}
+@keyframes fall {
+  from {
+    transform: translate(-14px, -60px);
+    opacity: 0;
+  }
+  20%,
+  70% {
+    opacity: 0.85;
+  }
+  to {
+    transform: translate(26px, 110px);
+    opacity: 0;
+  }
+}
+@keyframes firefly {
+  0%,
+  50%,
+  100% {
+    opacity: 0.1;
+  }
+  25%,
+  75% {
+    opacity: 1;
+  }
+  50% {
+    transform: translate(16px, -12px);
+  }
+}
+@keyframes smoke {
+  to {
+    transform: skewX(-9deg) scaleY(1.08);
+  }
+}
+@keyframes lamp {
+  from {
+    opacity: 0.75;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .smoke,
+  .lamp,
+  .mist,
+  .air > * {
+    animation: none;
+  }
+}

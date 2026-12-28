@@ -14,7 +14,7 @@ The games come in seven **game types** (`shared/games.ts`), by whether you think
 alone or together: **puzzle** (Waddles, Birdle, Maki Loop, Rounds, Spellweave, Gem Nook, Wordwood, Sudoku), **arcade** (Dungeon Dash, Parry,
 Spell Slinger, Tiles, Pulse, Star Slice, Beacon, Gatecrash, Night Shift, Puppy Patch, Turkey Trot, Conductor), **turn based** (Tack, and the table games below: Chess,
 Rune Duel, Orbit Artillery, Tidepool, Skyfleet, Heist Night, Four Crowns, Mahjong, Connect 4, Filler, Dots and Boxes and Pen Pals, Emberwild, Chalice and Gambit Grove), **brawl**
-(Goat Sumo, Goat Royale, Rang Riot, Bannerfall, Sol & Nox), **party** (Mafia, Undertow, Tuned In, Off Brief, Webecke Quest), **talk** (36 Questions, 20 Questions) and
+(Goat Sumo, Goat Royale, Rang Riot, Bannerfall, Sol & Nox), **party** (Mafia, Undertow, Tuned In, Con Artists, Webecke Quest), **talk** (36 Questions, 20 Questions) and
 **scores**, shown as Score tracker (Skull King: score trackers for games played with real cards).
 
 **The front page** (`src/Hub.tsx`) is, from the top: the join box, **Back to your party** under it
@@ -789,7 +789,7 @@ with the shelf's games going by while none is picked (`.party-marquee` in
   - **Each TV's mute.** On a party TV every game's Sound button is the TV's own switch
     (`games:party:v1:tv-sound`, kept on that device), top right beside full screen on the
     lobby, Quest (its pick step, The Library, the board, minigames and the big moments),
-    Tuned In, Mafia, Rang Riot, Clash of Quips and Undertow. It says "Sound on", "Muted" or
+    Tuned In, Mafia, Rang Riot, Clash of Quips, Undertow, Con Artists, Goat Royale and Bannerfall. It says "Sound on", "Muted" or
     "Click to turn on sound" (`TvSoundButton`). A TV plays at its mute × Volume × the bus,
     each level squared so the sliders feel even, gliding to a change in about a tenth of
     a second. Solo pages play at full with their own switches.
@@ -803,6 +803,14 @@ with the shelf's games going by while none is picked (`.party-marquee` in
     `tests/sound-engine.test.ts` plays them with a fake context. Opening a TV at
     `/party/<CODE>/tv?sounddebug` shows what the browser reports (how long it says sound takes to reach the speakers
     among it), with a **Test beep** straight to the speakers (`src/components/SoundDebug.tsx`).
+  - **The last 5 seconds beep** (`src/party/beeps.ts`, `tests/party-beeps.test.ts`): whenever a
+    party game's TV shows a clock running down, it beeps once a second from 5 to 1, rising;
+    phones never do. A clock in the game's view uses `useTimerBeeps(timeLeft, view, key)` (it
+    holds for a pause and stops if the clock goes early), and one the TV runs itself (Goat
+    Royale's fight, its and Rang Riot's 3, 2, 1) `useSecondBeeps(secs)`. A clock not on the
+    screen (Con Artists's reveal) doesn't beep. Quest adds a warning at 10 and a buzz at 0
+    (Countdown alerts, below), Tuned In ticks through its last 10, and Sol & Nox only counts
+    up. A new party game does the same and adds its line to the test.
   - **Music** plays only on TVs (`useMusic` in `src/music/player.ts`): one song at a time,
     fetched and decoded the first time it's wanted, looping with no gap between its loop
     points, crossfading over 1.5 seconds to the next cue, fading out and in again from the
@@ -822,7 +830,7 @@ with the shelf's games going by while none is picked (`.party-marquee` in
 - **The rest of the shelf** (`shared/<game>/activity.ts`, screens in each game's folder):
   **Mafia** and **Undertow** run on the server (Mafia keeps its records; Undertow's clock
   is the room's, and its Leave leaves the dive, not the room: you count as gone, watch the
-  rest and get no win; the room's errors show over the dive), as does **Clash of Quips** (`shared/quips/`: prompts in `prompts.ts`), and **Off Brief** (`shared/offbrief/`, `src/games/offbrief/`, [docs/offbrief.md](docs/offbrief.md): draw ads for ridiculous clients, then bluff about the brief; its briefs are in `briefs.ts`).
+  rest and get no win; the room's errors show over the dive), as does **Clash of Quips** (`shared/quips/`: prompts in `prompts.ts`), and **Con Artists** (`shared/conartists/`, `src/games/conartists/`, [docs/conartists.md](docs/conartists.md): an art gallery: draw what ridiculous patrons ordered, then bluff about the prompt; its prompts are in `prompts.ts`).
   **Goat Royale** and **Rang Riot** run on the lead TV, the phones' controls streaming to
   it (`shared/tv-brawl.ts`). **Sol & Nox**'s world is the server's, and positions stream
   to everyone; it starts with a step to pick your seat (and partner), and the host's level
@@ -1215,7 +1223,7 @@ then marbles: they "won all the marbles".
   not a CSS counter, which Safari leaves on 0 until it's done; one shows its real total until its turn, never a 0. They're set in the map's scene (`moments/scene.tsx`: Goat Mountain
   at dusk, sunset over the Isles, space round the Station). On a map where the Box moves, the board then shows it drifting
   across the water to its new beach or beaming out and into its new room (`Delivery`). Sounds are made on the page (`sound.ts`), on until turned off.
-  **Sounds on time** (`ahead.ts`, `cueLine.ts`, `tests/quest-sound-ahead.test.ts`): a sound whose moment is known
+  **Sounds on time** (`src/party/ahead.ts`, `cueLine.ts`, `tests/quest-sound-ahead.test.ts`): a sound whose moment is known
   (the die landing, each hop, what's at the end of a walk, the wheel's pegs and ding, a payout's marbles, a countdown's
   beeps, Copycat's lights, Stop the Clock's count) is asked for with `inMs` and set on the audio clock a little early. It
   makes up for the delay the browser reports, but never more than 45 ms of it (`outputLead` in `src/soundEngine.ts`): over
@@ -1230,7 +1238,7 @@ then marbles: they "won all the marbles".
   watch games `gameshow`, live ones `arcade`. Tiles Race, Quick Draw, Copycat and Stop the Clock play by ear,
   so they have none and keep the board's song quietly on their intro (`OWN`, where a
   minigame can get a song of its own). `questSoon` loads the next songs early.
-  **Countdown alerts** (`countdown.ts`, `tests/quest-countdown.test.ts`): every clock
+  **Countdown alerts** (`src/party/countdown.ts`, `tests/party-countdown.test.ts`): every clock
   someone's choosing against (rolling, a fork, the Shop, the Box offer, the duel's pick of
   a rival) and the minigames' clocks on the TV (a race's time where it shows one, a watch
   game's answer time; not a speed duel's 3-second move clock) beep
@@ -1540,26 +1548,34 @@ floats up, and the other tribes' turns play back on the map (`runComputers` take
 watcher for this), then the next turn drops in. The tests play whole games between
 computer tribes.
 
-**Chalice** (`/chalice`) is chess in 3, 4 or 5 dimensions, with one set of rules for all
-three: every move changes one or two coordinates, so a piece moves the same however many
-directions there are. Boards are 4 a side in 3D and 4D (64 and 256 squares) and 3 a side
-in 5D (243); each side has 8, 16 and 16 pieces in a corner camp, Gold first. Towers slide
-along one direction, Seers along two at once the same distance, Leapers jump 2 and 1,
-the Chalice steps along one or two, and Squires step away from home along one and take
-along two (no promotion). There's no check: you win by taking the enemy Chalice, or when
-they have only the Chalice left or no move; after 30 moves each without a capture the side
-with more pieces wins (equal is a draw). Two people on one phone, or you against the
-computer (easy, normal, hard), saved on the phone after every move. The rules are
-`shared/chalice/rules.ts` and the computer's play `ai.ts` (alpha-beta search with a node
-budget, so hard thinks about half a second on a laptop in 4D and 5D). The page draws the
-board flat as small boards (X across, Y down) placed side by side and in rows for Z and
-W, and in blocks for V (`layout.ts` picks wide or tall, whichever gives bigger squares;
-"Bigger squares" zooms and scrolls). Each direction has a color, and a tapped piece's
-lines light up in them; dots and rings show its moves (amber when the move leaves your
-Chalice open), and a Chalice that can be taken glows red. Keys: arrows move inside a small
-board, with Shift from board to board, with Alt from block to block; Enter picks and moves,
-Escape lets go. The tests check every piece's moves against a slow brute-force version in
-all three dimensions, and play whole games between computers.
+**Chalice** (`/chalice`) is real chess in 3, 4 or 5 dimensions: king, queen, rook,
+bishop, knight and pawns, with check, checkmate and stalemate. 3D is Raumschach (Ferdinand
+Maack, 1907; 5×5×5, 20 pieces a side) with bishops where its unicorns stood; 4D uses the
+4×4×4×4 board of Hyperchess and TessChess (32 pieces a side); 5D, which no one has written
+down with real pieces, carries the same rules to a 4×4×4×4×4 board (1024 squares, 64 a
+side). X runs across; every other direction is forward. Rooks slide along one direction,
+bishops along two at once, queens along any straight line (any number of directions the
+same distance), kings step one square any of those ways, knights jump 2 and 1. Pawns step
+forward along any direction but X and take one forward and one along X (Raumschach's
+rule); no double step, en passant or castling. A pawn on the row the enemy king starts on
+(the far end of every forward direction, as TessChess has it) becomes a queen. Draws:
+stalemate, only kings left, 50 moves each without a capture or pawn move, or a third
+repetition (`seen` keeps position numbers since the last capture or pawn move). Each
+side's camp is the corner where every forward coordinate is 0 or 1 (`ROWS` in
+`shared/chalice/rules.ts` lists the back rows); Garnet mirrors Gold on the forward
+directions only, so the kings face each other. Two people on one phone, or you against the
+computer (easy, normal, hard), saved on the phone after every move; saves from before the
+change (`v: 1`) are dropped. The computer (`ai.ts`) is an alpha-beta search with a node
+budget that lets the king be taken inside the search instead of sorting out check move by
+move; hard thinks about half a second on a laptop. The page draws the board flat as small
+boards (X across, Y down) placed side by side and in rows for Z and W, and in blocks for V
+(`layout.ts` picks wide, tall or, in 5D, blocks two by two, whichever gives bigger squares;
+"Bigger squares" zooms and scrolls). Each direction has a color, and a tapped piece's lines
+light up in them; dots and rings show its legal moves, and a king in check glows red with
+the checking pieces outlined. Keys: arrows move inside a small board, with Shift from board
+to board, with Alt from block to block; Enter picks and moves, Escape lets go. The tests
+check every piece's moves and check against a slow brute-force version in all three
+dimensions, mate, stalemate and the draws, and play games between computers.
 
 **Gambit Grove** (`/gambit`) is a chess teacher, on one phone and offline once loaded. Its
 id and address are `gambit`; its theme is `grove`. Everything thinks with our own engine
@@ -2258,7 +2274,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `shared/questions/` | 36 Questions: the packs (`packs.ts`), the deck maker (`generate.ts`) and a game (`deck.ts`: steps, whose turn, swapping, reading a saved game back). No React |
 | `shared/ember/` | Emberwild: the hex grid (`hex.ts`), the numbers (`data.ts`), the map maker (`map.ts`), the rules (`game.ts`) and the computer tribes (`ai.ts`). No React |
 | `shared/gambit/` | Gambit Grove: the engine (`engine.ts`), the coach (`coach.ts`), the coaches (`bots.ts`), lessons, puzzles and their file, the account save, and the ids the router checks (`names.ts`). No React. `tools/make-gambit-puzzles.ts` makes the puzzles |
-| `shared/chalice/` | Chalice: the board in any of 3 to 5 dimensions, the pieces and the endings (`rules.ts`) and the computer player (`ai.ts`). No React |
+| `shared/chalice/` | Chalice: chess on a board of 3 to 5 dimensions, the pieces, check and the endings (`rules.ts`) and the computer player (`ai.ts`). No React |
 | `shared/starslice/` | Star Slice: the levels (`levels.ts`: the first 12, then more from the level number), the rules (`game.ts`: tossing, gravity, slicing, hearts, winning and losing, on a seed) and its leaderboard's shape (`board.ts`). No React |
 | `shared/beacon/` | Beacon: the gear, slots and loadouts (`gear.ts`), the campaign levels and stars (`campaign.ts`: the first 20, then more from the level number), and the upgrades, shades, waves and the run itself (`rules.ts`: targeting, lenses, abilities, augments, sparks, `autoplay()`), and the save (`save.ts`). No React |
 | `shared/bannerfall/` | Bannerfall: the troops (`troops.ts`), maps (`maps.ts`), rules (`game.ts`), computer players (`ai.ts`), campaign (`campaign.ts`), what it keeps (`save.ts`), Bannerfall in a party room (`activity.ts`: seats, troops, the runner's word and the stream) and what a battle's pages send each other (`online.ts`: asks and snaps). No React |

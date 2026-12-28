@@ -20,6 +20,9 @@ import { finishOther, setDeck } from '../../../shared/bannerfall/save';
 import { FIGHTERS, type Fighter } from '../../../shared/bannerfall/troops';
 import type { ClientMessage as RoomMessage, RoomView } from '../../../shared/party/online';
 import { useFullScreenPlay } from '../../components/PlayFrame';
+import { PartyTvSound } from '../../components/TvSoundButton';
+import { useTimerBeeps } from '../../party/beeps';
+import { screenNow, useScreenNow } from '../../party/clock';
 import type { StreamPort } from '../../party/stream';
 import { BannerfallIcon, CatapultArt, HornArt, TroopArt } from './art';
 import { Battle, type Human } from './Battle';
@@ -228,16 +231,12 @@ function resultLine(v: PartyView): string {
 
 /** Seconds left, counting down between the room's updates. */
 function SecondsLeft({ timeLeft, className }: { timeLeft: number | null; className?: string }) {
-  const [now, setNow] = useState(() => Date.now());
-  const got = useRef({ timeLeft, at: Date.now() });
-  if (got.current.timeLeft !== timeLeft) got.current = { timeLeft, at: Date.now() };
-  useEffect(() => {
-    if (timeLeft === null) return;
-    const t = setInterval(() => setNow(Date.now()), 250);
-    return () => clearInterval(t);
-  }, [timeLeft]);
+  // On the screens' clock: it holds while the host has the game paused.
+  const got = useRef({ timeLeft, at: screenNow() });
+  if (got.current.timeLeft !== timeLeft) got.current = { timeLeft, at: screenNow() };
+  const now = useScreenNow(timeLeft !== null);
   if (timeLeft === null) return null;
-  const secs = Math.max(0, Math.ceil((got.current.at + timeLeft - now) / 1000));
+  const secs = Math.max(0, Math.ceil((got.current.at + timeLeft - Math.max(now, got.current.at)) / 1000));
   return (
     <span className={cn('inline-flex items-center gap-1 font-bold tabular-nums', className)} role="timer" aria-label={`Starts in ${secs} seconds`}>
       <Timer className="size-[1em]" aria-hidden />
@@ -616,13 +615,18 @@ export function BannerfallPartyTv({ view, room, corner, stream, send }: { view: 
   const map = mapById(v.map);
   const over = v.phase === 'over';
   const runnerHere = room.activity?.runnerHere ?? true;
+  // The troops step's clock; the battle's own only counts up.
+  useTimerBeeps(v.timeLeft, v, `troops-${room.activity?.game ?? 0}`);
 
   if (v.phase === 'seats' || v.phase === 'troops' || !running) {
     return (
       <main className="flex h-svh flex-col gap-8 overflow-hidden p-10">
         <div className="flex items-start justify-between gap-8">
           {corner}
-          <SecondsLeft timeLeft={v.timeLeft} className="text-5xl" />
+          <div className="flex items-center gap-6">
+            <SecondsLeft timeLeft={v.timeLeft} className="text-5xl" />
+            <PartyTvSound />
+          </div>
         </div>
         <div className="flex flex-1 flex-col justify-center gap-6">
           <p className="font-heading text-center text-6xl font-bold" style={over && v.winner !== null ? { color: SIDE_COLORS[v.winner].main } : undefined}>
@@ -653,7 +657,10 @@ export function BannerfallPartyTv({ view, room, corner, stream, send }: { view: 
   return (
     <main className="grid h-svh grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] gap-10 overflow-hidden p-8">
       <section className="flex min-w-0 flex-col justify-between gap-6">
-        {corner}
+        <div className="flex flex-col items-start gap-3">
+          {corner}
+          <PartyTvSound />
+        </div>
         <div className="flex flex-col gap-3">
           <p className="font-heading text-5xl font-bold">{map.name}</p>
           <p className="text-muted-foreground text-2xl">{v.teams ? 'Two on two' : 'One on one'}</p>

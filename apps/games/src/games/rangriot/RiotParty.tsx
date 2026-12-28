@@ -19,6 +19,7 @@ import { IDLE, MAX_CRITTERS, POWER_NAMES, TARGETS, newRiot, type BotLevel, type 
 import type { ClientMessage as RoomMessage, RoomView } from '../../../shared/party/online';
 import { EndGameButton, EndGameIcon, PauseGameIcon } from '../../components/EndGame';
 import { Finale } from '../../party/Finale';
+import { useSecondBeeps } from '../../party/beeps';
 import type { StreamPort } from '../../party/stream';
 import { LEVEL_NAMES, Segmented } from '../../table/parts';
 import { useFullscreen } from '../../tv';
@@ -386,6 +387,8 @@ export function RiotTv({ view, room, connected, corner, send, stream }: { view: 
   }, [run, v.slots, v.settings.level]);
 
   const board = useRiot(canvas, run?.match ?? null, (i) => pads.current[i] ?? IDLE, names, sounds.play, null, !!room.activity?.paused);
+  // Each round's 3, 2, 1: the only clock it shows.
+  useSecondBeeps(over ? null : (board?.count ?? null));
 
   // Tell the room what the phones show. A board left from the last match never counts as this one's end.
   const hudText = useMemo(() => {

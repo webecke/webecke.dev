@@ -4,7 +4,7 @@
  * scoreboard a few times a second (and at once when something big happens).
  */
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { IDLE, botInput, step, timeLeft, type Brain, type Input, type RoyaleEvent, type RoyaleState } from '../../../shared/royale';
+import { COUNTDOWN, IDLE, botInput, step, timeLeft, type Brain, type Input, type RoyaleEvent, type RoyaleState } from '../../../shared/royale';
 import { draw, effects, type Spark } from './draw';
 
 const DT = 1 / 120;
@@ -20,6 +20,8 @@ export interface Board {
   goats: { lives: number; kos: number; daze: number; out: boolean }[];
   places: number[] | null;
   timeLeft: number;
+  /** Whole seconds of the 3, 2, 1 before the fight, or null. */
+  count: number | null;
 }
 
 export function boardOf(s: RoyaleState): Board {
@@ -28,6 +30,7 @@ export function boardOf(s: RoyaleState): Board {
     goats: s.goats.map((g) => ({ lives: g.lives, kos: g.kos, daze: Math.round(g.daze), out: g.lives <= 0 })),
     places: s.places,
     timeLeft: Math.ceil(timeLeft(s)),
+    count: s.phase === 'countdown' ? Math.max(1, Math.ceil(COUNTDOWN - s.t)) : null,
   };
 }
 

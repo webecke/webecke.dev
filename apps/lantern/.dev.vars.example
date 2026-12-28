@@ -1,0 +1,4 @@
+# Local dev only: who you're signed in as. `npm run dev` copies this to .dev.vars
+# (which git ignores). Use an example.com address; add "role":"admin" to test admin
+# things, or set it to `anonymous`. See packages/sdk/README.md.
+WEBECKE_DEV_USER={"name":"Sam Example","email":"sam@example.com","groups":["family"]}

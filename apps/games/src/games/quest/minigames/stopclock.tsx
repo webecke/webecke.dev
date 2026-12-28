@@ -97,7 +97,7 @@ function useHolding(stream: StreamPort | undefined, round: number) {
 /** The TV's tick on Ready and Set, and a higher note on Go, as each comes (not one already past, for a TV that just joined). `goAt` is on the screens' clock. */
 function useCountInSound(goAt: number) {
   useEffect(() => {
-    // Set ahead, so each is heard as its word comes up (../ahead.ts).
+    // Set ahead, so each is heard as its word comes up (src/party/ahead.ts).
     const sounds = [2, 1, 0].flatMap((beats) => {
       const inMs = goAt - beats * CLOCK_BEAT_MS - screenNow();
       return inMs <= 0 ? [] : [beats ? playNote(659.3, 0.14, { inMs }) : playNote(1318.5, 0.4, { gain: 0.2, inMs })];

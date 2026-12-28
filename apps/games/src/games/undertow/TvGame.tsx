@@ -21,6 +21,7 @@ import { fixNeeded } from '../../../shared/undertow/game';
 import type { Fix, GameMap } from '../../../shared/undertow/map';
 import { mapOf } from '../../../shared/undertow/maps';
 import type { GameView, PlayerView } from '../../../shared/undertow/online';
+import { useTimerBeeps } from '../../party/beeps';
 import { useFullscreen } from '../../tv';
 import { DiverBadge, drawStation } from './art';
 import { EmergencyFrame, EmergencySplash, FIX_NAMES, FixList, SABOTAGE_WORDS, SabotageIcon, URGENT_SECS, sabotageLine, useSabotageEvent } from './Emergency';
@@ -124,6 +125,7 @@ function Hero({ g, stamp }: { g: GameView; stamp: number }) {
       sub = '';
       break;
   }
+  useTimerBeeps(clock, g, `${g.phase}-${mt?.stage ?? ''}`);
   const sab = g.phase === 'play' ? g.sabotage : null;
   // While the map is up, the map gets the room.
   const slim = mapUp(g);

@@ -111,10 +111,10 @@ export const ART_NAMES = [
   'tuned-2',
   'tuned-3',
   'tuned-4',
-  'offbrief-1',
-  'offbrief-2',
-  'offbrief-3',
-  'offbrief-4',
+  'conartists-1',
+  'conartists-2',
+  'conartists-3',
+  'conartists-4',
   'quips-1',
   'quips-2',
   'quips-3',
@@ -745,26 +745,26 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
       art: 'tuned-4',
     },
   ],
-  offbrief: [
+  conartists: [
     {
-      title: 'Draw the ad',
-      text: 'It’s played in a Webecke Party. Your phone shows a secret brief from a ridiculous client. Draw an ad for it, with no words.',
-      art: 'offbrief-1',
+      title: 'Draw the art',
+      text: 'It’s played in a Webecke Party. Your phone shows a secret prompt from a ridiculous patron. Draw it, with no words.',
+      art: 'conartists-1',
     },
     {
-      title: 'Fake the brief',
-      text: 'The ads go up one at a time. For each, make up what the client asked for, and make it sound real.',
-      art: 'offbrief-2',
+      title: 'Fake the prompt',
+      text: 'The pieces are hung one at a time. For each, make up what the patron asked for, and make it sound real.',
+      art: 'conartists-2',
     },
     {
       title: 'Find the real one',
-      text: 'Everyone but the artist votes for the brief they think is real.',
-      art: 'offbrief-3',
+      text: 'Everyone but the artist votes for the prompt they think is real.',
+      art: 'conartists-3',
     },
     {
       title: 'Get paid',
-      text: 'You’re paid for finding the real brief, for fooling people with yours, and for drawing an ad people understand.',
-      art: 'offbrief-4',
+      text: 'You’re paid for finding the real prompt, for fooling people with yours, and for drawing a piece people understand.',
+      art: 'conartists-4',
     },
   ],
   quips: [
@@ -880,7 +880,7 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
   chalice: [
     {
       title: 'Boards inside boards',
-      text: 'Each small board runs across and down. Each next direction steps from one small board to the same spot on the next one.',
+      text: 'Each small board runs across and down, like a chessboard. Each next direction steps from one small board to the same spot on the next one.',
       art: 'chalice-1',
     },
     {
@@ -889,13 +889,13 @@ export const TUTORIALS: Record<GameId, TutorialStep[]> = {
       art: 'chalice-2',
     },
     {
-      title: 'One or two directions',
-      text: 'Towers slide along one direction, Seers along two at once, Leapers jump 2 and 1. More dimensions only means more ways to go.',
+      title: 'The real pieces',
+      text: 'Rooks slide along one direction, bishops along two at once, knights jump 2 and 1, and queens go any straight way. More dimensions only means more ways to go.',
       art: 'chalice-3',
     },
     {
-      title: 'Take the Chalice',
-      text: 'Take the enemy Chalice to win. There is no check: a red glow means a Chalice can be taken, so watch yours.',
+      title: 'Checkmate wins',
+      text: 'As in chess, you can\'t leave your king in check. A king in check glows red; trap the other king so it can\'t get out, and you win.',
       art: 'chalice-4',
     },
   ],
