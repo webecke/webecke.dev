@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- A lit lantern at dusk. -->
+  <rect width="512" height="512" fill="#59303f"/>
+  <circle cx="256" cy="284" r="190" fill="#7d4448"/>
+  <circle cx="256" cy="284" r="142" fill="#a8574f"/>
+  <path d="M186 180C186 76 326 76 326 180" fill="none" stroke="#fff3df" stroke-width="18" stroke-linecap="round"/>
+  <path d="M206 158H306L338 200H174Z" fill="#fff3df" stroke="#fff3df" stroke-width="14" stroke-linejoin="round"/>
+  <rect x="184" y="212" width="144" height="152" rx="16" fill="#f3b562"/>
+  <path d="M256 236C284 270 296 288 296 312A40 40 0 0 1 216 312C216 288 228 270 256 236Z" fill="#fff3df"/>
+  <rect x="164" y="372" width="184" height="34" rx="14" fill="#fff3df"/>
+</svg>
