@@ -1,5 +1,5 @@
 /**
- * The weekly check-in reminder: the only thing Compass ever sends. An hourly schedule
+ * The weekly check-in reminder: the only thing Lantern ever sends. An hourly schedule
  * (wrangler.jsonc) finds people whose day and hour have come where they are.
  */
 import { notify } from '@webecke/sdk/notify';

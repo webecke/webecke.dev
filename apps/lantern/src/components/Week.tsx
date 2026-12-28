@@ -207,7 +207,7 @@ export function WeekPage({ journal, today, change, onCheckIn }: Props) {
                   </ul>
                 </section>
               )}
-              <Touched count={lights} name={headline.name}>Each one is a light on the hillside.</Touched>
+              <Touched count={lights} name={headline.name}>Each one lights a lantern.</Touched>
             </>
           ) : (
             <section className="flex flex-col gap-3">

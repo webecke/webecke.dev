@@ -25,8 +25,8 @@ export function Reminder({ reminder, change }: { reminder: Setting | null; chang
       <h3 className="flex items-center gap-2 font-semibold">
         <Bell className="size-4" aria-hidden /> Weekly reminder
       </h3>
-      {push.status === 'install-first' && <p className="text-muted-foreground text-sm">Add Compass to your Home Screen to get a reminder to check in.</p>}
-      {push.status === 'blocked' && <p className="text-muted-foreground text-sm">Notifications are blocked for Compass in this device’s settings.</p>}
+      {push.status === 'install-first' && <p className="text-muted-foreground text-sm">Add Lantern to your Home Screen to get a reminder to check in.</p>}
+      {push.status === 'blocked' && <p className="text-muted-foreground text-sm">Notifications are blocked for Lantern in this device’s settings.</p>}
       {push.status === 'off' && (
         <>
           <p className="text-muted-foreground text-sm">

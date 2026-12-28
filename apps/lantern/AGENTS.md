@@ -1,10 +1,10 @@
-# Compass (compass.webecke.dev)
+# Lantern (lantern.webecke.dev)
 
 Instructions for coding agents working on this app. Claude Code reads them through
 `CLAUDE.md`. The repo-wide rules in [/AGENTS.md](../../AGENTS.md) apply too; this file
 covers what you need day to day.
 
-This app runs at `https://compass.webecke.dev`, behind the webecke.dev gate. The gate signs
+This app runs at `https://lantern.webecke.dev`, behind the webecke.dev gate. The gate signs
 people in with Google and lets in only the groups in `app.json` (family, by default),
 so the app never builds a login.
 

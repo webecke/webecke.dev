@@ -1,5 +1,5 @@
 /**
- * Compass: big themes, short weeks. The rule behind every screen: nothing here can ever
+ * Lantern: big themes, short weeks. The rule behind every screen: nothing here can ever
  * say you're behind. No streaks, percentages, overdue items or gaps.
  */
 import { useUser } from '@webecke/sdk/react';

@@ -1,5 +1,5 @@
 {
-  "name": "@webecke-app/compass",
+  "name": "@webecke-app/lantern",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,7 +8,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.worker.json --noEmit",
     "test": "vitest run",
     "preview": "npm run build && npm run db:migrate:local && wrangler dev --local --port 8787",
-    "db:migrate:local": "wrangler d1 migrations apply webecke-app-compass --local"
+    "db:migrate:local": "wrangler d1 migrations apply webecke-app-lantern --local"
   },
   "dependencies": {
     "@webecke/sdk": "*",

@@ -53,12 +53,12 @@ async function checkIn(start: string, outcome = 'yes', decision = 'keep', more: 
 
 describe('the page', () => {
   it('turns away anyone the gate didn’t sign in', async () => {
-    for (const path of ['/', '/api/journal']) expect((await raw(new Request(`https://compass.webecke.dev${path}`))).status, path).not.toBe(200);
+    for (const path of ['/', '/api/journal']) expect((await raw(new Request(`https://lantern.webecke.dev${path}`))).status, path).not.toBe(200);
   });
 
   it('serves its icons to anyone, since phones fetch them without cookies', async () => {
-    expect((await raw(new Request('https://compass.webecke.dev/icons/icon-180.png'))).status).toBe(200);
-    expect((await raw(new Request('https://compass.webecke.dev/iconsx/a.png'))).status).not.toBe(200);
+    expect((await raw(new Request('https://lantern.webecke.dev/icons/icon-180.png'))).status).toBe(200);
+    expect((await raw(new Request('https://lantern.webecke.dev/iconsx/a.png'))).status).not.toBe(200);
   });
 
   it('has its security headers, and lets Sign out reach Account', async () => {
