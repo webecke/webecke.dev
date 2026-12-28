@@ -1,18 +1,18 @@
 /**
- * Off Brief (docs/offbrief.md): its briefs, its rules (shared/offbrief/game.ts), and what
+ * Con Artists (docs/conartists.md): its prompts, its rules (shared/conartists/game.ts), and what
  * the room (shared/party/room.ts, worker/party/host.ts) does for it: drawings bigger than
  * other games' messages, and the pad kept quietly while people draw.
  */
 import { describe, expect, it } from 'vitest';
-import { offbriefActivity } from '../shared/offbrief/activity';
-import { BRIEFS } from '../shared/offbrief/briefs';
-import { applyMessage, countedVotes, createGame, draft, leave, result, scores, timeout, view, type OffBriefData } from '../shared/offbrief/game';
-import { AUDIENCE_GRACE_MS, DEFAULT_SETTINGS, HANDOFF_MS, MAX_PLAYERS, MIN_OPTIONS, PACE_MS, PITCH_MAX, gist, parseClientMessage, parseSettings, quarterName, tidyPitch, type ClientMessage, type GameView, type Settings } from '../shared/offbrief/online';
+import { conartistsActivity } from '../shared/conartists/activity';
+import { PROMPTS } from '../shared/conartists/prompts';
+import { applyMessage, countedVotes, createGame, draft, leave, result, scores, timeout, view, type ConArtistsData } from '../shared/conartists/game';
+import { AUDIENCE_GRACE_MS, DEFAULT_SETTINGS, HANDOFF_MS, MAX_PLAYERS, MIN_OPTIONS, PACE_MS, PITCH_MAX, gist, nightName, parseClientMessage, parseSettings, tidyPitch, type ClientMessage, type GameView, type Settings } from '../shared/conartists/online';
 import type { ClientMessage as RoomMessage, ServerMessage } from '../shared/party/online';
 import type { RoomData, Who } from '../shared/party/room';
 import { encodePath, type Sketch } from '../shared/sketch';
 import { PartyHost, type PartySocket } from '../worker/party/host';
-import { revealTimes } from '../src/games/offbrief/reveal';
+import { revealTimes } from '../src/games/conartists/reveal';
 import { testDb } from './d1';
 
 const T = Date.parse('2026-12-27T19:00:00Z');
@@ -44,7 +44,7 @@ function game(people = 4, settings: Settings = { pace: 'normal', quarters: 1 }) 
     get d() {
       return d;
     },
-    set d(n: OffBriefData) {
+    set d(n: ConArtistsData) {
       d = n;
     },
     ctx,
@@ -65,19 +65,19 @@ function game(people = 4, settings: Settings = { pace: 'normal', quarters: 1 }) 
   return g;
 }
 
-describe('the briefs', () => {
+describe('the prompts', () => {
   it('are enough for the biggest game, each its own, and dressed as a made-up one would be', () => {
-    // Each player's brief, a swap and the intern's ideas, each quarter.
-    expect(BRIEFS.length).toBeGreaterThanOrEqual(MAX_PLAYERS * 2 * (2 + MIN_OPTIONS - 1));
-    expect(new Set(BRIEFS.map(gist)).size).toBe(BRIEFS.length);
-    for (const b of BRIEFS) expect(tidyPitch(b)).toBe(b);
+    // Each player's prompt, a swap and the intern's ideas, each quarter.
+    expect(PROMPTS.length).toBeGreaterThanOrEqual(MAX_PLAYERS * 2 * (2 + MIN_OPTIONS - 1));
+    expect(new Set(PROMPTS.map(gist)).size).toBe(PROMPTS.length);
+    for (const b of PROMPTS) expect(tidyPitch(b)).toBe(b);
   });
   it('tidies a made-up one to match', () => {
-    expect(tidyPitch('  hats   for whales. ')).toBe('Hats for whales');
+    expect(tidyPitch('  hats   for whales. ')).toBe('HATS FOR WHALES');
     expect([...tidyPitch('x'.repeat(100))]).toHaveLength(PITCH_MAX);
     expect(tidyPitch(' .\u200b ')).toBe('');
   });
-  it('tells the same brief said another way', () => {
+  it('tells the same prompt said another way', () => {
     expect(gist('An umbrella for the Fish!')).toBe(gist('Umbrellas for fish'));
     expect(gist('Umbrellas for cats')).not.toBe(gist('Umbrellas for fish'));
   });
@@ -90,29 +90,29 @@ describe('messages and settings', () => {
     expect(parseSettings(DEFAULT_SETTINGS)).toEqual(DEFAULT_SETTINGS);
     expect(parseSettings({ pace: 'normal', quarters: 3 })).toBeNull();
   });
-  it('always ends in Q4', () => expect([quarterName(1, 1), quarterName(1, 2), quarterName(2, 2)]).toEqual(['Q4', 'Q3', 'Q4']));
+  it('names its nights', () => expect([nightName(1), nightName(2)]).toEqual(['Opening night', 'Closing night']));
 });
 
 describe('drawing', () => {
-  it('gives everyone their own brief, seen by nobody else', () => {
+  it('gives everyone their own prompt, seen by nobody else', () => {
     const g = game();
-    expect(new Set(g.d.ads.map((a) => a.brief)).size).toBe(4);
+    expect(new Set(g.d.ads.map((a) => a.prompt)).size).toBe(4);
     for (const k of g.keys) {
       const text = JSON.stringify(g.see(k));
-      for (const a of g.d.ads) expect(text.includes(a.brief)).toBe(a.artist === k);
+      for (const a of g.d.ads) expect(text.includes(a.prompt)).toBe(a.artist === k);
     }
-    for (const a of g.d.ads) for (const w of [g.see(null, true), g.see('watcher')]) expect(JSON.stringify(w)).not.toContain(a.brief);
+    for (const a of g.d.ads) for (const w of [g.see(null, true), g.see('watcher')]) expect(JSON.stringify(w)).not.toContain(a.prompt);
   });
-  it('trades a client once, starting the drawing over', () => {
+  it('trades a patron once, starting the drawing over', () => {
     const g = game();
     g.d = draft(g.d, 'ben', SKETCH);
-    const before = g.see('ben').mine!.brief;
+    const before = g.see('ben').mine!.prompt;
     g.ok('ben', { t: 'swap' });
     expect(g.see('ben').mine).toMatchObject({ sketch: [], canSwap: false });
-    expect(g.see('ben').mine!.brief).not.toBe(before);
+    expect(g.see('ben').mine!.prompt).not.toBe(before);
     expect(g.send('ben', { t: 'swap' })).toMatch(/only drop one/);
   });
-  it('moves on once every ad is in, and takes each only once', () => {
+  it('moves on once every piece is in, and takes each only once', () => {
     const g = game(3);
     g.ok('ann', { t: 'draw', sketch: SKETCH });
     expect(g.send('ann', { t: 'draw', sketch: SKETCH })).toMatch(/already/);
@@ -149,30 +149,50 @@ describe('drawing', () => {
   });
 });
 
-describe('making up briefs', () => {
+describe('making up prompts', () => {
   it('is for everyone but the artist, once', () => {
     const g = game();
     g.draw();
     const [w] = g.writers();
-    expect(g.send(g.ad().artist, { t: 'pitch', text: 'Hats' })).toMatch(/your ad/);
+    expect(g.send(g.ad().artist, { t: 'pitch', text: 'Hats' })).toMatch(/your piece/);
     expect(g.send(w!, { t: 'pitch', text: ' ... ' })).toMatch(/Write something/);
     g.ok(w!, { t: 'pitch', text: 'Hats for whales' });
     expect(g.send(w!, { t: 'pitch', text: 'Hats for dogs' })).toMatch(/already/);
   });
-  it('refuses the real one and a copy in the same words, so neither gives it away', () => {
+  it('refuses a copy of someone else’s', () => {
     const g = game();
     g.draw();
     const [a, b] = g.writers() as [string, string];
-    const real = g.send(a, { t: 'pitch', text: g.ad().brief.toUpperCase() });
-    expect(real).toMatch(/Too close/);
     g.ok(a, { t: 'pitch', text: 'Hats for whales' });
-    expect(g.send(b, { t: 'pitch', text: 'a hat for the whale' })).toBe(real);
+    expect(g.send(b, { t: 'pitch', text: 'a hat for the whale' })).toMatch(/Too close/);
   });
-  it('shows nobody the real brief, or which is whose, before the reveal', () => {
+  it('takes the real one, from as many as write it, and puts up fewer to pick from', () => {
+    for (const [people, right, left] of [[4, 1, 3], [4, 2, 2], [4, 3, 2], [3, 1, 3], [3, 2, 2], [8, 3, 5]] as const) {
+      const g = game(people);
+      g.draw();
+      const prompt = g.ad().prompt;
+      g.writers().forEach((k, i) => g.ok(k, { t: 'pitch', text: i < right ? `the ${prompt.toLowerCase()}!` : `${k} makes a thing` }));
+      expect(g.d.phase).toBe('vote');
+      expect(g.ad().options).toHaveLength(left);
+      expect(g.ad().options.filter((o) => gist(o.text) === gist(prompt))).toEqual([{ text: prompt, by: null, real: true, struck: false }]);
+    }
+  });
+  it('tells whoever wrote the real one nothing until the reveal, and pays their vote for it', () => {
     const g = game();
     g.draw();
-    const brief = g.ad().brief;
-    for (const s of [...g.writers(), null]) expect(JSON.stringify(g.see(s))).not.toContain(brief);
+    const [a, b, c] = g.writers() as [string, string, string];
+    g.ok(a, { t: 'pitch', text: g.ad().prompt });
+    for (const k of [b, c]) g.ok(k, { t: 'pitch', text: `${k} makes a thing` });
+    for (const o of g.see(a).ad!.options!) expect(o).toEqual({ i: o.i, text: o.text, struck: false, mine: false });
+    for (const k of [a, b, c]) g.ok(k, { t: 'vote', i: g.place('real') });
+    g.wait(AUDIENCE_GRACE_MS);
+    expect(scores(g.d)).toEqual({ [g.ad().artist]: 1500, [a]: 1000, [b]: 1000, [c]: 1000 });
+  });
+  it('shows nobody the real prompt, or which is whose, before the reveal', () => {
+    const g = game();
+    g.draw();
+    const prompt = g.ad().prompt;
+    for (const s of [...g.writers(), null]) expect(JSON.stringify(g.see(s))).not.toContain(prompt);
     g.pitch();
     expect(g.d.phase).toBe('vote');
     for (const s of [...g.keys, null, 'watcher'])
@@ -201,7 +221,7 @@ describe('the vote', () => {
   it('is not for the artist, nor for your own', () => {
     const g = voting();
     const [w] = g.writers();
-    expect(g.send(g.ad().artist, { t: 'vote', i: 0 })).toMatch(/your ad/);
+    expect(g.send(g.ad().artist, { t: 'vote', i: 0 })).toMatch(/your piece/);
     expect(g.send(w!, { t: 'vote', i: g.place(w!) })).toMatch(/made that one up/);
   });
   it('pays for finding it, for being understood and for fooling people, the audience’s votes too', () => {
@@ -217,7 +237,7 @@ describe('the vote', () => {
     expect(scores(g.d)).toEqual({ [g.ad().artist]: 1000, [a]: 2000, [b]: 0, [c]: 0 });
     expect(g.see(b).ad!.options!.find((o) => o.real)!.voters).toEqual([a, 'watcher']);
   });
-  it('lets the host strike a brief, whose voters vote again', () => {
+  it('lets the host strike a prompt, whose voters vote again', () => {
     const g = voting();
     const [a, b, c] = g.writers() as [string, string, string];
     g.ok(b, { t: 'vote', i: g.place(a) });
@@ -254,7 +274,7 @@ describe('a whole game', () => {
     play(g);
     const ads = [...g.d.past, ...g.d.ads];
     expect(ads).toHaveLength(8);
-    expect(new Set(ads.map((a) => a.brief)).size).toBe(8);
+    expect(new Set(ads.map((a) => a.prompt)).size).toBe(8);
     const one = game(4, { pace: 'quick', quarters: 1 });
     play(one);
     expect(g.d.quarter).toBe(2);
@@ -265,7 +285,7 @@ describe('a whole game', () => {
     expect(g.see('cat').awards.map((a) => a.id)).toEqual(['spin', 'clear']);
     expect(result(g.d)!.winners.length).toBeGreaterThan(0);
   });
-  it('plays with the most players, and never runs out of briefs', () => {
+  it('plays with the most players, and never runs out of prompts', () => {
     const g = game(MAX_PLAYERS, { pace: 'quick', quarters: 2 });
     play(g);
     expect(g.see(null, true).wall).toHaveLength(16);
@@ -291,7 +311,7 @@ describe('leaving', () => {
 });
 
 describe('the reveal', () => {
-  it('shows the real brief last, inside its time, however many fooled people', () => {
+  it('shows the real prompt last, inside its time, however many fooled people', () => {
     const o = (i: number, real: boolean, voters: string[]) => ({ i, text: `${i}`, struck: false, mine: false, real, by: null, voters });
     const { at, real } = revealTimes([o(0, true, ['a']), ...Array.from({ length: 7 }, (_, i) => o(i + 1, false, ['b']))]);
     expect(at[0]).toBe(real);
@@ -319,7 +339,7 @@ describe('in a room', () => {
       return { got, send, errors: () => got.flatMap((m) => (m.t === 'error' ? [m.message] : [])) };
     };
     const [a, b, c] = [await join('Ann'), await join('Ben'), await join('Cat')];
-    const data = () => saved!.now!.data as OffBriefData;
+    const data = () => saved!.now!.data as ConArtistsData;
     return { a, b, c, data, saves: () => saves };
   }
   /** Longer than any other game's message may be. */
@@ -327,7 +347,7 @@ describe('in a room', () => {
 
   it('takes a big drawing, and keeps a pad quietly until something else is saved', async () => {
     const r = await room();
-    await r.a.send({ t: 'pick', activity: 'offbrief', settings: DEFAULT_SETTINGS });
+    await r.a.send({ t: 'pick', activity: 'conartists', settings: DEFAULT_SETTINGS });
     expect(JSON.stringify(BIG).length).toBeGreaterThan(4000);
     const before = r.saves();
     await r.b.send({ t: 's', m: BIG });
@@ -344,7 +364,7 @@ describe('in a room', () => {
     expect(r.a.errors()).toEqual(['That message didn’t make sense.']);
   });
   it('says what it needs', () => {
-    expect(offbriefActivity.players).toEqual({ min: 3, max: 8 });
+    expect(conartistsActivity.players).toEqual({ min: 3, max: 8 });
     expect('error' in createGame({ code: 'X', players: [], settings: DEFAULT_SETTINGS }, { now: new Date(T), rand: rng() })).toBe(true);
   });
 });

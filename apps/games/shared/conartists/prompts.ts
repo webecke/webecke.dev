@@ -1,10 +1,9 @@
 /**
- * Off Brief's briefs: what each ridiculous client wants an ad for. Our own, family
- * friendly, and each something you can draw. Short noun phrases with a capital and no
- * full stop, no longer than PITCH_MAX, so a made-up one can pass for real (the tests
- * check). Each game shuffles them all and uses none twice.
+ * Con Artists' prompts: what each ridiculous patron wants drawn. Our own, family
+ * friendly, and each something you can draw. Short noun phrases with no full stop, no longer than PITCH_MAX, so a made-up one can pass for real (the tests
+ * check). Players see them all in capitals, like the ones they write. Each game shuffles them all and uses none twice.
  */
-export const BRIEFS: readonly string[] = [
+export const PROMPTS: readonly string[] = [
   'Umbrellas for fish',
   'A gym for snails',
   'Decaf for owls',
@@ -155,4 +154,4 @@ export const BRIEFS: readonly string[] = [
   'A mermaid’s shoe store',
   'A kite big enough to live on',
   'A bridge just for chickens',
-];
+].map((b) => b.toUpperCase());

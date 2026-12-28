@@ -547,7 +547,7 @@ Each step is one pull request:
 - Only the lead TV can send a TV-run activity's TV messages.
 - Stream messages are passed on and never saved.
 - A game's own messages (`act`) are at most 4,000 characters, unless its activity sets
-  `bigActs`: then as long as a stream message, for drawings (Off Brief).
+  `bigActs`: then as long as a stream message, for drawings (Con Artists).
 - Each game's wins are counted once, even if its result arrives twice.
 - Each activity's own tests, as today (Tuned In's hidden signal, Mafia's roles).
 

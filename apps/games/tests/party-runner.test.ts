@@ -246,7 +246,7 @@ describe('the stream', () => {
     const big = 'x'.repeat(10_000);
     expect(parseClientMessage(JSON.stringify({ t: 's', m: { big } }), ['fake'])).toEqual({ t: 's', m: { big } });
     expect(parseClientMessage(JSON.stringify({ t: 'run', m: { big } }), ['fake'])).toEqual({ t: 'run', m: { big } });
-    // The room refuses a game's own when it's big, unless the game takes them (`bigActs`): tests/party-offbrief.test.ts.
+    // The room refuses a game's own when it's big, unless the game takes them (`bigActs`): tests/party-conartists.test.ts.
     expect(parseClientMessage(JSON.stringify({ t: 'act', m: { big } }), ['fake'])).toEqual({ t: 'act', m: { big } });
     expect(parseClientMessage(JSON.stringify({ t: 'choose', activity: 'fake', settings: { big } }), ['fake'])).toBeNull();
     expect(parseClientMessage(JSON.stringify({ t: 's', m: 'y'.repeat(70_000) }), ['fake'])).toBeNull();
