@@ -241,7 +241,7 @@ export default liveScreens<RoundupState, RoundupHud>({
     return (
       <div className="flex flex-col items-center gap-2 py-10 text-center" role="status">
         <p className="font-heading text-3xl font-bold">You’re in the pen!</p>
-        <p className="text-muted-foreground text-lg">Call for help. If a goat stands at a gate for a moment, everyone gets out.</p>
+        <p className="text-muted-foreground text-lg">Call for help. If a goat stands at a gate for a couple of seconds, with no dog close, everyone gets out.</p>
       </div>
     );
   },

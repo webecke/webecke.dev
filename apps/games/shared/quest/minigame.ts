@@ -75,8 +75,12 @@ export interface Minigame<D = any, M = any> {
   deadline(d: D): number | null;
   timeout(d: D, ctx: ActivityCtx): D | null;
   view(d: D, looking: Looking): unknown;
-  /** Its places once it's over, or null while it's going. */
-  result(d: D): (Result & { side?: 'a' | 'b' }) | null;
+  /**
+   * Its places once it's over, or null while it's going. A minigame with sides can give some
+   * players marbles of their own besides their side's (`bonus`, by seat): a piece gets its
+   * players' together, doubled in a double round.
+   */
+  result(d: D): (Result & { side?: 'a' | 'b'; bonus?: Record<string, number> }) | null;
 }
 
 /** A sided minigame's places: the winning side together, then the other. Anyone who left is in neither, so `side` says which won even once it's empty. */

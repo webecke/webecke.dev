@@ -4,6 +4,10 @@
  * Space. It says where the stick is up to 20 times a second while it moves, and a few times a
  * second while it's held still, so a lost message doesn't matter; presses are counted, so
  * none is lost either.
+ *
+ * With `hold`, there's no stick, only one big button: holding it (or Space, or the right arrow)
+ * is the stick pushed right, and letting go lets go, said at once and then often, since a
+ * game like Sleeping Giant catches you if it misses the moment you stopped.
  */
 import { cn } from '@webecke/ui';
 import { useEffect, useRef, useState, type PointerEvent as Press, type ReactNode } from 'react';
@@ -14,6 +18,8 @@ import type { StreamPort } from '../../../party/stream';
 const REACH = 52;
 const EVERY_MS = 50;
 const STILL_MS = 400;
+/** With `hold`: said again this often, so a lost "let go" is soon put right. */
+const HOLD_STILL_MS = 100;
 
 /** A short buzz on phones that can. */
 function buzz(ms: number) {
@@ -39,6 +45,7 @@ export function LivePad({
   stream,
   button,
   buttonOff,
+  hold,
   disabled,
   top,
   hint,
@@ -47,6 +54,8 @@ export function LivePad({
   stream?: StreamPort;
   /** The button's word ("Drop!"), or none. */
   button?: string | null;
+  /** One big hold-to-go button instead of the stick: its words let go and held. */
+  hold?: { up: string; down: string } | null;
   /** The button does nothing right now (no shots left). */
   buttonOff?: boolean;
   disabled: boolean;
@@ -57,6 +66,9 @@ export function LivePad({
 }) {
   const [stick, setStick] = useState<{ id: number; x: number; y: number; dx: number; dy: number } | null>(null);
   const [down, setDown] = useState(false);
+  const [holding, setHolding] = useState(false);
+  const holds = useRef(false);
+  holds.current = !!hold;
   // Presses count up from anywhere, so a phone that reloads is far from what the TV has heard, and the TV starts its count again (`countPresses`).
   const now = useRef<PadInput>({ x: 0, y: 0, n: Math.floor(Math.random() * 1e9) });
   const sent = useRef({ text: '', at: 0 });
@@ -68,7 +80,7 @@ export function LivePad({
     if (off.current) return;
     const text = JSON.stringify(now.current);
     const t = performance.now();
-    if (!force && (t - sent.current.at < EVERY_MS || (text === sent.current.text && t - sent.current.at < STILL_MS))) return;
+    if (!force && (t - sent.current.at < EVERY_MS || (text === sent.current.text && t - sent.current.at < (holds.current ? HOLD_STILL_MS : STILL_MS)))) return;
     sent.current = { text, at: t };
     stream?.send(now.current);
   };
@@ -90,14 +102,17 @@ export function LivePad({
     const keys = () => {
       let x = 0;
       let y = 0;
-      for (const k of held) (x += KEYS[k]![0]), (y += KEYS[k]![1]);
+      for (const k of held) (x += (KEYS[k] ?? [1, 0])[0]), (y += (KEYS[k] ?? [1, 0])[1]);
+      // Held to go: only ever right, or not.
+      if (holds.current) (x = Math.max(0, Math.sign(x))), (y = 0);
+      setHolding(holds.current && x > 0);
       const len = Math.hypot(Math.sign(x), Math.sign(y)) || 1;
       aim(Math.sign(x) / len, Math.sign(y) / len, true);
     };
     const typing = (e: KeyboardEvent) => e.target instanceof Element && !!e.target.closest('input, textarea, select, [role="dialog"]');
     const onDown = (e: KeyboardEvent) => {
       if (typing(e) || e.repeat) return;
-      if (KEYS[e.code]) {
+      if (KEYS[e.code] || (holds.current && e.code === 'Space' && !(e.target instanceof Element && e.target.closest('button')))) {
         e.preventDefault();
         held.add(e.code);
         keys();
@@ -113,6 +128,7 @@ export function LivePad({
       held.clear();
       aim(0, 0, true);
       setStick(null);
+      setHolding(false);
     };
     window.addEventListener('keydown', onDown);
     window.addEventListener('keyup', onUp);
@@ -127,6 +143,17 @@ export function LivePad({
       letGo();
     };
   }, []);
+
+  // Held to go (`hold`): pushed right while it's down.
+  const grab = (on: boolean) => {
+    if (on && disabled) return;
+    setHolding(on);
+    if (on) buzz(8);
+    aim(on ? 1 : 0, 0, true);
+  };
+  useEffect(() => {
+    if (disabled && holding) grab(false);
+  });
 
   function start(e: Press<HTMLDivElement>) {
     if (stick) return;
@@ -153,40 +180,77 @@ export function LivePad({
   return (
     <div className="flex flex-col gap-3 select-none" onContextMenu={(e) => e.preventDefault()}>
       {top}
-      <div className="flex h-[46svh] min-h-56 touch-none items-stretch gap-3">
-        <div className="border-border bg-muted relative flex-1 overflow-hidden rounded-3xl border-2 border-dashed" onPointerDown={start} onPointerMove={move} onPointerUp={end} onPointerCancel={end} role="application" aria-label={`Stick: ${hint}`}>
-          {stick ? (
-            <>
-              <span className="border-muted-foreground/40 absolute size-28 -translate-x-1/2 -translate-y-1/2 rounded-full border-4" style={{ left: stick.x, top: stick.y }} />
-              <span className="absolute size-14 -translate-x-1/2 -translate-y-1/2 rounded-full shadow-lg" style={{ left: stick.x + stick.dx, top: stick.y + stick.dy, background: color }} />
-            </>
-          ) : (
-            <span className="text-muted-foreground absolute inset-0 flex items-center justify-center px-3 text-center font-semibold">{hint}</span>
+      {hold ? (
+        <button
+          type="button"
+          disabled={disabled}
+          aria-pressed={holding}
+          onPointerDown={(e) => {
+            try {
+              e.currentTarget.setPointerCapture?.(e.pointerId);
+            } catch {
+              // Held all the same; a finger that slides off and lifts still lets go (onPointerCancel).
+            }
+            grab(true);
+          }}
+          onPointerUp={() => grab(false)}
+          onPointerCancel={() => grab(false)}
+          onLostPointerCapture={() => grab(false)}
+          onKeyDown={(e) => {
+            if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) {
+              e.preventDefault();
+              grab(true);
+            }
+          }}
+          onKeyUp={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') grab(false);
+          }}
+          onBlur={() => holding && grab(false)}
+          className={cn(
+            'font-heading focus-visible:ring-ring flex h-[46svh] min-h-56 w-full touch-none flex-col items-center justify-center gap-2 rounded-3xl border-4 border-white/70 text-3xl font-bold text-white shadow-xl transition-transform select-none focus-visible:ring-4 focus-visible:outline-none disabled:opacity-40 sm:mx-auto sm:max-w-md sm:text-4xl',
+            holding && 'scale-[0.97] brightness-110',
+          )}
+          style={{ background: color }}
+        >
+          <span>{holding ? hold.down : hold.up}</span>
+          <span className="text-base font-semibold opacity-90 sm:text-lg">{holding ? 'Let go to stop' : hint}</span>
+        </button>
+      ) : (
+        <div className="flex h-[46svh] min-h-56 touch-none items-stretch gap-3">
+          <div className="border-border bg-muted relative flex-1 overflow-hidden rounded-3xl border-2 border-dashed" onPointerDown={start} onPointerMove={move} onPointerUp={end} onPointerCancel={end} role="application" aria-label={`Stick: ${hint}`}>
+            {stick ? (
+              <>
+                <span className="border-muted-foreground/40 absolute size-28 -translate-x-1/2 -translate-y-1/2 rounded-full border-4" style={{ left: stick.x, top: stick.y }} />
+                <span className="absolute size-14 -translate-x-1/2 -translate-y-1/2 rounded-full shadow-lg" style={{ left: stick.x + stick.dx, top: stick.y + stick.dy, background: color }} />
+              </>
+            ) : (
+              <span className="text-muted-foreground absolute inset-0 flex items-center justify-center px-3 text-center font-semibold">{hint}</span>
+            )}
+          </div>
+          {button && (
+            <button
+              type="button"
+              disabled={disabled || buttonOff}
+              onPointerDown={() => {
+                setDown(true);
+                press.current();
+              }}
+              onPointerUp={() => setDown(false)}
+              onPointerCancel={() => setDown(false)}
+              onKeyDown={(e) => {
+                if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) {
+                  e.preventDefault();
+                  press.current();
+                }
+              }}
+              className={cn('font-heading focus-visible:ring-ring size-32 shrink-0 touch-none self-center rounded-full border-4 border-white/70 text-xl font-bold text-white shadow-xl transition-transform focus-visible:ring-4 focus-visible:outline-none disabled:opacity-40 sm:size-40', down && 'scale-90')}
+              style={{ background: color }}
+            >
+              {button}
+            </button>
           )}
         </div>
-        {button && (
-          <button
-            type="button"
-            disabled={disabled || buttonOff}
-            onPointerDown={() => {
-              setDown(true);
-              press.current();
-            }}
-            onPointerUp={() => setDown(false)}
-            onPointerCancel={() => setDown(false)}
-            onKeyDown={(e) => {
-              if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) {
-                e.preventDefault();
-                press.current();
-              }
-            }}
-            className={cn('font-heading focus-visible:ring-ring size-32 shrink-0 touch-none self-center rounded-full border-4 border-white/70 text-xl font-bold text-white shadow-xl transition-transform focus-visible:ring-4 focus-visible:outline-none disabled:opacity-40 sm:size-40', down && 'scale-90')}
-            style={{ background: color }}
-          >
-            {button}
-          </button>
-        )}
-      </div>
+      )}
     </div>
   );
 }

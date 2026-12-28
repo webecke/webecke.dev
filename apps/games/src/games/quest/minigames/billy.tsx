@@ -252,7 +252,7 @@ export default liveScreens<BillyState, BillyHud>({
     if (v.a.includes(you))
       return {
         button: 'Charge!',
-        top: <Top title={v.a.length > 1 ? 'You’re a Big Billy' : 'You’re Big Billy'} line="Stay on till the minute is up, or knock every goat off at once." />,
+        top: <Top title={v.a.length > 1 ? 'You’re a Big Billy' : 'You’re Big Billy'} line="Stay on till the minute is up. Goats you knock off climb back up." />,
         hint: 'Drag to run. Keep off the edge!',
         color: '#b23a48',
       };

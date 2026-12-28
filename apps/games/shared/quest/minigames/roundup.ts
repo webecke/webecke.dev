@@ -4,12 +4,14 @@
  *
  * - **Dogs** pen every goat they touch. They win the moment enough goats are in the pen at
  *   once (`goatsToPen`). At time up the goats win.
- * - **Goats** in the pen wait there. A free goat who stands at either gate for a second or two
- *   (`holdFor`) lets everyone out, and nobody can be caught for a moment after.
+ * - **Goats** in the pen wait there. A free goat who stands at either gate for a couple of
+ *   seconds (`holdFor`) lets everyone out, and nobody can be caught for a moment after. A dog
+ *   near the gate stops it giving way.
  * - **Running** (`walk`): everyone keeps to the middle of the paths, so a stick only says which
- *   way. Pushing toward a gap that isn't here yet takes it when it comes, and pushing into a
- *   bend goes round it. Dogs are the faster but slow down for corners. Everyone's button is a
- *   short sprint.
+ *   way. Pushing toward a gap that isn't here yet takes it when it comes, even if the stick has
+ *   gone back a moment before (`KEEP_TURN`); a push just after a gap goes back and takes it
+ *   (`LATE`); and pushing into a bend goes round it. Dogs are the faster but slow a little for
+ *   corners. Everyone's button is a short sprint.
  * - **The maze** (`makeMaze`) comes from the seed: bigger for a bigger herd, loops everywhere,
  *   no dead ends, with the pen in the middle.
  *
@@ -24,16 +26,22 @@ export const CELL = 10;
 /** Units a second. */
 export const GOAT_SPEED = 25;
 /** A dog this near catches a goat. */
-export const CATCH = 5;
+export const CATCH = 5.5;
 /** A goat this near the middle of a gate's cell is at the gate. */
 const AT_GATE = 3.5;
 /** Seconds nobody can be caught: at GO (or when a TV takes over), and for goats just let out. */
 export const SAFE = 2;
+/** A dog this near a gate (units) stops it giving way. */
+export const GUARD = 1.5 * CELL;
 /** A sprint: how much faster, for how long, and how long till the next, in seconds. */
 export const GOAT_SPRINT = { by: 1.45, for: 0.8, rest: 5 };
 export const DOG_SPRINT = { by: 1.35, for: 0.6, rest: 5 };
 /** A dog's speed just after a corner, and for how many seconds. */
-const CORNER = { by: 0.55, for: 0.16 };
+const CORNER = { by: 0.8, for: 0.12 };
+/** Seconds a push toward a side way is kept once the stick's gone back, so a quick flick still takes the next gap. */
+export const KEEP_TURN = 0.35;
+/** Units past the middle of a cell that a push toward its side way still takes it, going back to it first. */
+export const LATE = 3.5;
 
 /** Right, down, left, up. */
 export const DX = [1, 0, -1, 0] as const;
@@ -59,12 +67,15 @@ const each = (dogs: number, goats: number) => goats / Math.max(1, dogs);
 export const goatsToPen = (dogs: number, goats: number): number => Math.max(1, Math.ceil(goats * Math.max(0.57, Math.min(1, 1.4 - 0.2 * each(dogs, goats)) - 1e-9)));
 
 /** Seconds at a gate to open it: longer when there are a lot of goats for each dog. */
-export const holdFor = (dogs: number, goats: number): number => 0.9 + 0.3 * Math.max(0, Math.min(4, each(dogs, goats) - 3));
+export const holdFor = (dogs: number, goats: number): number => 2 + 0.3 * Math.max(0, Math.min(4, each(dogs, goats) - 3));
+
+/** The dogs' speed against the goats', all else even: they take corners well now, so a little slower than they were. */
+const DOG_PACE = 0.84;
 
 /** How fast the dogs run, before corners: faster with more goats each, a little slower when they can work together. */
 export function dogSpeed(dogs: number, goats: number): number {
   const n = each(dogs, goats);
-  return GOAT_SPEED * (1.1 + 0.1 * Math.max(0, Math.min(1, n - 2)) + 0.028 * Math.max(0, Math.min(4, n - 3)) - 0.04 * Math.min(2, dogs - 1) - 0.015 * Math.max(0, dogs - 2));
+  return GOAT_SPEED * DOG_PACE * (1.14 + 0.06 * Math.max(0, Math.min(1, n - 2)) + 0.028 * Math.max(0, Math.min(4, n - 3)) - 0.075 * Math.min(2, dogs - 1) - 0.03 * Math.max(0, dogs - 2));
 }
 
 export const isOpen = (m: Maze, cell: number, dir: number): boolean => !!(m.open[cell]! & (1 << dir));
@@ -152,6 +163,9 @@ export interface Runner {
   rest: number;
   /** Seconds still slow from a corner (dogs). */
   slow: number;
+  /** A side way the stick asked for a moment ago, and seconds it's kept for (`KEEP_TURN`). */
+  wish?: number | null;
+  wishFor?: number;
   /** Presses heard. */
   heard: number;
   /** Left the room. */
@@ -214,6 +228,7 @@ export function waysOf(i: Pick<PadInput, 'x' | 'y'> | null): number[] {
 
 /** Where to go from the middle of a cell, or null to stop. */
 function turnAt(m: Maze, r: Runner, want: number[]): number | null {
+  if (r.going && r.wish != null && r.wish !== back(r.dir) && isOpen(m, r.cell, r.wish)) return r.wish;
   for (const d of want) if (isOpen(m, r.cell, d)) return d;
   if (!r.going) return null;
   // On past, till the gap it's pushing for.
@@ -228,7 +243,14 @@ export function walk(m: Maze, r: Runner, stick: Pick<PadInput, 'x' | 'y'> | null
   const want = waysOf(stick);
   if (!want.length) {
     r.going = false;
+    r.wish = null;
     return;
+  }
+  // Just past a gap it's pushing for: back to it, to take it.
+  const side = r.wish ?? (want[0]! % 2 !== r.dir % 2 ? want[0]! : null);
+  if (r.going && r.along > 0 && r.along <= LATE && side !== null && side % 2 !== r.dir % 2 && isOpen(m, r.cell, side)) {
+    r.along = 0;
+    r.wish = side;
   }
   while (far > 1e-9) {
     if (r.along === 0) {
@@ -238,6 +260,7 @@ export function walk(m: Maze, r: Runner, stick: Pick<PadInput, 'x' | 'y'> | null
         break;
       }
       if (r.going && dir !== r.dir && dir !== back(r.dir)) r.slow = CORNER.for;
+      if (dir === r.wish) r.wish = null;
       r.dir = dir;
     } else {
       // Between two cells: only on or back. Pushing across from a standstill heads for the nearer gap that way.
@@ -264,6 +287,15 @@ export function walk(m: Maze, r: Runner, stick: Pick<PadInput, 'x' | 'y'> | null
   }
   if (DX[r.dir]) r.face = DX[r.dir] as 1 | -1;
   settle(m, r);
+}
+
+/** Keeps a push toward a side way for a moment (`KEEP_TURN`), so it's taken at the next gap. */
+function wishing(r: Runner, i: PadInput | null, dt: number): void {
+  const want = waysOf(i);
+  const side = want.find((d) => d % 2 !== r.dir % 2);
+  if (!want.length) r.wish = null;
+  else if (side !== undefined && want[0] === side) (r.wish = side), (r.wishFor = KEEP_TURN);
+  else if ((r.wishFor = (r.wishFor ?? 0) - dt) <= 0) r.wish = null;
 }
 
 /** Puts a runner on the path nearest here. */
@@ -356,6 +388,7 @@ export const roundupSim: LiveSim<RoundupState, PadInput, RoundupHud> = {
         continue;
       }
       g.safe = Math.max(0, g.safe - dt);
+      wishing(g, i, dt);
       walk(s.maze, g, i, GOAT_SPEED * sprinting(g, i, GOAT_SPRINT, dt, s) * dt);
     }
     const dogs = pack(s);
@@ -364,6 +397,7 @@ export const roundupSim: LiveSim<RoundupState, PadInput, RoundupHud> = {
       const i = input(d.seat);
       const by = sprinting(d, i, DOG_SPRINT, dt, s) * (d.slow > 0 ? CORNER.by : 1);
       d.slow = Math.max(0, d.slow - dt);
+      wishing(d, i, dt);
       walk(s.maze, d, i, speed * by * dt);
     }
 
@@ -379,7 +413,9 @@ export const roundupSim: LiveSim<RoundupState, PadInput, RoundupHud> = {
     for (const gate of [0, 1]) {
       const { x, y } = spotOf(s.maze, s.maze.gates[gate]!);
       const by = s.pen.length ? loose(s).find((g) => Math.hypot(g.x - x, g.y - y) <= AT_GATE) : undefined;
-      s.held[gate] = by ? s.held[gate]! + dt : Math.max(0, s.held[gate]! - 2 * dt);
+      // A dog close by keeps it shut, and it gives way only while someone stands at it.
+      const guarded = dogs.some((d) => Math.hypot(d.x - x, d.y - y) <= GUARD);
+      s.held[gate] = by && !guarded ? s.held[gate]! + dt : by ? s.held[gate]! : Math.max(0, s.held[gate]! - 3 * dt);
       if (by && s.held[gate]! >= holdFor(dogs.length, herd(s).length)) letOut(s, gate, by.seat);
     }
   },
@@ -432,10 +468,10 @@ export const roundup = liveGame<RoundupHud>({
   how: 'Dogs, catch the goats and fill the pen. Goats, run, and stand at a gate to let everyone out.',
   controls: 'Stick to run. Tap to sprint',
   tips: [
-    'Goats: stand at either gate of the pen for a moment and everyone in it gets out.',
+    'Goats: stand at either gate of the pen for a couple of seconds and everyone in it gets out. Not while a dog is close!',
     'The dogs win as soon as enough goats are in the pen at once. The TV says how many.',
-    'Dogs are faster on the straights but slow down for corners. Goats, keep turning!',
-    'Push toward a gap before you get to it and you’ll take it when you do.',
+    'Dogs are faster on the straights but slow a little for corners. Goats, keep turning!',
+    'Push toward a gap just before you get to it and you’ll take it when you do.',
     'Dogs: a full pen is worth guarding. It has two gates!',
   ],
   sides: {
