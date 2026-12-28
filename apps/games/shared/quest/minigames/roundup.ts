@@ -169,9 +169,12 @@ export interface RoundupHud {
   pen: string[];
   /** How many in the pen at once win it for the dogs: set at GO, and never more than there are goats. */
   need: number;
+  /** How many goats began: the maze is sized by it, whoever leaves (missing in games from before). */
+  herd?: number;
 }
 
 export interface RoundupState {
+  herd: number;
   /** Steps since GO. */
   at: number;
   maze: Maze;
@@ -312,8 +315,9 @@ function sprinting(r: Runner, i: PadInput | null, how: typeof GOAT_SPRINT, dt: n
 
 export const roundupSim: LiveSim<RoundupState, PadInput, RoundupHud> = {
   create({ a, b, seed, hud }, at) {
+    const began = hud.herd ?? b.length;
     const rand = liveRandom(seed);
-    const maze = makeMaze(b.length, rand);
+    const maze = makeMaze(began, rand);
     const { pen } = maze;
     const runner = (seat: string, cell: number): Runner => {
       const { x, y } = spotOf(maze, cell);
@@ -338,7 +342,7 @@ export const roundupSim: LiveSim<RoundupState, PadInput, RoundupHud> = {
       taken.push(g);
       return { ...g, penned: hud.pen.includes(seat), safe: SAFE };
     });
-    return { at, maze, goats, dogs: a.map((seat, i) => runner(seat, kennels[i]!)), pen: hud.pen.filter((k) => b.includes(k)), need: Math.min(hud.need, b.length), held: [0, 0], caught: [], opened: null, did: { catches: 0, opens: 0, sprints: 0 } };
+    return { at, herd: began, maze, goats, dogs: a.map((seat, i) => runner(seat, kennels[i]!)), pen: hud.pen.filter((k) => b.includes(k)), need: Math.min(hud.need, b.length), held: [0, 0], caught: [], opened: null, did: { catches: 0, opens: 0, sprints: 0 } };
   },
 
   step(s, input) {
@@ -386,7 +390,7 @@ export const roundupSim: LiveSim<RoundupState, PadInput, RoundupHud> = {
     s.need = Math.min(s.need, herd(s).length);
   },
 
-  hud: (s) => ({ pen: [...s.pen], need: s.need }),
+  hud: (s) => ({ pen: [...s.pen], need: s.need, herd: s.herd }),
 
   // A TV that isn't running it: who's in the pen is what the running one says.
   sync(s, hud) {
@@ -442,11 +446,12 @@ export const roundup = liveGame<RoundupHud>({
   min: 3,
   runMs: ROUNDUP_RUN_MS,
   onTime: 'b',
-  hud: (a, b) => ({ pen: [], need: goatsToPen(a.length, b.length) }),
+  hud: (a, b) => ({ pen: [], need: goatsToPen(a.length, b.length), herd: b.length }),
   parseHud(raw, d) {
-    const { pen, need } = (raw ?? {}) as { pen?: unknown; need?: unknown };
+    const { pen, need, herd } = (raw ?? {}) as { pen?: unknown; need?: unknown; herd?: unknown };
+    if (!Number.isInteger(herd) || (herd as number) < d.b.length || (herd as number) > 24) return null;
     if (!Number.isInteger(need) || (need as number) < 1 || (need as number) > 24 || !Array.isArray(pen) || !pen.every((k) => typeof k === 'string')) return null;
     // Someone who has just left may still be on the TV's list.
-    return { pen: [...new Set(pen as string[])].filter((k) => d.b.includes(k)), need: Math.min(need as number, Math.max(1, d.b.length)) };
+    return { pen: [...new Set(pen as string[])].filter((k) => d.b.includes(k)), need: Math.min(need as number, Math.max(1, d.b.length)), herd: herd as number };
   },
 });

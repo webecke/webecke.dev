@@ -92,7 +92,7 @@ export const tack = speedDuel({
     tips: [
       'Run out of time and a careless move is played for you.',
       'A tied board starts again, the other one going first. Three ties is a draw.',
-      'With uneven sides, the computer plays the last board for the smaller side.',
+      'With uneven sides, the computer plays for anyone the smaller side is missing.',
       'Level on boards? The side that got there first wins. A drawn board counts for neither.',
     ],
   },

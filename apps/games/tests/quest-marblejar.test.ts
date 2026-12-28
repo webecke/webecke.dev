@@ -171,7 +171,7 @@ describe('winning', () => {
     expect([d.phase, d.winner, d.rounds.length]).toEqual(['end', 'a', 3]);
     expect(game.result(d)).toBeNull();
     d = wait(d);
-    expect(game.result(d)).toEqual({ winners: ['e'], places: [['e'], ['a', 'b']] });
+    expect(game.result(d)).toEqual({ winners: ['e'], places: [['e'], ['a', 'b']], side: 'a' });
     expect(game.deadline(d)).toBeNull();
   });
 
@@ -244,13 +244,19 @@ describe('secrets', () => {
 });
 
 describe('leaving', () => {
+  it('a side that has won still has, once everyone on it leaves', () => {
+    let d = begin(['e'], ['a', 'b']);
+    for (let i = 0; i < 3; i++) d = round(d, { e: 0, a: 4, b: 4 });
+    expect(game.result(wait(game.leave(d, 'e', ctx())))).toEqual({ winners: [], places: [['a', 'b']], side: 'a' });
+  });
+
   it('ends it when a side is empty, in any phase', () => {
     for (const phase of ['show', 'look', 'guess', 'reveal'] as const) {
       const d = until(begin(['e'], ['a', 'b']), phase);
       expect(game.leave(d, 'e', ctx())).toMatchObject({ phase: 'end', winner: 'b', eyes: [] });
       const alone = game.leave(game.leave(d, 'a', ctx()), 'b', ctx());
       expect(alone).toMatchObject({ phase: 'end', winner: 'a' });
-      expect(game.result(wait(alone))).toEqual({ winners: ['e'], places: [['e']] });
+      expect(game.result(wait(alone))).toEqual({ winners: ['e'], places: [['e']], side: 'a' });
     }
   });
 

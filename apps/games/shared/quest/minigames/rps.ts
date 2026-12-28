@@ -446,7 +446,7 @@ export const rps: Minigame<RpsData, RpsMessage> = {
     tips: [
       'Rock beats Scissors, Scissors beats Paper, and Paper beats Rock.',
       'You have 5 seconds to pick. Out of time, it picks for you at random.',
-      'With uneven sides, the computer plays the last match for the smaller side.',
+      'With uneven sides, the computer plays for anyone the smaller side is missing.',
       'Level on matches? The side that got there first wins.',
     ],
   }),

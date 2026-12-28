@@ -18,7 +18,7 @@ export const connect4 = speedDuel({
     tips: [
       'Run out of time and a careless move is played for you.',
       'Before you drop, check if they have three in a row.',
-      'With uneven sides, the computer plays the last board for the smaller side.',
+      'With uneven sides, the computer plays for anyone the smaller side is missing.',
       'Level on boards? The side that got there first wins. A drawn board counts for neither.',
     ],
   },

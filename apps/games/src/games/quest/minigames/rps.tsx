@@ -220,7 +220,9 @@ function PhoneMatch({ p, v, m, side }: { p: MinigameProps; v: RpsView; m: RpsMat
   const wins = scoreBefore(m.wins, showing, open);
   const mineWins: [number, number] = side === 0 ? wins : [wins[1], wins[0]];
   const flip = (t: RpsThrow): RpsThrow => (side === 0 ? t : { ...t, hands: [t.hands[1], t.hands[0]], win: t.win === null ? null : t.win === 0 ? 1 : 0, auto: [t.auto[1], t.auto[0]] });
-  const hands = (t: RpsThrow) => <Thrown t={flip(t)} open={open} colors={[FALLBACK[0]!, FALLBACK[1]!]} sized="w-32" className="gap-2" />;
+  // Two sides: the hands are the sides' colors, as on the TV.
+  const colors: [string, string] = sidesOn(p) ? [seatColor(p, m, side), seatColor(p, m, side === 0 ? 1 : 0)] : [FALLBACK[0]!, FALLBACK[1]!];
+  const hands = (t: RpsThrow) => <Thrown t={flip(t)} open={open} colors={colors} sized="w-32" className="gap-2" />;
 
   const header = (
     <div className="bg-muted/60 flex items-center gap-3 rounded-2xl p-3">

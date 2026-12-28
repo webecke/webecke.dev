@@ -11,7 +11,7 @@ import { CANDY, Symbol } from '../../filler/candy';
 import { Tiles } from '../../filler/Tiles';
 import { speedDuelScreens, type DuelBoardProps } from '../kits/duel';
 
-function Board({ view, you, toAct, names, onMove, disabled }: DuelBoardProps) {
+function Board({ view, you, toAct, names, onMove, disabled, sides }: DuelBoardProps) {
   const v = view as View;
   const n = v.log.length;
   const board = useMemo(() => boardAfter(v, n), [v, n]);
@@ -20,7 +20,8 @@ function Board({ view, you, toAct, names, onMove, disabled }: DuelBoardProps) {
   const lastTook = useMemo(() => (last && before ? new Set(takes(before, last.seat, last.color)) : null), [last, before]);
   const winners = v.places ? [0, 1].filter((i) => v.places![i] === 1) : null;
   const yours = you !== null && toAct.includes(you) && !disabled;
-  const order: [number, number] = you === 1 ? [1, 0] : [0, 1];
+  // You on the left; on the TV, whoever's face is there: red's (kits/duel.tsx).
+  const order: [number, number] = you === 1 || (you === null && sides?.[0] === 'b') ? [1, 0] : [0, 1];
   const score = scoreOf(board);
   return (
     // Sized by its own width (cqw), so it looks the same on a phone, the TV and a round's small boards.
@@ -29,7 +30,7 @@ function Board({ view, you, toAct, names, onMove, disabled }: DuelBoardProps) {
         <ScoreBar board={board} score={score} order={order} names={names} />
         <Tiles
           board={board}
-          flip={you === 1}
+          flip={order[0] === 1}
           before={before}
           move={n}
           last={last}

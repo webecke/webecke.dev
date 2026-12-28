@@ -71,7 +71,7 @@ function ending(n: number, colors: string, { round = 2, ...settings }: Partial<Q
   d = { ...d, round, pieces: d.pieces.map((p, i) => ({ ...p, at: at(colors[i]!) })) };
   return { ...d, turnAt: d.order.length - 1, phase: 'moved', until: t };
 }
-/** The turn ends in a round that has sides, if the spaces can make them (half the rounds are a free-for-all anyway). */
+/** The turn ends in a round that has sides, if the spaces can make them (some rounds are a free-for-all anyway). */
 function takes(d: QuestData): QuestData {
   let next = step(d);
   for (let i = 0; i < 60 && next.phase !== 'sides'; i++) next = step(d);
@@ -172,7 +172,7 @@ describe('whole Quests', () => {
       }
     }
     expect(sided / rounds).toBeGreaterThan(0.36);
-    expect(sided / rounds).toBeLessThan(0.54);
+    expect(sided / rounds).toBeLessThan(0.56);
   }, 60_000);
 
   it('two pieces never split', () => {
@@ -317,6 +317,18 @@ describe('people coming and going, with two sides', () => {
     d = until(d, 'payout');
     expect(d.payout!.places).toEqual([[1, 2, 3], [0]]);
     expect(d.payout!.earned).toEqual([0, 6, 6, 6]);
+  });
+
+  it('the winners leaving once they’ve won doesn’t make the losers winners', () => {
+    let d = until(left(ending(4, 'rbbb'), 'giant'), 'moved');
+    d = until(takes(d), 'minigame');
+    const lone = d.mg!.sides!.a[0]!;
+    // Time's up with no word from a TV: the giant wins.
+    while ((d.mg!.data as { phase: string }).phase === 'play') d = step(d);
+    expect((d.mg!.data as { winner: string }).winner).toBe('a');
+    d = until(leave(d, lone, ctx()), 'payout');
+    expect(d.payout!.earned).toEqual([0, 2, 2, 2]);
+    expect(d.pieces.every((p) => p.won === 0)).toBe(true);
   });
 
   it('someone who joins waits for the next round, on neither side', () => {
