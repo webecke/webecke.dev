@@ -91,6 +91,7 @@ import { TOKEN_NAMES, Token, TokenChip } from './tokens';
 import {
   BoxBought,
   DuelCard,
+  ShieldCard,
   FinalStandings,
   MinigameIntro,
   MomentScene,
@@ -1822,6 +1823,8 @@ function Toast({ e, v }: { e: QuestEvent; v: QuestView }) {
   const good = (e.t === 'space' && e.marbles > 0) || (e.t === 'box' && e.bought) || e.t === 'item' || (e.t === 'surprise' && e.card !== 'rockslide') || e.t === 'deliver';
   const big = e.t === 'box' && e.bought;
   if (big && p) return null;
+  // ShieldCard has the whole TV.
+  if (e.t === 'duel' && e.outcome === 'shield') return null;
   return (
     <div
       key={e.n}
@@ -2045,6 +2048,13 @@ export function QuestTv({ view, room, connected, corner, send, stream }: { view:
       <BoxBought key={`box-${boxNow.n}`} {...who(boxNow.piece)} boxes={play.counts?.[boxNow.piece]?.boxes ?? v.pieces[boxNow.piece]!.boxes}>
         <BoxReveal className="w-[24rem]" />
       </BoxBought>
+    );
+  const blocked = play.showing?.t === 'duel' && play.showing.outcome === 'shield' ? play.showing : null;
+  if (boardLive && blocked)
+    moment = (
+      <ShieldCard key={`shield-${blocked.n}`} a={who(blocked.piece)} b={who(blocked.other)}>
+        <PowerUpIcon id="shield" className="h-[17rem] w-auto" />
+      </ShieldCard>
     );
 
   return (

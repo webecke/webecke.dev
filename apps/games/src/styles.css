@@ -5108,6 +5108,19 @@ html.screens-held body *:not(.party-paused, .party-paused *)::after {
   from { transform: translateX(-0.6rem); }
   to { transform: translateX(0.6rem); }
 }
+/* A Shield turns the duel down: the challenger hits it and bounces back, and it holds. */
+.quest-recoil { transform: translateX(-3rem) rotate(-12deg); animation: quest-recoil 1.3s both; }
+@keyframes quest-recoil {
+  0% { transform: translateX(-60rem); animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.6); }
+  40% { transform: translateX(4rem) rotate(8deg); animation-timing-function: cubic-bezier(0.1, 0.8, 0.3, 1); }
+  70% { transform: translateX(-9rem) rotate(-24deg); animation-timing-function: ease-in-out; }
+}
+.quest-shield-up { filter: drop-shadow(0 0 1.6rem rgb(120 185 255 / 0.9)); animation: quest-shield-up 0.9s both; }
+@keyframes quest-shield-up {
+  0% { transform: scale(0) rotate(-20deg); animation-timing-function: cubic-bezier(0.3, 1.6, 0.5, 1); }
+  45% { transform: none; }
+  58% { transform: translateX(1.6rem) scale(1.18); animation-timing-function: ease-out; }
+}
 .quest-star {
   background: radial-gradient(circle, #fff8dc 0 25%, #ffd24a 50%, #f07b22 85%);
   clip-path: polygon(50% 0, 59% 27%, 85% 12%, 73% 39%, 100% 46%, 74% 58%, 90% 85%, 61% 73%, 52% 100%, 42% 73%, 14% 88%, 27% 60%, 0 50%, 26% 39%, 13% 13%, 40% 27%);

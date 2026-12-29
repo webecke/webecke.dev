@@ -10,7 +10,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ActivityCtx, Looking } from '../shared/party/activity';
 import { DEFAULT_AUDIO, type RoomView } from '../shared/party/online';
 import { MAPS } from '../shared/quest/maps/index';
-import { apply, DEFAULT_SETTINGS, start, view, type QuestData, type QuestView } from '../shared/quest/rules';
+import { apply, DEFAULT_SETTINGS, showMs, start, view, type QuestData, type QuestView } from '../shared/quest/rules';
 
 // Just enough of a page for the TV's full screen button.
 vi.stubGlobal('document', { fullscreenElement: null, documentElement: {} });
@@ -75,4 +75,21 @@ describe('what someone lands on or passes', () => {
       expect(html).toContain(panel);
       expect(html).toContain(words);
     });
+});
+
+describe('a Shield turning a duel down', () => {
+  it('fills the TV, instead of a line over the map', () => {
+    const v = { ...stopped('duel', spot('duel')), phase: 'moved' as const };
+    const e = { n: 2, piece: 0, t: 'duel', other: 1, stakes: 'marbles', outcome: 'shield', amount: 0 } as const;
+    play = { at: v.pieces.map((p) => ({ from: p.at, to: p.at, t: 1 })), hopping: null, showing: e, die: null, counts: v.pieces.map(() => ({ marbles: 25, boxes: 0 })), box: v.box.space, steps: null, trip: null };
+    const draw = () => renderToStaticMarkup(createElement(QuestTv, { view: v, room, connected: true, corner: null }));
+    const html = draw();
+    expect(html).toContain('Blocked!');
+    expect(html).toContain('aria-label="Ben’s Shield turns down Ann’s duel"');
+    expect(html).not.toContain('quest-toast');
+    // Long enough to see it.
+    expect(showMs(e)).toBeGreaterThanOrEqual(3_000);
+    play = { ...play, showing: { ...e, outcome: 'tie' } };
+    expect(draw()).not.toContain('Blocked!');
+  });
 });

@@ -295,7 +295,8 @@ first a face-off card (who against whom, for what), then the wheel spins to its 
 (only duel ones are on it), then the same intro card as a round's (see "Minigames"): it
 starts once the two are ready or the host starts it, they can practice first, and the host
 can spin for another. In teams, each team sends whoever is rolling this turn. If one of the
-two leaves before it starts, a teammate takes over, or the duel is off if they have none. A Shield turns a duel down. Duels are quick: Quick
+two leaves before it starts, a teammate takes over, or the duel is off if they have none. A Shield turns a duel down: the TV
+shows the challenger bounce off it. Duels are quick: Quick
 Draw, and Connect 4, Dots and Boxes, Filler and Tack with only 3 seconds a move, so the
 room isn't waiting on them.
 
