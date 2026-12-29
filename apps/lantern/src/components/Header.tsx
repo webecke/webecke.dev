@@ -1,12 +1,13 @@
-/** The bar across the top: the app's name, its two pages, who's signed in, and Sign out. */
+/** The bar across the top: the app's name, its pages, who's signed in, and Sign out. */
 import { useUser } from '@webecke/sdk/react';
 import { Avatar, Button, cn } from '@webecke/ui';
 import { LogOut } from 'lucide-react';
 
-export type Page = 'week' | 'themes';
+export type Page = 'week' | 'themes' | 'anchors';
 const PAGES: { id: Page; label: string }[] = [
   { id: 'week', label: 'This week' },
   { id: 'themes', label: 'Themes' },
+  { id: 'anchors', label: 'Anchors' },
 ];
 
 export function Header({ appName, page, onPage }: { appName: string; page: Page; onPage: (p: Page) => void }) {

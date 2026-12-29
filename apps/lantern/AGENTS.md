@@ -24,6 +24,11 @@ work on each week. **The rule behind everything: the app never says you're behin
 - The **check-in** closes a week: a win, how each focus went, themes whose period is
   over, then the week after. It's saved all at once. It can close this week or last week;
   older ones are left alone.
+- **Anchors** are a few short passages (scriptures, quotes) to read out loud each day. One
+  with a single passage is read every day; one with several takes turns, a passage per day
+  of reading (`shared/anchors.ts`), so a day away skips nothing. Finishing the reading
+  records the day in `anchor_reads`; they can always read again. The page shows only
+  whether they've read **today**, never the count, the history or a missed day.
 - One **weekly reminder**, off until someone turns it on (`worker/reminders.ts`). It's the
   only notification, and it never says anything personal.
 - Everything is **private to each person**. Nothing is shared, not even with family.

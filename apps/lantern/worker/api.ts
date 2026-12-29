@@ -8,7 +8,7 @@
  */
 import type { WebeckeUser } from '@webecke/sdk';
 import { addDays, inPlay, isDate, nextPeriod, openIn, periodOf, periodRange, toWrapUp, weekStart } from '../shared/calendar';
-import { LEVELS, MAX, type Decision, type Focus, type Journal, type Level, type Outcome, type Reminder, type Theme, type Week } from '../shared/types';
+import { LEVELS, MAX, type Anchor, type AnchorReads, type Decision, type Focus, type Journal, type Level, type Outcome, type Reminder, type Theme, type Week } from '../shared/types';
 import type { Env } from './env';
 import { localTime } from './reminders';
 
@@ -66,8 +66,17 @@ function focusInputs(v: unknown) {
   });
 }
 
+function passages(v: unknown) {
+  const all = list(v, MAX.passages, 'An anchor').map((p) => {
+    if (!isObject(p)) throw bad('Each passage must be an object.');
+    return { text: text(p.text, MAX.passage, 'A passage', true), source: text(p.source, MAX.source, 'Where it’s from') };
+  });
+  if (!all.length) throw bad('An anchor needs some words.');
+  return JSON.stringify(all);
+}
+
 export async function readJournal(db: D1Database, userId: string): Promise<Journal> {
-  const [themes, weeks, focuses, reminder] = await db.batch([
+  const [themes, weeks, focuses, reminder, anchors, anchorReads] = await db.batch([
     db
       .prepare(
         `select id, level, period, name, why, signs, started_on as startedOn, ends_on as endsOn, closed_on as closedOn, learned, created_at as createdAt
@@ -82,6 +91,8 @@ export async function readJournal(db: D1Database, userId: string): Promise<Journ
       )
       .bind(userId),
     db.prepare('select day, hour from reminders where user_id = ?').bind(userId),
+    db.prepare('select id, passages, aside from anchors where user_id = ? order by position, created_at').bind(userId),
+    db.prepare('select count(*) as days, max(day) as last from anchor_reads where user_id = ?').bind(userId),
   ]);
   type Raw<T, K extends keyof T, V> = Omit<T, K> & Record<K, V>;
   return {
@@ -89,6 +100,8 @@ export async function readJournal(db: D1Database, userId: string): Promise<Journ
     weeks: weeks!.results as Week[],
     focuses: (focuses!.results as Raw<Focus, 'offTheme' | 'touched', number>[]).map((f) => ({ ...f, offTheme: !!f.offTheme, touched: !!f.touched })),
     reminder: (reminder!.results[0] as Reminder | undefined) ?? null,
+    anchors: (anchors!.results as { id: string; passages: string; aside: number }[]).map((a) => ({ id: a.id, passages: JSON.parse(a.passages) as Anchor['passages'], aside: !!a.aside })),
+    anchorReads: anchorReads!.results[0] as AnchorReads,
   };
 }
 
@@ -209,6 +222,68 @@ async function route(request: Request, env: Env, userId: string): Promise<void |
       .bind(body.touched === true ? 1 : 0, touch[1], userId)
       .run();
     if (!meta.changes) throw new Refused(404, 'That focus isn’t here any more.');
+    return;
+  }
+
+  // ---------- Anchors ----------
+
+  const full = `You can read up to ${MAX.anchors} anchors a day. Set one aside to make room.`;
+  if (pathname === '/api/anchors' && method === 'POST') {
+    // Counted in the same statement, so two taps can't both take the last place.
+    const { meta } = await db
+      .prepare(
+        `insert into anchors (id, user_id, position, passages, created_at)
+         select ?1, ?2, (select coalesce(max(position), -1) + 1 from anchors where user_id = ?2), ?3, ?4
+         where (select count(*) from anchors where user_id = ?2 and aside = 0) < ?5`,
+      )
+      .bind(crypto.randomUUID(), userId, passages(body.passages), now, MAX.anchors)
+      .run();
+    if (!meta.changes) throw new Refused(409, full);
+    return;
+  }
+
+  // They finished reading. Reading again the same day changes nothing.
+  if (pathname === '/api/anchors/read' && method === 'PUT') {
+    await db.prepare('insert into anchor_reads (user_id, day) values (?, ?) on conflict do nothing').bind(userId, today).run();
+    return;
+  }
+
+  if (pathname === '/api/anchors/order' && method === 'PUT') {
+    const ids = list(body.ids, MAX.anchors, 'A reading');
+    const active = (await readJournal(db, userId)).anchors.filter((a) => !a.aside);
+    if (ids.length !== active.length || active.some((a) => !ids.includes(a.id))) throw new Refused(409, 'Your anchors changed somewhere else. Reload to see them.');
+    if (ids.length) await db.batch(ids.map((id, i) => db.prepare('update anchors set position = ? where id = ? and user_id = ?').bind(i, id, userId)));
+    return;
+  }
+
+  const anchor = pathname.match(/^\/api\/anchors\/([0-9a-f-]{36})(\/aside)?$/);
+  if (anchor) {
+    const [, id, aside] = anchor;
+    let changed: D1Result;
+    if (aside && method === 'PUT') {
+      if (body.aside === true) {
+        changed = await db.prepare('update anchors set aside = 1 where id = ? and user_id = ?').bind(id, userId).run();
+      } else {
+        // Back at the end of the reading, if there's room.
+        changed = await db
+          .prepare(
+            `update anchors set aside = 0, position = (select max(position) + 1 from anchors where user_id = ?2)
+             where id = ?1 and user_id = ?2 and aside = 1 and (select count(*) from anchors where user_id = ?2 and aside = 0) < ?3`,
+          )
+          .bind(id, userId, MAX.anchors)
+          .run();
+        if (!changed.meta.changes) {
+          const there = await db.prepare('select aside from anchors where id = ? and user_id = ?').bind(id, userId).first<{ aside: number }>();
+          if (there?.aside) throw new Refused(409, full);
+          if (there) return; // already back
+        }
+      }
+    } else if (!aside && method === 'PUT') {
+      changed = await db.prepare('update anchors set passages = ? where id = ? and user_id = ?').bind(passages(body.passages), id, userId).run();
+    } else if (!aside && method === 'DELETE') {
+      changed = await db.prepare('delete from anchors where id = ? and user_id = ?').bind(id, userId).run();
+    } else return 'not found';
+    if (!changed.meta.changes) throw new Refused(404, 'That anchor isn’t here any more.');
     return;
   }
 

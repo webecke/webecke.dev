@@ -53,12 +53,37 @@ export interface Reminder {
   hour: number;
 }
 
+export interface Passage {
+  text: string;
+  /** Where it's from: 'Psalm 46:10', a person, or nothing. */
+  source: string;
+}
+
+/** Something short to read out loud each day. */
+export interface Anchor {
+  id: string;
+  /** One is read every day; several take turns. Never empty. */
+  passages: Passage[];
+  /** Put away for now. */
+  aside: boolean;
+}
+
+export interface AnchorReads {
+  /** How many days they've been read. Picks whose turn it is; not shown. */
+  days: number;
+  /** The latest of those days. */
+  last: string | null;
+}
+
 /** Everything of one person's. Every change answers with it, so the page never drifts. */
 export interface Journal {
   themes: Theme[];
   weeks: Week[];
   focuses: Focus[];
   reminder: Reminder | null;
+  /** In reading order. */
+  anchors: Anchor[];
+  anchorReads: AnchorReads;
 }
 
 // ---------- What the page sends ----------
@@ -99,4 +124,4 @@ export interface CheckInInput {
   next: FocusInput[];
 }
 
-export const MAX = { name: 60, why: 400, signs: 3, sign: 140, learned: 600, focuses: 3, body: 140, plan: 140, win: 600, note: 2000 } as const;
+export const MAX = { name: 60, why: 400, signs: 3, sign: 140, learned: 600, focuses: 3, body: 140, plan: 140, win: 600, note: 2000, anchors: 7, passages: 12, passage: 1000, source: 100 } as const;
