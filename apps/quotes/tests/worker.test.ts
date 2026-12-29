@@ -3,6 +3,7 @@
 // gate would have signed in.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Person, Quote } from '../shared/quotes';
+import { shareMessage } from '../src/share';
 import type { Env } from '../worker/env';
 import worker from '../worker/index';
 import { applyMigration, testDb } from './d1';
@@ -103,7 +104,7 @@ describe('Quote Board', () => {
     expect(r.status).toBe(201);
     const [alex, jo] = [(r.body.people as Person[]).find((p) => p.userId === ALEX.id)!, person(r, 'Grandma Jo')];
     expect(r.body.quotes).toEqual([
-      { id: r.body.id, parts: [said('Who ate the pie?', alex.id), said('Not me.', jo.id), said('Hm.', alex.id)], color: 'pink', saidOn: '1998-07-04', createdAt: expect.any(String), mine: true },
+      { id: r.body.id, parts: [said('Who ate the pie?', alex.id), said('Not me.', jo.id), said('Hm.', alex.id)], color: 'pink', saidOn: '1998-07-04', createdAt: expect.any(String), mine: true, shared: false },
     ]);
     // Account names are looked up when shown, never stored.
     expect(alex).toEqual({ id: alex.id, userId: ALEX.id, name: null, quotes: 1, canManage: false });
@@ -244,6 +245,7 @@ describe('Quote Board', () => {
     old.run('q1', 'Grandma Jo', SAM.id, '2026-01-01T00:00:00.000Z');
     old.run('q3', 'Uncle Bo', ALEX.id, '2026-03-01T00:00:00.000Z');
     applyMigration(raw, '0002_people_and_dates.sql');
+    applyMigration(raw, '0003_share_links.sql');
     // Pinned by the old code just after the migration ran.
     old.run('q4', 'Late Name', SAM.id, '2026-04-01T00:00:00.000Z');
 
@@ -254,6 +256,93 @@ describe('Quote Board', () => {
     expect(person(r, 'Uncle Bo')).toMatchObject({ quotes: 1, canManage: false });
     expect(r.body.quotes[3]).toMatchObject({ parts: [said('Hi', jo.id)], saidOn: null, createdAt: '2026-01-01T00:00:00.000Z' });
     expect(r.body.quotes[0]).toMatchObject({ parts: [{ text: 'Hi', person: null, saidBy: 'Late Name' }] });
+  });
+
+  describe('sharing', () => {
+    /** Someone with no sign-in at all, as the gate passes them on for a public path. */
+    async function visit(path: string, method = 'GET') {
+      const res = await worker.fetch!(
+        new Request(`https://quotes.webecke.dev${path}`, { method }) as Request<unknown, IncomingRequestCfProperties>,
+        { DB: db, ASSETS: assets } as unknown as Env,
+        ctx,
+      );
+      return { status: res.status, headers: res.headers, html: await res.text() };
+    }
+    const share = (as: Caller, id: string) => call(as, 'POST', `/api/quotes/${id}/share`);
+
+    it('gives a quote one link that anyone can open, showing only that quote', async () => {
+      await pin(SAM, { parts: [part('Private words', { name: 'Uncle Bo' })] });
+      const { id } = (await pin(SAM, { parts: [part('Who ate the pie?', { userId: ALEX.id }), part('Not me.', { name: 'Grandma Jo' })], color: 'pink', saidOn: '1998-07-04' })).body;
+      const r = await share(ALEX, id); // not only whoever pinned it
+      expect(r.status).toBe(200);
+      expect(r.body.code).toMatch(/^[A-Za-z0-9]{10}$/);
+      expect((r.body.quotes as Quote[]).map((q) => q.shared).sort()).toEqual([false, true]);
+      expect((await share(SAM, id)).body.code).toBe(r.body.code);
+
+      const { status, headers, html } = await visit(`/q/${r.body.code}`);
+      expect(status).toBe(200);
+      for (const shown of ['Who ate the pie?', 'Not me.', '— Grandma Jo', 'Jul 4, 1998', 'class="pink"', 'property="og:title" content="“Who ate the pie?”"']) expect(html).toContain(shown);
+      for (const hidden of ['Private words', 'Uncle Bo', 'usr_', id, 'Alex', 'Sam']) expect(html).not.toContain(hidden);
+      expect(headers.get('cache-control')).toBe('no-store');
+      expect(headers.get('x-robots-tag')).toContain('noindex');
+      expect(headers.get('content-security-policy')).toContain("default-src 'none'");
+    });
+
+    it('escapes what people typed', async () => {
+      const { id } = (await pin(SAM, { parts: [part('<script>alert("1")</script>', { name: '"><img src=x>' })] })).body;
+      const { html } = await visit(`/q/${(await share(SAM, id)).body.code}`);
+      expect(html).not.toContain('<script');
+      expect(html).not.toContain('<img');
+      expect(html).toContain('&#60;script&#62;');
+    });
+
+    it('lets only whoever pinned it turn the link off, for good', async () => {
+      const { id } = (await pin(SAM)).body;
+      const { code } = (await share(ALEX, id)).body;
+      for (const other of [ALEX, ADMIN]) expect((await call(other, 'DELETE', `/api/quotes/${id}/share`)).status).toBe(403);
+      expect((await visit(`/q/${code}`)).status).toBe(200);
+      const off = await call(SAM, 'DELETE', `/api/quotes/${id}/share`);
+      expect(off.status).toBe(200);
+      expect(off.body.quotes[0].shared).toBe(false);
+      expect((await visit(`/q/${code}`)).status).toBe(404);
+      expect((await share(SAM, id)).body.code).not.toBe(code);
+      expect((await visit(`/q/${code}`)).status).toBe(404);
+    });
+
+    it('drops the link with the quote', async () => {
+      const { id } = (await pin(SAM)).body;
+      const { code } = (await share(SAM, id)).body;
+      await call(SAM, 'DELETE', `/api/quotes/${id}`);
+      const gone = await visit(`/q/${code}`);
+      expect(gone.status).toBe(404);
+      expect(gone.html).not.toContain('Hello');
+      expect((await share(SAM, id)).status).toBe(404);
+      expect((await call(SAM, 'DELETE', `/api/quotes/${id}/share`)).status).toBe(404);
+    });
+
+    it('opens nothing else to people who aren\'t signed in', async () => {
+      const { id } = (await pin(SAM)).body;
+      for (const path of ['/q', '/q/', '/q/abc', `/q/${id}`, '/q/aaaaaaaaaa', '/q/aaaaaaaaaa/x']) {
+        const r = await visit(path);
+        expect(r.status, path).toBe(404);
+        expect(r.html, path).not.toContain('Hello');
+      }
+      expect((await visit('/q/aaaaaaaaaa', 'POST')).status).toBe(405);
+      for (const method of ['POST', 'DELETE']) expect((await visit(`/api/quotes/${id}/share`, method)).status).toBe(401);
+      for (const path of ['/quotes', '/', '/api/quotes']) expect((await visit(path)).status, path).toBe(401);
+      expect(count('select count(*) as n from share_links')).toBe(0);
+    });
+
+    it('shares a quote from before parts', async () => {
+      raw.prepare("insert into quotes (id, quote, said_by, color, created_by, created_at) values ('old', 'Hi', 'Late Name', 'mint', ?, '2026-04-01T00:00:00.000Z')").run(SAM.id);
+      const { html } = await visit(`/q/${(await share(SAM, 'old')).body.code}`);
+      expect(html).toContain('<blockquote>Hi</blockquote><figcaption>— Late Name</figcaption>');
+    });
+
+    it('writes the text to send: each part, who said it, then the link', () => {
+      const parts = [{ text: 'Who ate the pie?', name: 'Alex' }, { text: 'Not me.', name: 'Someone' }];
+      expect(shareMessage(parts, 'x7Kp2mQa9R', 'https://quotes.webecke.dev')).toBe('“Who ate the pie?” — Alex\n“Not me.”\nhttps://quotes.webecke.dev/q/x7Kp2mQa9R');
+    });
   });
 
   it('answers 404 for unknown API paths', async () => {
