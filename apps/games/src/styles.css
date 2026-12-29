@@ -5323,6 +5323,14 @@ html.screens-held body *:not(.party-paused, .party-paused *)::after {
 @keyframes quest-duel-clock {
   to { width: 0; }
 }
+/* The ring round your board on your phone, in the move's last second. */
+.quest-duel-hurry { animation: quest-duel-hurry 0.5s ease-in-out infinite; }
+@keyframes quest-duel-hurry {
+  50% { outline-width: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .quest-duel-hurry { animation: none; }
+}
 
 /* Gambit Grove: an autumn grove, chestnut and maple orange on warm parchment; by night,
    a dark wood lit by lanterns. The board is the same oak and walnut in both modes. */

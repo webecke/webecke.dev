@@ -979,7 +979,10 @@ then marbles: they "won all the marbles".
   game's rules fitted to a **kit** (`shared/quest/kits/`, screens in `src/games/quest/kits/`), in a few lines each:
   - **Speed duel** (`speedDuel`): a table game's own rules with 3 seconds a move (out of
     time, a careless computer move is played for you; a tap that comes after, or out of
-    turn, is let go quietly, not refused with an error). A duel is one board; a round pairs
+    turn, is let go quietly, not refused with an error). The clock (`MoveClock` in
+    `kits/duel.tsx`) is the seconds as a big number and a bar that empties, green, amber,
+    then red; on your phone the same color goes round your board, where you're looking, and
+    the other player's clock shows in grey on their move. A computer's move shows none. A duel is one board; a round pairs
     everyone off at once (a computer takes the odd one out), winners first, together. Your
     phone says when your board is over and the others are still playing; the TV says Draw
     between a drawn board's players.
