@@ -2,6 +2,7 @@
 // SQLite database with the migrations applied.
 import { fakeNotify, type NotifyBinding } from '@webecke/sdk/notify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readToday, todaysPassages } from '../shared/anchors';
 import { inPlay, themesOfWeek } from '../shared/calendar';
 import type { Journal } from '../shared/types';
 import type { Env } from '../worker/env';
@@ -231,7 +232,7 @@ describe('privacy', () => {
     const { focuses } = await startWeek('2027-01-04', 'Secret');
     await call('PUT', '/api/reminder', { day: 0, hour: 19, timeZone: 'America/Denver' });
     const alex = { who: 'alex' };
-    expect(await call('GET', '/api/journal', undefined, alex)).toEqual({ status: 200, themes: [], weeks: [], focuses: [], reminder: null });
+    expect(await call('GET', '/api/journal', undefined, alex)).toEqual({ status: 200, themes: [], weeks: [], focuses: [], reminder: null, anchors: [], anchorReads: { days: 0, last: null } });
     const [t, f] = [themes[0]!.id, focuses[0]!.id];
     expect((await call('PUT', `/api/themes/${t}`, { name: 'Mine' }, alex)).status).toBe(404);
     expect((await call('POST', `/api/themes/${t}/finish`, {}, alex)).status).toBe(404);
@@ -249,6 +250,75 @@ describe('privacy', () => {
     expect((await call('GET', '/api/nope')).status).toBe(404);
     expect((await call('POST', '/api/nope', {})).status).toBe(404);
     expect((await call('POST', '/api/themes', 'not json')).status).toBe(400);
+  });
+});
+
+describe('anchors', () => {
+  const add = (...texts: string[]) => call('POST', '/api/anchors', { passages: texts.map((text) => ({ text, source: 'Someone' })) });
+  const read = () => call('PUT', '/api/anchors/read', {});
+  const words = (j: Journal) => todaysPassages(j, today).map((p) => p.text);
+
+  it('reads single ones daily and takes turns with the rest, moving on only with days read', async () => {
+    await add('Always');
+    let j = await add('A', 'B', 'C');
+    expect(words(j)).toEqual(['Always', 'A']);
+    expect(readToday(j.anchorReads, today)).toBe(false);
+    j = await read();
+    expect(readToday(j.anchorReads, today)).toBe(true);
+    expect(words(j)).toEqual(['Always', 'A']); // the same if read again
+    expect((await read()).anchorReads).toEqual({ days: 1, last: '2027-01-06' });
+    setDay('2027-01-10'); // days away skip nothing
+    j = await call('GET', '/api/journal');
+    expect(readToday(j.anchorReads, today)).toBe(false);
+    expect(words(j)).toEqual(['Always', 'B']);
+    await read();
+    setDay('2027-01-11');
+    expect(words(await read())).toEqual(['Always', 'C']);
+    setDay('2027-01-12');
+    expect(words(await call('GET', '/api/journal'))).toEqual(['Always', 'A']);
+  });
+
+  it('changes, reorders, sets aside, brings back last, and deletes', async () => {
+    await add('A');
+    await add('B');
+    const [a, b, c] = (await add('C')).anchors.map((x) => x.id) as [string, string, string];
+    expect(words(await call('PUT', '/api/anchors/order', { ids: [c, a, b] }))).toEqual(['C', 'A', 'B']);
+    expect(words(await call('PUT', `/api/anchors/${a}`, { passages: [{ text: ' A2 ' }] }))).toEqual(['C', 'A2', 'B']);
+    expect(words(await call('PUT', `/api/anchors/${c}/aside`, { aside: true }))).toEqual(['A2', 'B']);
+    expect((await call('PUT', '/api/anchors/order', { ids: [c, a, b] })).status).toBe(409);
+    expect((await call('PUT', '/api/anchors/order', { ids: [a, a] })).status).toBe(409);
+    expect(words(await call('PUT', `/api/anchors/${c}/aside`, { aside: false }))).toEqual(['A2', 'B', 'C']);
+    expect(words(await call('PUT', `/api/anchors/${a}/aside`, { aside: false }))).toEqual(['A2', 'B', 'C']); // already there
+    expect(words(await call('DELETE', `/api/anchors/${b}`))).toEqual(['A2', 'C']);
+    expect((await call('DELETE', `/api/anchors/${b}`)).status).toBe(404);
+    expect((await call('PUT', `/api/anchors/${b}/aside`, { aside: false })).status).toBe(404);
+  });
+
+  it('holds seven at a time, however one gets in', async () => {
+    const first = (await add('0')).anchors[0]!.id;
+    await call('PUT', `/api/anchors/${first}/aside`, { aside: true });
+    for (let i = 1; i <= 7; i++) expect((await add(String(i))).status).toBe(200);
+    expect((await add('8')).status).toBe(409);
+    expect((await call('PUT', `/api/anchors/${first}/aside`, { aside: false })).status).toBe(409);
+    expect((await call('GET', '/api/journal')).anchors).toHaveLength(8);
+  });
+
+  it('refuses empty, too long or too many passages', async () => {
+    for (const passages of [undefined, [], 'x', ['x'], [{ text: ' ' }], [{ text: 'x'.repeat(1001) }], [{ text: 'x', source: 'x'.repeat(101) }], Array(13).fill({ text: 'x' })]) {
+      expect((await call('POST', '/api/anchors', { passages })).status, JSON.stringify(passages)?.slice(0, 40)).toBe(400);
+    }
+  });
+
+  it('keeps each person’s own private', async () => {
+    const id = (await add('Mine')).anchors[0]!.id;
+    await read();
+    const other = { who: 'alex' };
+    expect(await call('GET', '/api/journal', undefined, other)).toMatchObject({ anchors: [], anchorReads: { days: 0, last: null } });
+    expect((await call('PUT', `/api/anchors/${id}`, { passages: [{ text: 'Hacked' }] }, other)).status).toBe(404);
+    expect((await call('PUT', `/api/anchors/${id}/aside`, { aside: true }, other)).status).toBe(404);
+    expect((await call('PUT', '/api/anchors/order', { ids: [id] }, other)).status).toBe(409);
+    expect((await call('DELETE', `/api/anchors/${id}`, undefined, other)).status).toBe(404);
+    expect(words(await call('GET', '/api/journal'))).toEqual(['Mine']);
   });
 });
 

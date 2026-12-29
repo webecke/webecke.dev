@@ -5,6 +5,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { addDays, dayOfWeek, inPlay, weekLabel, weekStart, weeksTouched } from '../../shared/calendar';
 import type { Focus, FocusInput, Journal } from '../../shared/types';
 import { useSave, type Change } from '../journal';
+import { ReadButton } from './Anchors';
 import { EMPTY, filled, FocusFields } from './FocusFields';
 import { Patch, Scene } from './Scene';
 import { Reminder } from './Reminder';
@@ -16,6 +17,8 @@ interface Props {
   change: Change;
   /** Opens the check-in for a week. */
   onCheckIn: (start: string) => void;
+  /** Opens today's anchors. */
+  onRead: () => void;
 }
 
 function FocusList({ focuses, onTouch }: { focuses: Focus[]; onTouch?: (f: Focus) => void }) {
@@ -84,7 +87,7 @@ function WeekForm({ start, initial, hasTheme, change, submit, onDone, onCancel }
   );
 }
 
-export function WeekPage({ journal, today, change, onCheckIn }: Props) {
+export function WeekPage({ journal, today, change, onCheckIn, onRead }: Props) {
   const [editing, setEditing] = useState<string | null>(null);
   const [addingTheme, setAddingTheme] = useState(false);
   const [skipped, setSkipped] = useState(false);
@@ -110,6 +113,7 @@ export function WeekPage({ journal, today, change, onCheckIn }: Props) {
       <>
         <Scene today={today}>
           <h2 className="text-3xl font-bold text-balance sm:text-5xl">Which way are you heading?</h2>
+          <ReadButton journal={journal} today={today} onRead={onRead} className="mt-4" />
         </Scene>
         <Container className="relative -mt-6 pb-8 sm:-mt-10">
           <Patch className="flex flex-col gap-7">
@@ -132,6 +136,7 @@ export function WeekPage({ journal, today, change, onCheckIn }: Props) {
         {current.length > 1 && <p className="mb-1 opacity-85">{current.slice(0, -1).map((t) => t.name).join(' › ')}</p>}
         <h2 className="text-4xl font-bold text-balance break-words sm:text-6xl">{headline?.name ?? 'This week'}</h2>
         <p className="mt-2 opacity-85">{weekLabel(start)}</p>
+        <ReadButton journal={journal} today={today} onRead={onRead} className="mt-4" />
       </Scene>
       <Container wide className="relative -mt-6 grid items-start gap-x-12 gap-y-10 pb-8 sm:-mt-10 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <section aria-label="This week">
