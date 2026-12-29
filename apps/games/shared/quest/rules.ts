@@ -123,7 +123,7 @@ export interface QuestSettings {
   bonus: boolean;
 }
 
-export const DEFAULT_SETTINGS: QuestSettings = { map: 'mountain', rounds: 10, teams: 'solo', bonus: false };
+export const DEFAULT_SETTINGS: QuestSettings = { map: 'mountain', rounds: 10, teams: 'solo', bonus: true };
 
 export function parseSettings(raw: unknown): QuestSettings | null {
   const s = raw as Partial<QuestSettings> | null;

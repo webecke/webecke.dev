@@ -8,11 +8,15 @@
  * With `hold`, there's no stick, only one big button: holding it (or Space, or the right arrow)
  * is the stick pushed right, and letting go lets go, said at once and then often, since a
  * game like Sleeping Giant catches you if it misses the moment you stopped.
+ *
+ * With `ways`, the stick is for a maze, where only which way matters (steer.ts): it trails the
+ * thumb, and a new way is said at once.
  */
 import { cn } from '@webecke/ui';
 import { useEffect, useRef, useState, type PointerEvent as Press, type ReactNode } from 'react';
 import type { PadInput } from '../../../../shared/quest/kits/live';
 import type { StreamPort } from '../../../party/stream';
+import { mainWay, pushOf, pushOfKeys, trail, type Grip } from './steer';
 
 /** How far the stick goes, in CSS pixels. */
 const REACH = 52;
@@ -20,6 +24,8 @@ const EVERY_MS = 50;
 const STILL_MS = 400;
 /** With `hold`: said again this often, so a lost "let go" is soon put right. */
 const HOLD_STILL_MS = 100;
+/** With `ways`: a new way waits only this long after the last message. */
+const TURN_MS = 16;
 
 /** A short buzz on phones that can. */
 function buzz(ms: number) {
@@ -41,11 +47,14 @@ const KEYS: Record<string, [number, number]> = {
   KeyS: [0, 1],
 };
 
+type Stick = Grip & { id: number };
+
 export function LivePad({
   stream,
   button,
   buttonOff,
   hold,
+  ways,
   disabled,
   top,
   hint,
@@ -56,6 +65,8 @@ export function LivePad({
   button?: string | null;
   /** One big hold-to-go button instead of the stick: its words let go and held. */
   hold?: { up: string; down: string } | null;
+  /** A maze's stick: only which way matters. */
+  ways?: boolean;
   /** The button does nothing right now (no shots left). */
   buttonOff?: boolean;
   disabled: boolean;
@@ -64,11 +75,19 @@ export function LivePad({
   hint: string;
   color: string;
 }) {
-  const [stick, setStick] = useState<{ id: number; x: number; y: number; dx: number; dy: number } | null>(null);
+  const [stick, showStick] = useState<Stick | null>(null);
+  // The latest, for moves that come faster than the page draws.
+  const grip = useRef<Stick | null>(null);
+  const setStick = (s: Stick | null) => {
+    grip.current = s;
+    showStick(s);
+  };
   const [down, setDown] = useState(false);
   const [holding, setHolding] = useState(false);
   const holds = useRef(false);
   holds.current = !!hold;
+  const byWays = useRef(false);
+  byWays.current = !!ways;
   // Presses count up from anywhere, so a phone that reloads is far from what the TV has heard, and the TV starts its count again (`countPresses`).
   const now = useRef<PadInput>({ x: 0, y: 0, n: Math.floor(Math.random() * 1e9) });
   const sent = useRef({ text: '', at: 0 });
@@ -100,6 +119,10 @@ export function LivePad({
     const id = setInterval(() => tell.current(), EVERY_MS);
     const held = new Set<string>();
     const keys = () => {
+      if (byWays.current) {
+        const { x, y } = pushOfKeys([...held].flatMap((k) => (KEYS[k] ? [KEYS[k]] : [])));
+        return aim(x, y, true);
+      }
       let x = 0;
       let y = 0;
       for (const k of held) (x += (KEYS[k] ?? [1, 0])[0]), (y += (KEYS[k] ?? [1, 0])[1]);
@@ -156,14 +179,22 @@ export function LivePad({
   });
 
   function start(e: Press<HTMLDivElement>) {
-    if (stick) return;
+    if (grip.current) return;
     e.currentTarget.setPointerCapture?.(e.pointerId);
     const r = e.currentTarget.getBoundingClientRect();
     setStick({ id: e.pointerId, x: e.clientX - r.left, y: e.clientY - r.top, dx: 0, dy: 0 });
   }
   function move(e: Press<HTMLDivElement>) {
+    const stick = grip.current;
     if (stick?.id !== e.pointerId) return;
     const r = e.currentTarget.getBoundingClientRect();
+    if (ways) {
+      const next = trail(stick, e.clientX - r.left, e.clientY - r.top);
+      setStick({ ...next, id: stick.id });
+      const push = pushOf(next, now.current);
+      const turned = mainWay(push) !== mainWay(now.current);
+      return aim(push.x, push.y, turned && performance.now() - sent.current.at >= TURN_MS);
+    }
     let dx = e.clientX - r.left - stick.x;
     let dy = e.clientY - r.top - stick.y;
     const far = Math.hypot(dx, dy);
@@ -172,7 +203,7 @@ export function LivePad({
     aim(dx / REACH, dy / REACH);
   }
   function end(e: Press<HTMLDivElement>) {
-    if (stick?.id !== e.pointerId) return;
+    if (grip.current?.id !== e.pointerId) return;
     setStick(null);
     aim(0, 0, true);
   }
@@ -220,7 +251,7 @@ export function LivePad({
           <div className="border-border bg-muted relative flex-1 overflow-hidden rounded-3xl border-2 border-dashed" onPointerDown={start} onPointerMove={move} onPointerUp={end} onPointerCancel={end} role="application" aria-label={`Stick: ${hint}`}>
             {stick ? (
               <>
-                <span className="border-muted-foreground/40 absolute size-28 -translate-x-1/2 -translate-y-1/2 rounded-full border-4" style={{ left: stick.x, top: stick.y }} />
+                <span className={cn('border-muted-foreground/40 absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-4', ways ? 'size-20' : 'size-28')} style={{ left: stick.x, top: stick.y }} />
                 <span className="absolute size-14 -translate-x-1/2 -translate-y-1/2 rounded-full shadow-lg" style={{ left: stick.x + stick.dx, top: stick.y + stick.dy, background: color }} />
               </>
             ) : (

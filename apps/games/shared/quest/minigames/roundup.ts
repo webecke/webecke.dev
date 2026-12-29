@@ -4,13 +4,13 @@
  *
  * - **Dogs** pen every goat they touch. They win the moment enough goats are in the pen at
  *   once (`goatsToPen`). At time up the goats win.
- * - **Goats** in the pen wait there. A free goat who stands at either gate for a couple of
- *   seconds (`holdFor`) lets everyone out, and nobody can be caught for a moment after. A dog
+ * - **Goats** in the pen wait there. A free goat who stands at either gate for four seconds
+ *   or more (`holdFor`) lets everyone out, and nobody can be caught for a moment after. A dog
  *   near the gate stops it giving way.
  * - **Running** (`walk`): everyone keeps to the middle of the paths, so a stick only says which
  *   way. Pushing toward a gap that isn't here yet takes it when it comes, even if the stick has
  *   gone back a moment before (`KEEP_TURN`); a push just after a gap goes back and takes it
- *   (`LATE`); and pushing into a bend goes round it. Dogs are the faster but slow a little for
+ *   (`LATE`); and pushing into a bend goes round it. Dogs slow a little for
  *   corners. Everyone's button is a short sprint.
  * - **The maze** (`makeMaze`) comes from the seed: bigger for a bigger herd, loops everywhere,
  *   no dead ends, with the pen in the middle.
@@ -27,8 +27,8 @@ export const CELL = 10;
 export const GOAT_SPEED = 25;
 /** A dog this near catches a goat. */
 export const CATCH = 5.5;
-/** A goat this near the middle of a gate's cell is at the gate. */
-const AT_GATE = 3.5;
+/** A goat this near the middle of a gate's cell is at the gate: anywhere in the cell, so nobody has to stop on a dot. */
+const AT_GATE = CELL / 2;
 /** Seconds nobody can be caught: at GO (or when a TV takes over), and for goats just let out. */
 export const SAFE = 2;
 /** A dog this near a gate (units) stops it giving way. */
@@ -41,7 +41,7 @@ const CORNER = { by: 0.8, for: 0.12 };
 /** Seconds a push toward a side way is kept once the stick's gone back, so a quick flick still takes the next gap. */
 export const KEEP_TURN = 0.35;
 /** Units past the middle of a cell that a push toward its side way still takes it, going back to it first. */
-export const LATE = 3.5;
+export const LATE = 5;
 
 /** Right, down, left, up. */
 export const DX = [1, 0, -1, 0] as const;
@@ -63,19 +63,19 @@ export interface Maze {
 /** Goats for each dog. */
 const each = (dogs: number, goats: number) => goats / Math.max(1, dogs);
 
-/** How many goats in the pen at once win it for the dogs: all of two each, down to over half of a herd of seven each. */
-export const goatsToPen = (dogs: number, goats: number): number => Math.max(1, Math.ceil(goats * Math.max(0.57, Math.min(1, 1.4 - 0.2 * each(dogs, goats)) - 1e-9)));
+/** How many goats in the pen at once win it for the dogs: all of two each, down to over half of a herd of seven each, and more for a big pack of dogs. */
+export const goatsToPen = (dogs: number, goats: number): number => Math.max(1, Math.ceil(goats * Math.max(0.57, Math.min(1, 1.4 - 0.2 * each(dogs, goats) + 0.04 * Math.max(0, dogs - 3)) - 1e-9)));
 
 /** Seconds at a gate to open it: longer when there are a lot of goats for each dog. */
-export const holdFor = (dogs: number, goats: number): number => 2 + 0.3 * Math.max(0, Math.min(4, each(dogs, goats) - 3));
+export const holdFor = (dogs: number, goats: number): number => 4 + 0.6 * Math.max(0, Math.min(4, each(dogs, goats) - 3));
 
-/** The dogs' speed against the goats', all else even: they take corners well now, so a little slower than they were. */
-const DOG_PACE = 0.84;
+/** The dogs' speed against the goats', all else even: they take corners well and a gate takes a while to open, so most run a little slower than goats. */
+const DOG_PACE = 0.78;
 
 /** How fast the dogs run, before corners: faster with more goats each, a little slower when they can work together. */
 export function dogSpeed(dogs: number, goats: number): number {
   const n = each(dogs, goats);
-  return GOAT_SPEED * DOG_PACE * (1.14 + 0.06 * Math.max(0, Math.min(1, n - 2)) + 0.028 * Math.max(0, Math.min(4, n - 3)) - 0.075 * Math.min(2, dogs - 1) - 0.03 * Math.max(0, dogs - 2));
+  return GOAT_SPEED * DOG_PACE * (1.14 + 0.06 * Math.max(0, Math.min(1, n - 2)) + 0.028 * Math.max(0, Math.min(4, n - 3)) - 0.075 * Math.min(2, dogs - 1) - 0.07 * Math.max(0, dogs - 2));
 }
 
 export const isOpen = (m: Maze, cell: number, dir: number): boolean => !!(m.open[cell]! & (1 << dir));
@@ -468,9 +468,9 @@ export const roundup = liveGame<RoundupHud>({
   how: 'Dogs, catch the goats and fill the pen. Goats, run, and stand at a gate to let everyone out.',
   controls: 'Stick to run. Tap to sprint',
   tips: [
-    'Goats: stand at either gate of the pen for a couple of seconds and everyone in it gets out. Not while a dog is close!',
+    'Goats: stand at either gate of the pen for about four seconds and everyone in it gets out. Not while a dog is close!',
     'The dogs win as soon as enough goats are in the pen at once. The TV says how many.',
-    'Dogs are faster on the straights but slow a little for corners. Goats, keep turning!',
+    'Dogs slow a little for corners. Goats, keep turning!',
     'Push toward a gap just before you get to it and you’ll take it when you do.',
     'Dogs: a full pen is worth guarding. It has two gates!',
   ],

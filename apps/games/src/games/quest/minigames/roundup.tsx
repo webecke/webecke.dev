@@ -84,7 +84,24 @@ function mazeOf(maze: Maze, u: number, m: number): HTMLCanvasElement {
   return still.canvas;
 }
 
-function draw(s: RoundupState, { ctx: c, w, h, time, rem, p }: LiveDraw) {
+/** Where each runner was last frame, and how far from there it's still drawn. */
+const drawn = new WeakMap<RoundupState, Map<string, { x: number; y: number; dx: number; dy: number }>>();
+/** Where to draw a runner: a small jump (a late turn goes back to its gap) is glided over, not shown as one. */
+function glide(s: RoundupState, r: Runner, dt: number): { x: number; y: number } {
+  if (!drawn.has(s)) drawn.set(s, new Map());
+  const all = drawn.get(s)!;
+  const was = all.get(r.seat) ?? { x: r.x, y: r.y, dx: 0, dy: 0 };
+  const far = Math.hypot(was.x - r.x, was.y - r.y);
+  // Further than running goes in a frame, and less than a trip out of the pen.
+  const jumped = far > 1 + 45 * dt && far <= CELL;
+  const ease = far > CELL ? 0 : Math.exp(-16 * dt);
+  const dx = (was.dx + (jumped ? was.x - r.x : 0)) * ease;
+  const dy = (was.dy + (jumped ? was.y - r.y : 0)) * ease;
+  all.set(r.seat, { x: r.x, y: r.y, dx, dy });
+  return { x: r.x + dx, y: r.y + dy };
+}
+
+function draw(s: RoundupState, { ctx: c, w, h, dt, time, rem, p }: LiveDraw) {
   c.fillStyle = '#123524';
   c.fillRect(0, 0, w, h);
   // The top is for the pen's count and the clock.
@@ -165,9 +182,11 @@ function draw(s: RoundupState, { ctx: c, w, h, time, rem, p }: LiveDraw) {
 
   // Runners, the lower ones in front. Goats on one path keep to a lane each, so none hides another.
   const running = [...loose(s).map((g) => ({ r: g as Runner, dog: false, safe: g.safe })), ...dogs.map((r) => ({ r, dog: true, safe: 0 }))].sort((a, b) => a.r.y - b.r.y);
+  const at = new Map(running.map(({ r }) => [r.seat, glide(s, r, dt)]));
   const spot = (r: Runner, dog: boolean) => {
+    const o = at.get(r.seat)!;
     const lane = dog ? 0 : ((s.goats.findIndex((g) => g.seat === r.seat) % 3) - 1) * 1.1;
-    return { x: X(r.x + (r.dir % 2 ? lane : 0)), y: Y(r.y + 2.6 + (r.dir % 2 ? 0 : lane)) };
+    return { x: X(o.x + (r.dir % 2 ? lane : 0)), y: Y(o.y + 2.6 + (r.dir % 2 ? 0 : lane)) };
   };
   for (const { r, dog, safe } of running) {
     const { x, y } = spot(r, dog);
@@ -228,12 +247,13 @@ export default liveScreens<RoundupState, RoundupHud>({
   pad(v, p) {
     const { pen, need } = v.hud;
     if (v.a.includes(p.you ?? ''))
-      return { button: 'Sprint!', top: <Top title="You’re a sheepdog" line={`${pen.length} in the pen. Get ${need} in there at once to win.`} />, hint: 'Drag to run', color: '#b91c1c' };
+      return { button: 'Sprint!', top: <Top title="You’re a sheepdog" line={`${pen.length} in the pen. Get ${need} in there at once to win.`} />, hint: 'Drag to run, let go to stop', color: '#b91c1c', ways: true };
     return {
       button: 'Sprint!',
       top: <Top title="You’re a goat" line={pen.length ? `${many(pen.length, 'goat')} in the pen. Stand at a gate to let them out!` : 'Keep away from the dogs till time’s up.'} />,
-      hint: 'Drag to run',
+      hint: 'Drag to run, let go to stop',
       color: '#15803d',
+      ways: true,
     };
   },
   Out(v, p) {
@@ -241,7 +261,7 @@ export default liveScreens<RoundupState, RoundupHud>({
     return (
       <div className="flex flex-col items-center gap-2 py-10 text-center" role="status">
         <p className="font-heading text-3xl font-bold">You’re in the pen!</p>
-        <p className="text-muted-foreground text-lg">Call for help. If a goat stands at a gate for a couple of seconds, with no dog close, everyone gets out.</p>
+        <p className="text-muted-foreground text-lg">Call for help. If a goat stands at a gate for about four seconds, with no dog close, everyone gets out.</p>
       </div>
     );
   },
