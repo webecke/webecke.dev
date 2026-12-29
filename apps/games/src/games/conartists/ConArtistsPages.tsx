@@ -118,7 +118,7 @@ export function ConArtistsHome() {
         <Panel title="How it plays" icon={<Palette className="text-primary size-5" />}>
           <ol className="grid gap-4 sm:grid-cols-2">
             <Step n={1} title="Draw the art">
-              Your phone shows a secret prompt, like “UMBRELLAS FOR FISH”. Draw it. No words.
+              Your phone shows a secret prompt, like “THE LAST SLICE OF PIZZA”. Draw it. No words.
             </Step>
             <Step n={2} title="Fake the prompt">
               The pieces are hung on the TV one at a time. Make up what the patron asked for, and make it sound real.

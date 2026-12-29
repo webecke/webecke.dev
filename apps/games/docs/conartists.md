@@ -8,7 +8,7 @@ ridiculous patrons.
 
 A game is 1 or 2 **nights** (Opening night, then Closing night). In each:
 
-1. **Draw.** Every phone shows its own secret prompt ("UMBRELLAS FOR FISH"). Everyone draws
+1. **Draw.** Every phone shows its own secret prompt ("THE LAST SLICE OF PIZZA"). Everyone draws
    theirs at once, with no words. **Drop patron** trades the prompt for another,
    once a night, and starts the drawing over.
 2. Then the pieces are hung one at a time, in a random order. For each:
@@ -73,7 +73,7 @@ The game was set at an ad agency first, so the code still calls a piece an `ad` 
 a `quarter`.
 
 `shared/conartists/`: `online.ts` (numbers, messages, what pages see), `game.ts` (the rules),
-`prompts.ts` (the patrons' prompts, our own), `activity.ts`. `src/games/conartists/`:
+`prompts.ts` (the patrons' prompts, our own, and what makes a good one), `activity.ts`. `src/games/conartists/`:
 `ConArtistsPages.tsx` (its page, settings and phones), `ConArtistsTv.tsx`, `parts.tsx`,
 `reveal.ts`, `art.tsx`. Drawing is the shared sketchpad (`shared/sketch.ts`, `src/sketch/`).
 Tests: `tests/party-conartists.test.ts`, `tests/sketch.test.ts`.
