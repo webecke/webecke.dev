@@ -43,8 +43,8 @@ export interface LiveScreens<S, H> {
   after?(s: S): void;
   /** Words over the TV's stage, from the view (scores, who's out). The countdown, clock and winner are the kit's. */
   Over?(props: { v: LiveView<H>; p: MinigameProps }): ReactNode;
-  /** A phone's pad: its button's words (no button without), and what's above it. `hold` is one big button instead of a stick: held, the stick is pushed right; let go, it's let go. */
-  pad(v: LiveView<H>, p: MinigameProps): { button?: string | null; disabled?: boolean; hold?: { up: string; down: string } | null; top: ReactNode; hint: string; color: string };
+  /** A phone's pad: its button's words (no button without), and what's above it. `hold` is one big button instead of a stick: held, the stick is pushed right; let go, it's let go. `ways` is a stick for a maze (kits/steer.ts). */
+  pad(v: LiveView<H>, p: MinigameProps): { button?: string | null; disabled?: boolean; hold?: { up: string; down: string } | null; ways?: boolean; top: ReactNode; hint: string; color: string };
   /** Instead of the pad, for someone who's out, or null while they're in. */
   Out(v: LiveView<H>, p: MinigameProps): ReactNode | null;
   /** What each side's winning says: "The UFOs win!". */

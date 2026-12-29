@@ -457,8 +457,10 @@ game's `onTime` side wins.
   goats win when every Billy is off. A Billy still up at 60 seconds wins; knocking every goat off at
   once doesn't. Billy is tuned for the goats to win about two in three.
 - **Round-Up** (live). Dogs chase goats round a hedge maze, and a touch sends one to the pen. A
-  goat that waits at a gate for two seconds or so lets everyone out, but not while a dog is close.
-  A push toward a gap just before it, or just after, still takes it. The dogs win when enough are
+  goat that waits at a gate for four seconds or more (longer with more goats for each dog) lets
+  everyone out, but not while a dog is close.
+  A push toward a gap just before it, or just after, still takes it, and the phone's stick trails
+  the thumb (`ways`, `src/games/quest/kits/steer.ts`), so a turn is always a short move. The dogs win when enough are
   penned at once (the TV says how many); at 60 seconds the goats do.
 - **Marble Jar.** The TV shows a pile of things for 4.5 seconds and everyone guesses how many. The
   few get a longer look, on their phones. Each side's answer is its middle guess, and the closer one
