@@ -2007,6 +2007,8 @@ export function QuestTv({ view, room, connected, corner, send, stream }: { view:
     moment = <FinalStandings key="final" rows={rows} bonus={bonus} />;
   }
 
+  // The rules know where a roll ends as it's rolled: nothing says so until the TV has shown the goat getting there.
+  const there = !!t && arrived(play, t.piece, v.pieces[t.piece]!.at);
   let status: ReactNode = null;
   if (t && (v.phase === 'roll' || v.phase === 'fork' || v.phase === 'shop' || v.phase === 'box' || v.phase === 'duel' || v.phase === 'moved')) {
     const who = pieceName(v.pieces[t.piece], t.piece);
@@ -2019,7 +2021,9 @@ export function QuestTv({ view, room, connected, corner, send, stream }: { view:
         <span className="truncate">
           {v.phase === 'roll'
             ? `${team && roller ? roller : who}: roll on your phone`
-            : v.phase === 'fork'
+            : !there
+              ? who
+              : v.phase === 'fork'
               ? `${who}: ${MAP_WORDS[v.map].picking}`
               : v.phase === 'shop'
                 ? `${who} is shopping`
@@ -2080,13 +2084,13 @@ export function QuestTv({ view, room, connected, corner, send, stream }: { view:
             <TurnMoment v={v} piece={t.piece} roller={t.roller} who={who(t.piece)} />
           </div>
         )}
-        {boardLive && !wide && v.phase === 'shop' && t && play.hopping === null && (
+        {boardLive && !wide && v.phase === 'shop' && there && (
           <div className="absolute top-24 left-6">
             <TvShop v={v} piece={t.piece} left={play.steps?.left ?? 0} marbles={play.counts[t.piece]?.marbles ?? v.pieces[t.piece]!.marbles} />
           </div>
         )}
-        {boardLive && !wide && v.phase === 'duel' && t && play.hopping === null && !play.showing && <TvDuelPick v={v} piece={t.piece} counts={play.counts} />}
-        {boardLive && !wide && v.phase === 'box' && t && arrived(play, t.piece, v.pieces[t.piece]!.at) && (
+        {boardLive && !wide && v.phase === 'duel' && there && <TvDuelPick v={v} piece={t.piece} counts={play.counts} />}
+        {boardLive && !wide && v.phase === 'box' && there && (
           <TvBoxOffer v={v} piece={t.piece} left={play.steps?.left ?? 0} marbles={play.counts[t.piece]?.marbles ?? v.pieces[t.piece]!.marbles} />
         )}
         {boardLive && play.showing && <Toast e={play.showing} v={v} />}
