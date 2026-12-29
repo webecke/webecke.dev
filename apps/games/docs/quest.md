@@ -437,10 +437,11 @@ game's `onTime` side wins.
   third of them (at least one) last the minute.
 - **Hiding in the Herd** (live). A field of goats that all look and walk alike; a few are people,
   who find their own goat on their phone. Hunters share water balloons (four more than there are
-  sneaks). A flag rings a few seconds after it's reached, so it gives nobody away, but a sneak's
+  sneaks), and one splashes every goat inside the crosshair's ring, sneak or not. A flag rings a few seconds after it's reached, so it gives nobody away, but a sneak's
   third flag rings at once: that goat glows gold with its name, and no balloon can touch it. It
-  plays on (out of balloons too) till every sneak is splashed or safe, and the sneaks win if two
-  in three are safe; time up (2 minutes), anyone still out there counts as splashed. Each sneak
+  plays on till every sneak is splashed or safe, and the sneaks win if two in three are safe. They
+  also win, however many are splashed, if the hunters run out of balloons with a sneak still out
+  there; time up (2 minutes), anyone still out there counts as splashed. Each sneak
   also earns marbles of their own, on top of their side's: one a flag, and two more for never
   being splashed (`bonus`, doubled in a double round).
 - **Sleeping Giant** (live). Goats creep toward the giant's marbles and freeze when it opens its

@@ -10,11 +10,12 @@
  *   once, and that's when the hud hears of it too, so neither points at a goat. A sneak's last
  *   flag is different: it rings at once, and that goat is shown to everyone (`done`), but no
  *   balloon can touch it now.
- * - **Hunters** each steer a crosshair and throw water balloons, few of them (`balloonsFor`). A
- *   splashed sneak is out; a splashed computer goat runs off, and the balloon's gone.
- * - **The end:** it goes on, out of balloons too, till every sneak is splashed or safe. All
- *   splashed, the hunters win; the sneaks win if enough are safe (`sneaksNeeded`, two in three,
- *   so all of them when nobody's splashed). Time up, anyone still out there counts as splashed.
+ * - **Hunters** each steer a crosshair and throw water balloons, few of them (`balloonsFor`). One
+ *   splashes every goat inside the crosshair's ring: a sneak is out, a computer goat runs off.
+ * - **The end:** it goes on till every sneak is splashed or safe. All splashed, the hunters win;
+ *   the sneaks win if enough are safe (`sneaksNeeded`, two in three, so all of them when nobody's
+ *   splashed). Out of balloons with a sneak still out there, the sneaks win, however many are
+ *   splashed. Time up, anyone still out there counts as splashed.
  * - **Points:** each sneak earns marbles of their own besides their side's (`sneakBonus`): one
  *   for each flag, and more for not being splashed.
  * - **Finding yourself:** nothing on the TV says which goat is whose. Each sneak's own phone
@@ -35,7 +36,7 @@ export const HERD_RUN_MS = 120_000;
 export const HERD_WALK = 9;
 /** This near a flag's foot counts as reaching it (the ring drawn round it). */
 export const FLAG_R = 7;
-/** A balloon splashes the nearest goat this near. */
+/** A balloon splashes every goat this near: the crosshair's ring. */
 export const SPLASH_R = 6;
 export const CROSSHAIR_SPEED = 62;
 /** Steps between a hunter's throws. */
@@ -126,7 +127,8 @@ export interface HerdState {
   ringing: { seat: string; flag: number; at: number }[];
   /** When each flag last rang. */
   rang: (number | null)[];
-  splashes: (Spot & { at: number; goat: number | null; seat: string | null })[];
+  /** Each balloon that landed: where, when, and the goats it splashed (by number) where they stood. */
+  splashes: (Spot & { at: number; goats: (Spot & { goat: number })[] })[];
   gone: number[];
   takes: number;
   over: { winner: 'a' | 'b'; at: number } | null;
@@ -247,29 +249,28 @@ export const sneaksNeeded = (sneaks: number): number => Math.max(1, Math.ceil((s
 /** Who's won: the sneaks if enough are safe, the hunters if not. */
 const ahead = (s: HerdState, safe: (k: string) => boolean): 'a' | 'b' => (s.sneaks.filter(safe).length >= sneaksNeeded(s.sneaks.length) ? 'b' : 'a');
 
-/** Whether it's decided: once every sneak is splashed or safe, whoever has more. */
+/** Whether it's decided: once every sneak is splashed or safe, by how many are safe; or the sneaks', once the hunters are out of balloons. */
 function judge(s: HerdState): void {
   if (s.over) return;
   const out = outNow(s);
   if (s.sneaks.every((k) => out.includes(k) || has(s.got, k) === ALL_FLAGS)) finish(s, ahead(s, (k) => has(s.got, k) === ALL_FLAGS));
+  // After the last balloon has landed, so one that splashes the last sneak still counts.
+  else if (s.hunters.length && s.hunters.every((h) => h.left <= 0)) finish(s, 'b');
 }
 
 function throwAt(s: HerdState, h: HerdHunter): void {
   h.left--;
   h.threw = s.t;
   s.events.push({ t: 'throw' });
-  let best: HerdGoat | null = null;
-  let d = SPLASH_R;
-  // Aimed at the middle of a goat, a little above its feet.
-  for (const g of s.goats) {
-    const r = Math.hypot(g.x - h.x, g.y - 3 - h.y);
-    if (g.hit === null && !(g.seat !== null && isDone(s, g.seat)) && r < d) (d = r), (best = g);
+  // Everyone whose middle, a little above the feet, is inside the ring; but a safe sneak stays dry.
+  const wet = s.goats.flatMap((g, i) => (g.hit === null && !(g.seat !== null && isDone(s, g.seat)) && Math.hypot(g.x - h.x, g.y - 3 - h.y) < SPLASH_R ? [{ g, i }] : []));
+  s.splashes.push({ x: h.x, y: h.y, at: s.t, goats: wet.map(({ g, i }) => ({ x: g.x, y: g.y, goat: i })) });
+  if (!wet.length) return void s.events.push({ t: 'miss' });
+  for (const { g, i } of wet) {
+    g.hit = s.t;
+    if (g.seat === null) s.gone.push(i);
   }
-  s.splashes.push({ x: best ? best.x : h.x, y: best ? best.y - 3 : h.y, at: s.t, goat: best ? s.goats.indexOf(best) : null, seat: best?.seat ?? null });
-  if (!best) return void s.events.push({ t: 'miss' });
-  best.hit = s.t;
-  if (best.seat === null) s.gone.push(s.goats.indexOf(best));
-  s.events.push({ t: 'splash', sneak: best.seat !== null });
+  s.events.push({ t: 'splash', sneak: wet.some(({ g }) => g.seat !== null) });
 }
 
 export const herdSim: LiveSim<HerdState, PadInput, HerdHud> = {
@@ -396,15 +397,15 @@ export const herd = liveGame<HerdHud>({
   controls: 'Drag to walk or aim. Hunters tap to throw',
   tips: [
     'Sneaks: your phone shows which goat is yours. Find it before GO!',
-    'Act like the herd. Walk a bit, stop and graze, then walk again.',
-    'A flag rings a few seconds after someone gets there, never at once.',
+    'Act like the herd: walk, stop and graze. A flag rings a few seconds after you get there.',
     'Visit all three and you’re shown to everyone, but no balloon can touch you.',
     'Each flag earns you a marble, and not being splashed earns two more.',
-    'It goes on till every sneak is splashed or safe. The sneaks win if two in three are safe.',
+    'A balloon splashes every goat in its ring, so don’t bunch up with the other sneaks.',
+    'The sneaks win if two in three are safe, or if the hunters run out of balloons.',
   ],
   sides: {
     shape: 'few',
-    a: { one: 'Hunter', many: 'Hunters', how: 'Some of those goats are people. Splash every one before they reach all three flags. You only have a few balloons!' },
+    a: { one: 'Hunter', many: 'Hunters', how: 'Some of those goats are people. Splash every one before they reach all three flags. Run out of balloons first and you lose!' },
     b: { one: 'Sneak', many: 'Sneaks', how: 'Blend in and visit all three flags: a marble each, and two more if you’re never splashed. Your phone shows which goat is you.' },
   },
   min: 3,

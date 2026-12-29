@@ -162,13 +162,29 @@ export function drawCrosshair(c: CanvasRenderingContext2D, color: string, r: num
   c.restore();
 }
 
-/** A balloon bursting at 0, 0: `k` from 0 to 1. */
-export function drawSplash(c: CanvasRenderingContext2D, k: number) {
+/** A balloon bursting at 0, 0, its water filling the crosshair's ring (`r`): `k` from 0 to 1. `still`: the water only fades. */
+export function drawSplash(c: CanvasRenderingContext2D, r: number, k: number, still: boolean) {
   if (k >= 1) return;
   c.save();
   c.globalAlpha = 1 - k * k;
   c.fillStyle = '#7fd0ff';
   c.strokeStyle = '#1c6ea8';
+  // The water, out to the ring at once and wavy at the edge: everything under it is splashed.
+  const full = still ? r : r * Math.min(1, 0.45 + k * 4);
+  c.save();
+  c.globalAlpha *= 0.6;
+  c.lineWidth = 0.7;
+  c.beginPath();
+  for (let i = 0; i <= 48; i++) {
+    const a = (i / 48) * Math.PI * 2;
+    const d = full * (1 + Math.sin(a * 8) * 0.07);
+    c.lineTo(Math.cos(a) * d, Math.sin(a) * d);
+  }
+  c.closePath();
+  c.fill();
+  c.stroke();
+  c.restore();
+  if (still) return c.restore();
   c.lineWidth = 0.35;
   for (let i = 0; i < 11; i++) {
     const a = (i / 11) * Math.PI * 2 + (i % 2) * 0.2;
