@@ -19,7 +19,7 @@ let play: Record<string, unknown> = {};
 vi.mock('../src/games/quest/usePlayback', () => ({ usePlayback: () => play }));
 // Loaded by a path tsc doesn't follow: the tests' tsconfig has no JSX or DOM.
 const PAGES = '../src/games/quest/QuestPages';
-const { QuestTv } = (await import(/* @vite-ignore */ PAGES)) as { QuestTv: ComponentType<Record<string, unknown>> };
+const { QuestTv, phaseSound } = (await import(/* @vite-ignore */ PAGES)) as { QuestTv: ComponentType<Record<string, unknown>>; phaseSound: (phase: string, there: boolean) => { key: string; cue: string | null } };
 
 const t = Date.parse('2026-12-26T19:00:00Z');
 const ctx: ActivityCtx = { now: new Date(t), rand: () => 0.4 };
@@ -75,6 +75,16 @@ describe('what someone lands on or passes', () => {
       expect(html).toContain(panel);
       expect(html).toContain(words);
     });
+});
+
+it('plays the duel sound as the goat lands on it, not as the die is rolled', () => {
+  const coming = phaseSound('duel', false);
+  expect(coming.cue).toBeNull();
+  // The sound plays when the key changes: as the goat gets there.
+  expect(phaseSound('duel', true)).toEqual({ key: 'duel', cue: 'duel' });
+  expect(coming.key).not.toBe('duel');
+  expect(phaseSound('faceoff', true).cue).toBe('duel');
+  expect(phaseSound('moved', true).cue).toBeNull();
 });
 
 describe('a Shield turning a duel down', () => {

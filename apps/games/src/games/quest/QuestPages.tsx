@@ -63,6 +63,7 @@ import {
   choosingPhase,
   gameFor,
   SIDES_MS,
+  type Phase,
 } from '../../../shared/quest/rules';
 import type { SideColor } from '../../../shared/quest/sides';
 import type { StreamPort } from '../../party/stream';
@@ -1844,6 +1845,13 @@ function Toast({ e, v }: { e: QuestEvent; v: QuestView }) {
   );
 }
 
+/** The sound a phase opens with, played as `key` changes. A duel landed on waits for the goat to get there (`there`), like its card. */
+export function phaseSound(phase: Phase, there: boolean): { key: string; cue: Cue | null } {
+  if (phase === 'duel' && !there) return { key: 'duel-coming', cue: null };
+  const cues: Partial<Record<Phase, Cue>> = { practiced: 'payout', sides: 'surprise', over: 'win', intro: 'go', faceoff: 'duel', duel: 'duel' };
+  return { key: phase, cue: cues[phase] ?? null };
+}
+
 /** Plays a cue once each time `key` changes to a new value (not on the first render). */
 function useCueOn(key: string, cue: Cue | null, play: (c: Cue) => void) {
   const was = useRef(key);
@@ -1871,10 +1879,14 @@ export function QuestTv({ view, room, connected, corner, send, stream }: { view:
   const people = Object.fromEntries(v.pieces.flatMap((p) => p.players.map((q) => [q.key, { name: q.name, picture: q.picture }])));
   const mg = v.minigame;
 
+  // The rules know where a roll ends as it's rolled: nothing says so until the TV has shown the goat getting there.
+  const there = !!t && arrived(play, t.piece, v.pieces[t.piece]!.at);
+
   useCueOn(`${v.round}-${v.phase === 'round'}`, v.phase === 'round' ? 'round' : null, sound.play);
   useCueOn(`${v.round}-${v.turnAt}-${t?.piece ?? -1}`, t && v.phase === 'roll' ? 'turn' : null, sound.play);
   // The payout clinks as each marble lands (moments/Payout.tsx).
-  useCueOn(`${v.phase}`, v.phase === 'practiced' ? 'payout' : v.phase === 'sides' ? 'surprise' : v.phase === 'over' ? 'win' : v.phase === 'intro' ? 'go' : v.phase === 'faceoff' || v.phase === 'duel' ? 'duel' : null, sound.play);
+  const phaseCue = phaseSound(v.phase, there);
+  useCueOn(phaseCue.key, phaseCue.cue, sound.play);
   // Quick Draw: GO, and each tap as it lands.
   const draw = mg?.id === 'quickdraw' && v.phase === 'minigame' ? (mg.view as { phase?: string; taps?: unknown[] } | null) : null;
   useCueOn(`draw-${draw?.phase ?? ''}`, draw?.phase === 'go' ? 'go' : null, sound.play);
@@ -2010,8 +2022,6 @@ export function QuestTv({ view, room, connected, corner, send, stream }: { view:
     moment = <FinalStandings key="final" rows={rows} bonus={bonus} />;
   }
 
-  // The rules know where a roll ends as it's rolled: nothing says so until the TV has shown the goat getting there.
-  const there = !!t && arrived(play, t.piece, v.pieces[t.piece]!.at);
   let status: ReactNode = null;
   if (t && (v.phase === 'roll' || v.phase === 'fork' || v.phase === 'shop' || v.phase === 'box' || v.phase === 'duel' || v.phase === 'moved')) {
     const who = pieceName(v.pieces[t.piece], t.piece);
