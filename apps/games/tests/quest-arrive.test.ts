@@ -10,7 +10,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ActivityCtx, Looking } from '../shared/party/activity';
 import { DEFAULT_AUDIO, type RoomView } from '../shared/party/online';
 import { MAPS } from '../shared/quest/maps/index';
-import { apply, DEFAULT_SETTINGS, start, view, type QuestData, type QuestView } from '../shared/quest/rules';
+import { apply, DEFAULT_SETTINGS, showMs, start, view, type QuestData, type QuestView } from '../shared/quest/rules';
 
 // Just enough of a page for the TV's full screen button.
 vi.stubGlobal('document', { fullscreenElement: null, documentElement: {} });
@@ -19,7 +19,7 @@ let play: Record<string, unknown> = {};
 vi.mock('../src/games/quest/usePlayback', () => ({ usePlayback: () => play }));
 // Loaded by a path tsc doesn't follow: the tests' tsconfig has no JSX or DOM.
 const PAGES = '../src/games/quest/QuestPages';
-const { QuestTv } = (await import(/* @vite-ignore */ PAGES)) as { QuestTv: ComponentType<Record<string, unknown>> };
+const { QuestTv, phaseSound } = (await import(/* @vite-ignore */ PAGES)) as { QuestTv: ComponentType<Record<string, unknown>>; phaseSound: (phase: string, there: boolean) => { key: string; cue: string | null } };
 
 const t = Date.parse('2026-12-26T19:00:00Z');
 const ctx: ActivityCtx = { now: new Date(t), rand: () => 0.4 };
@@ -75,4 +75,31 @@ describe('what someone lands on or passes', () => {
       expect(html).toContain(panel);
       expect(html).toContain(words);
     });
+});
+
+it('plays the duel sound as the goat lands on it, not as the die is rolled', () => {
+  const coming = phaseSound('duel', false);
+  expect(coming.cue).toBeNull();
+  // The sound plays when the key changes: as the goat gets there.
+  expect(phaseSound('duel', true)).toEqual({ key: 'duel', cue: 'duel' });
+  expect(coming.key).not.toBe('duel');
+  expect(phaseSound('faceoff', true).cue).toBe('duel');
+  expect(phaseSound('moved', true).cue).toBeNull();
+});
+
+describe('a Shield turning a duel down', () => {
+  it('fills the TV, instead of a line over the map', () => {
+    const v = { ...stopped('duel', spot('duel')), phase: 'moved' as const };
+    const e = { n: 2, piece: 0, t: 'duel', other: 1, stakes: 'marbles', outcome: 'shield', amount: 0 } as const;
+    play = { at: v.pieces.map((p) => ({ from: p.at, to: p.at, t: 1 })), hopping: null, showing: e, die: null, counts: v.pieces.map(() => ({ marbles: 25, boxes: 0 })), box: v.box.space, steps: null, trip: null };
+    const draw = () => renderToStaticMarkup(createElement(QuestTv, { view: v, room, connected: true, corner: null }));
+    const html = draw();
+    expect(html).toContain('Blocked!');
+    expect(html).toContain('aria-label="Ben’s Shield turns down Ann’s duel"');
+    expect(html).not.toContain('quest-toast');
+    // Long enough to see it.
+    expect(showMs(e)).toBeGreaterThanOrEqual(3_000);
+    play = { ...play, showing: { ...e, outcome: 'tie' } };
+    expect(draw()).not.toContain('Blocked!');
+  });
 });

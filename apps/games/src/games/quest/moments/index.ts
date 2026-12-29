@@ -10,6 +10,7 @@ export { Payout, type PayoutRow } from './Payout';
 export { payoutPlan, payoutTotals, standingsOf, SLIDE_MS, type PayoutPlan } from './payoutPlan';
 export { BoxBought } from './BoxBought';
 export { DuelCard } from './DuelCard';
+export { ShieldCard } from './ShieldCard';
 export { TakingSides } from './TakingSides';
 export { SIDE_LOOK, SideMark, sideWins } from './sideLook';
 export { SIDES_SHOWN_MS } from './sidesLayout';

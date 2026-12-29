@@ -100,6 +100,8 @@ export function showMs(e: QuestEvent): number {
       // The Box sails, or beams, to its new spot.
       return DELIVER_MS;
     case 'duel':
+      // A Shield turning one down gets the whole TV (ShieldCard).
+      return e.outcome === 'shield' ? 3_600 : 2_400;
     case 'surprise':
       return 2_400;
     default:
