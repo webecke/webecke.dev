@@ -8,7 +8,7 @@
  */
 import type { WebeckeUser } from '@webecke/sdk';
 import { addDays, inPlay, isDate, nextPeriod, openIn, periodOf, periodRange, toWrapUp, weekStart } from '../shared/calendar';
-import { LEVELS, MAX, type Anchor, type AnchorReads, type Decision, type Focus, type Journal, type Level, type Outcome, type Reminder, type Theme, type Week } from '../shared/types';
+import { LEVELS, MAX, type Anchor, type AnchorReads, type Decision, type Focus, type Journal, type Level, type Outcome, type Reminder, type Step, type Theme, type Week } from '../shared/types';
 import type { Env } from './env';
 import { localTime } from './reminders';
 
@@ -53,6 +53,15 @@ function oneOf<T extends string>(v: unknown, options: readonly T[], what: string
 
 const signs = (v: unknown) => list(v, MAX.signs, 'Signs').map((s) => text(s, MAX.sign, 'A sign')).filter(Boolean);
 
+function stepInputs(v: unknown) {
+  return list(v, MAX.steps, 'Steps').map((s) => {
+    if (!isObject(s)) throw bad('Each step must be an object.');
+    const times = s.times as number;
+    if (!Number.isInteger(times) || times < 1 || times > MAX.times) throw bad(`A step can be done 1 to ${MAX.times} times.`);
+    return { id: typeof s.id === 'string' ? s.id : null, body: text(s.body, MAX.step, 'A step', true), times };
+  });
+}
+
 function focusInputs(v: unknown) {
   return list(v, MAX.focuses, 'A week').map((f) => {
     if (!isObject(f)) throw bad('Each focus must be an object.');
@@ -62,6 +71,7 @@ function focusInputs(v: unknown) {
       body: text(f.body, MAX.body, 'A focus', true),
       plan: text(f.plan, MAX.plan, 'When and where'),
       offTheme: f.offTheme === true,
+      steps: stepInputs(f.steps),
     };
   });
 }
@@ -76,7 +86,7 @@ function passages(v: unknown) {
 }
 
 export async function readJournal(db: D1Database, userId: string): Promise<Journal> {
-  const [themes, weeks, focuses, reminder, anchors, anchorReads] = await db.batch([
+  const [themes, weeks, focuses, reminder, anchors, anchorReads, stepRows] = await db.batch([
     db
       .prepare(
         `select id, level, period, name, why, signs, started_on as startedOn, ends_on as endsOn, closed_on as closedOn, learned, created_at as createdAt
@@ -93,12 +103,17 @@ export async function readJournal(db: D1Database, userId: string): Promise<Journ
     db.prepare('select day, hour from reminders where user_id = ?').bind(userId),
     db.prepare('select id, passages, aside from anchors where user_id = ? order by position, created_at').bind(userId),
     db.prepare('select count(*) as days, max(day) as last from anchor_reads where user_id = ?').bind(userId),
+    db.prepare('select id, focus_id as focusId, body, times, done from steps where user_id = ? order by focus_id, position').bind(userId),
   ]);
+  const steps = new Map<string, Step[]>();
+  for (const { focusId, done, ...s } of stepRows!.results as (Omit<Step, 'done'> & { focusId: string; done: string })[]) {
+    steps.set(focusId, [...(steps.get(focusId) ?? []), { ...s, done: JSON.parse(done) as string[] }]);
+  }
   type Raw<T, K extends keyof T, V> = Omit<T, K> & Record<K, V>;
   return {
     themes: (themes!.results as Raw<Theme, 'signs', string>[]).map((t) => ({ ...t, signs: JSON.parse(t.signs) as string[] })),
     weeks: weeks!.results as Week[],
-    focuses: (focuses!.results as Raw<Focus, 'offTheme' | 'touched', number>[]).map((f) => ({ ...f, offTheme: !!f.offTheme, touched: !!f.touched })),
+    focuses: (focuses!.results as Raw<Omit<Focus, 'steps'>, 'offTheme' | 'touched', number>[]).map((f) => ({ ...f, offTheme: !!f.offTheme, touched: !!f.touched, steps: steps.get(f.id) ?? [] })),
     reminder: (reminder!.results[0] as Reminder | undefined) ?? null,
     anchors: (anchors!.results as { id: string; passages: string; aside: number }[]).map((a) => ({ id: a.id, passages: JSON.parse(a.passages) as Anchor['passages'], aside: !!a.aside })),
     anchorReads: anchorReads!.results[0] as AnchorReads,
@@ -119,6 +134,16 @@ function insertFocus(db: D1Database, userId: string, start: string, position: nu
   return db
     .prepare('insert into focuses (id, user_id, week_start, position, body, plan, off_theme, passes) values (?, ?, ?, ?, ?, ?, ?, ?)')
     .bind(f.id, userId, start, position, f.body, f.plan, f.offTheme ? 1 : 0, f.passes);
+}
+
+/** A focus's steps. Ones kept from `old` keep what's done on them. */
+function insertSteps(db: D1Database, userId: string, focusId: string, wanted: ReturnType<typeof stepInputs>, old: Step[] = []) {
+  return wanted.map((s, i) => {
+    const kept = old.find((o) => o.id === s.id);
+    return db
+      .prepare('insert into steps (id, user_id, focus_id, position, body, times, done) values (?, ?, ?, ?, ?, ?, ?)')
+      .bind(kept?.id ?? crypto.randomUUID(), userId, focusId, i, s.body, s.times, JSON.stringify(kept?.done ?? []));
+  });
 }
 
 /** Runs a batch (all or nothing); a unique-key clash means another tab or tap got there first. */
@@ -225,6 +250,25 @@ async function route(request: Request, env: Env, userId: string): Promise<void |
     return;
   }
 
+  // How many times it's done now: one more is dated today, one fewer takes back the latest.
+  // The page says the total, not "one more", so a request sent twice counts once.
+  const stepId = pathname.match(/^\/api\/steps\/([0-9a-f-]{36})$/)?.[1];
+  if (stepId && method === 'PUT') {
+    const count = body.done as number;
+    const row = await db
+      .prepare('select s.times, s.done from steps s join focuses f on f.id = s.focus_id where s.id = ? and s.user_id = ? and f.week_start = ? and f.outcome is null')
+      .bind(stepId, userId, thisWeek)
+      .first<{ times: number; done: string }>();
+    if (!row) throw new Refused(404, 'That step isn’t part of this week any more.');
+    const done = JSON.parse(row.done) as string[];
+    if (!Number.isInteger(count) || count < 0 || count > Math.max(row.times, done.length)) throw bad('That’s not a number of times for this step.');
+    const now = [...done.slice(0, count), ...Array<string>(Math.max(0, count - done.length)).fill(today)];
+    // Only over what was just read, so two devices at once can't undo each other.
+    const { meta } = await db.prepare('update steps set done = ? where id = ? and user_id = ? and done = ?').bind(JSON.stringify(now), stepId, userId, row.done).run();
+    if (!meta.changes) throw new Refused(409, 'That step just changed somewhere else. Try again.');
+    return;
+  }
+
   // ---------- Anchors ----------
 
   const full = `You can read up to ${MAX.anchors} anchors a day. Set one aside to make room.`;
@@ -313,7 +357,7 @@ async function route(request: Request, env: Env, userId: string): Promise<void |
   return 'not found';
 }
 
-/** Starts a week, or changes its focuses. The ones kept keep their midweek tap. */
+/** Starts a week, or changes its focuses. The ones kept keep their midweek taps. */
 async function saveWeek(db: D1Database, userId: string, start: string, existing: Week | undefined, current: Focus[], body: Body) {
   const wanted = focusInputs(body.focuses);
   if (!wanted.length) throw bad('Pick one main focus.');
@@ -321,7 +365,8 @@ async function saveWeek(db: D1Database, userId: string, start: string, existing:
   if (!existing) statements.unshift(db.prepare('insert into weeks (user_id, start, created_at) values (?, ?, ?)').bind(userId, start, new Date().toISOString()));
   wanted.forEach((f, i) => {
     const old = current.find((c) => c.id === f.id);
-    statements.push(insertFocus(db, userId, start, i, { ...f, id: old?.id ?? crypto.randomUUID(), passes: old?.passes ?? 0 }));
+    const id = old?.id ?? crypto.randomUUID();
+    statements.push(insertFocus(db, userId, start, i, { ...f, id, passes: old?.passes ?? 0 }), ...insertSteps(db, userId, id, f.steps, old?.steps));
     if (old?.touched) statements.push(db.prepare('update focuses set touched = 1 where id = ? and user_id = ?').bind(old.id, userId));
   });
   await commit(db, statements, 'This week was just saved somewhere else. Reload to see it.');
@@ -376,7 +421,8 @@ async function saveCheckIn(db: D1Database, userId: string, today: string, start:
       const from = focuses.find((x) => x.id === f.from);
       const a = from && answers.get(from.id);
       const passes = from && a?.decision === 'keep' && a.outcome === 'no' ? from.passes + 1 : 0;
-      statements.push(insertFocus(db, userId, nextStart, i, { ...f, id: crypto.randomUUID(), passes }));
+      const id = crypto.randomUUID();
+      statements.push(insertFocus(db, userId, nextStart, i, { ...f, id, passes }), ...insertSteps(db, userId, id, f.steps));
     });
   }
   await commit(db, statements, 'This check-in was just saved somewhere else. Reload to see it.');

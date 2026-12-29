@@ -5,8 +5,8 @@
 import { Alert, Button, Container, Input, Label, Textarea } from '@webecke/ui';
 import { ArrowLeft, LoaderCircle } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import { addDays, inPlay, openIn, periodLabel, periodOf, toWrapUp, weekLabel } from '../../shared/calendar';
-import { MAX, type CheckInInput, type Decision, type FocusInput, type Journal, type Outcome, type WrapInput } from '../../shared/types';
+import { addDays, daysDone, inPlay, openIn, periodLabel, periodOf, toWrapUp, weekLabel } from '../../shared/calendar';
+import { MAX, type CheckInInput, type Decision, type Focus, type FocusInput, type Journal, type Outcome, type WrapInput } from '../../shared/types';
 import { useSave, type Change } from '../journal';
 import { Choice } from './Choice';
 import { Patch, Scene } from './Scene';
@@ -30,6 +30,9 @@ const THEN = [
 
 type Step = 'win' | 'focuses' | 'themes' | 'next';
 type Answer = { outcome: Outcome | null; decision: Decision };
+
+/** What to offer again: anything they do repeatedly, and one-time things still to do. */
+const carriedSteps = (f: Focus) => f.steps.filter((s) => s.times > 1 || !s.done.length).map(({ body, times }) => ({ body, times }));
 
 export function CheckIn({ journal, start, today, change, onClose }: { journal: Journal; start: string; today: string; change: Change; onClose: () => void }) {
   const id = useId();
@@ -82,7 +85,7 @@ export function CheckIn({ journal, start, today, change, onClose }: { journal: J
       // What's kept or changed is already filled in for next week.
       const carried = focuses
         .filter((f) => answers[f.id]!.decision !== 'drop')
-        .map((f) => ({ from: f.id, body: f.body, plan: f.plan, offTheme: f.offTheme, main: f.position === 0 }));
+        .map((f) => ({ from: f.id, body: f.body, plan: f.plan, offTheme: f.offTheme, steps: carriedSteps(f), main: f.position === 0 }));
       const main = carried.find((f) => f.main);
       setPlan([main ?? { body: '' }, ...carried.filter((f) => !f.main)].map((f) => ({ ...f, main: undefined })));
     }
@@ -130,6 +133,14 @@ export function CheckIn({ journal, start, today, change, onClose }: { journal: J
             return (
               <section key={f.id} className="flex flex-col gap-4 border-b pb-8 last-of-type:border-0 last-of-type:pb-0">
                 <h3 className="text-xl font-semibold break-words">{f.body}</h3>
+                {/* What they did, never what they didn't. */}
+                {f.steps.some((s) => s.done.length) && (
+                  <ul aria-label="What you did" className="-mt-2 flex flex-col gap-1">
+                    {f.steps.filter((s) => s.done.length).map((s) => (
+                      <li key={s.id} className="break-words">{s.body} <span className="text-muted-foreground">{daysDone(s.done)}</span></li>
+                    ))}
+                  </ul>
+                )}
                 <Choice
                   legend={`Did it happen? ${f.body}`}
                   hideLegend

@@ -1,9 +1,9 @@
 /** The front page: the year's theme, the shorter ones inside it, this week's focuses, and whichever way into the week fits. */
-import { Alert, Button, Container, Dialog } from '@webecke/ui';
+import { Alert, Button, cn, Container, Dialog } from '@webecke/ui';
 import { ArrowRight, Check, LoaderCircle, Pencil } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { addDays, dayOfWeek, inPlay, periodLabel, weekLabel, weekStart, weeksTouched } from '../../shared/calendar';
-import type { Focus, FocusInput, Journal } from '../../shared/types';
+import { addDays, dayOfWeek, daysDone, inPlay, periodLabel, weekLabel, weekStart, weeksTouched } from '../../shared/calendar';
+import type { Focus, FocusInput, Journal, Step } from '../../shared/types';
 import { useSave, type Change } from '../journal';
 import { ReadButton } from './Anchors';
 import { EMPTY, filled, FocusFields } from './FocusFields';
@@ -23,9 +23,47 @@ interface Props {
   onThemes: (id?: string) => void;
 }
 
-function FocusList({ focuses, onTouch }: { focuses: Focus[]; onTouch?: (f: Focus) => void }) {
+/** A circle for each time planned. Tapping an empty one fills the next; a filled one takes back the latest. */
+function Steps({ steps, onDone }: { steps: Step[]; onDone?: (s: Step, done: number) => void }) {
+  return (
+    <ul className="flex flex-col gap-2">
+      {steps.map((s) => (
+        <li key={s.id} className="flex flex-wrap items-center justify-between gap-x-3">
+          <span className="min-w-0 py-2 text-lg break-words">
+            {s.body}
+            {!onDone && s.times > 1 && <span className="text-muted-foreground"> ×{s.times}</span>}
+            {s.done.length > 0 && <span className="text-muted-foreground ml-2 text-base">{daysDone(s.done)}</span>}
+          </span>
+          {onDone && (
+            <span className="-mr-2 ml-auto flex flex-wrap justify-end">
+              {Array.from({ length: Math.max(s.times, s.done.length) }, (_, i) => {
+                const did = i < s.done.length;
+                return (
+                  <button
+                    key={i}
+                    type="button"
+                    aria-pressed={did}
+                    aria-label={s.times > 1 ? `${s.body}, time ${i + 1}` : s.body}
+                    onClick={() => onDone(s, s.done.length + (did ? -1 : 1))}
+                    className="group focus-visible:ring-ring/60 grid size-11 cursor-pointer place-items-center rounded-full outline-none focus-visible:ring-[3px]"
+                  >
+                    <span className={cn('grid size-8 place-items-center rounded-full border-2 transition-colors', did ? 'border-primary bg-primary text-primary-foreground' : 'border-input group-hover:border-primary')}>
+                      {did && <Check className="size-5" aria-hidden />}
+                    </span>
+                  </button>
+                );
+              })}
+            </span>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function FocusList({ focuses, onTouch, onStep }: { focuses: Focus[]; onTouch?: (f: Focus) => void; onStep?: (s: Step, done: number) => void }) {
   const tap = (f: Focus) =>
-    onTouch && (
+    onTouch && f.steps.length === 0 && (
       <Button variant={f.touched ? 'secondary' : 'outline'} aria-pressed={f.touched} aria-label={`Did some: ${f.body}`} onClick={() => onTouch(f)} className="self-start">
         {f.touched && <Check />} Did some
       </Button>
@@ -39,6 +77,7 @@ function FocusList({ focuses, onTouch }: { focuses: Focus[]; onTouch?: (f: Focus
             <p className="font-heading text-3xl leading-tight font-bold break-words sm:text-4xl">{main.body}</p>
             {main.plan && <p className="text-muted-foreground mt-2 text-lg break-words">{main.plan}</p>}
           </div>
+          {main.steps.length > 0 && <Steps steps={main.steps} onDone={onStep} />}
           {tap(main)}
         </div>
       )}
@@ -171,7 +210,13 @@ export function WeekPage({ journal, today, change, onCheckIn, onRead, onThemes }
           <p className="text-muted-foreground -mb-5">{headline ? 'This week, ' : ''}{weekLabel(start)}</p>
           {week && !week.checkedInAt && (
             <>
-              <FocusList focuses={of(start)} onTouch={(f) => void touching.save(() => change('PUT', `/api/focuses/${f.id}`, { touched: !f.touched }))} />
+              <FocusList
+                focuses={of(start)}
+                onTouch={(f) => void touching.save(() => change('PUT', `/api/focuses/${f.id}`, { touched: !f.touched }))}
+                onStep={(s, done) => {
+                  if (!touching.saving) void touching.save(() => change('PUT', `/api/steps/${s.id}`, { done }));
+                }}
+              />
               {touching.error && <Alert variant="destructive">{touching.error}</Alert>}
               <div className="flex flex-wrap gap-2">
                 <Button variant={closing ? 'default' : 'outline'} onClick={() => onCheckIn(start)}>Check in</Button>
@@ -261,7 +306,7 @@ export function WeekPage({ journal, today, change, onCheckIn, onRead, onThemes }
         {editing && (
           <WeekForm
             start={editing}
-            initial={edited.length ? edited.map(({ id, body, plan, offTheme }) => ({ id, body, plan, offTheme })) : EMPTY}
+            initial={edited.length ? edited.map(({ id, body, plan, offTheme, steps }) => ({ id, body, plan, offTheme, steps: steps.map((s) => ({ id: s.id, body: s.body, times: s.times })) })) : EMPTY}
             hasTheme={current.length > 0}
             change={change}
             submit="Save"
