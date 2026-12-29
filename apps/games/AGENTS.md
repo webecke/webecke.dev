@@ -952,8 +952,10 @@ then marbles: they "won all the marbles".
   (0 or 10), extra roll, and a shield that turns down a duel. One picked before the roll can
   be put back (tap it again on the phone: `unuse`), until it's been rolled with. While someone
   shops, the TV shows the Shop (`TvShop`): what's for sale, what they have to spend, and their
-  pockets filling as they buy. Landing on a duel puts **Duel!** on the TV at once (`TvDuelPick`),
-  with everyone who could be picked and what each has to lose. **Duels**: landing on one
+  pockets filling as they buy. Landing on a duel puts **Duel!** on the TV (`TvDuelPick`),
+  with everyone who could be picked and what each has to lose. The Shop, the duel's pick, the Box
+  offer and the top bar's words for them wait until the TV has shown the goat getting there
+  (`arrived`; `tests/quest-arrive.test.ts`). **Duels**: landing on one
   picks a rival, for up to 10 marbles or a Box if both have one; the TV shows a face-off
   (`FACEOFF_MS`; the duel minigame's screens download meanwhile), then the two play a duel minigame. **Bonus Boxes** (an option) go to the
   minigame star, the marble finder and the duelist at the end.
