@@ -437,8 +437,9 @@ game's `onTime` side wins.
   cross the last ridge: one in five, rounded up.
 - **Saucer Attack** (live). Seen from the side: UFOs fly along the sky and drop bombs on goats
   running left and right on a strip of ground. A mark shows where each will land, about a second
-  ahead. Goats can jump the edge of a blast. Two UFOs drop half as often each. The goats win if a
-  third of them (at least one) last the minute.
+  ahead. A goat in the air when it lands is safe, even right under it, but needs a moment after
+  each jump before the next. Two UFOs drop half as often each. The goats win if a third of them
+  (at least one) last 45 seconds.
 - **Hiding in the Herd** (live). A field of goats that all look and walk alike; a few are people,
   who find their own goat on their phone. Hunters share water balloons (four more than there are
   sneaks), and one splashes every goat inside the crosshair's ring, sneak or not. A flag rings a few seconds after it's reached, so it gives nobody away, but a sneak's

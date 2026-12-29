@@ -8,7 +8,7 @@
  * middle as the bomb falls, so when is as plain as where.
  */
 import { LIVE_HZ, type LiveView } from '../../../../shared/quest/kits/live';
-import { FIELD_W, FLY_HIGH, bombAt, goatsToLast, landing, saucerSim, standing, type SaucerHud, type SaucerState } from '../../../../shared/quest/minigames/saucer';
+import { CLEAR, FIELD_W, FLY_HIGH, bombAt, goatsToLast, landing, saucerSim, standing, type SaucerHud, type SaucerState } from '../../../../shared/quest/minigames/saucer';
 import { liveScreens, type LiveDraw } from '../kits/live';
 import { playNote } from '../sound';
 import { UFO_FACE, drawBale, drawBomb, drawGoat, drawHorns, drawLand, drawUfo, ellipse } from './saucer-art';
@@ -145,7 +145,7 @@ function draw(s: SaucerState, { ctx: c, w, h, time, rem, p }: LiveDraw) {
     ellipse(c, to, mid, 1.3 * u, 0.7 * u, colorOf(p, f.seat), '#fff', 0.3 * u);
   }
 
-  // Blasts: a dome as wide as the mark, then puffs. Behind the goats, so whoever got clear stays in view.
+  // Blasts: a low wave as wide as the mark, no higher than a jump clears, then puffs. Behind the goats, so whoever got clear stays in view.
   for (const b of s.blasts) {
     const t = ago(b.at);
     if (t > 0.6) continue;
@@ -153,7 +153,7 @@ function draw(s: SaucerState, { ctx: c, w, h, time, rem, p }: LiveDraw) {
     const r = b.r * u;
     band(b.x, b.r, `rgb(255 190 80 / ${0.6 * fade})`);
     c.beginPath();
-    c.ellipse(X(b.x), back + 1, r, r, 0, Math.PI, 0);
+    c.ellipse(X(b.x), mid, r, CLEAR * u, 0, Math.PI, 0);
     c.fillStyle = `rgb(255 170 60 / ${0.8 * fade})`;
     c.fill();
     c.strokeStyle = `rgb(255 255 255 / ${fade})`;
@@ -162,7 +162,7 @@ function draw(s: SaucerState, { ctx: c, w, h, time, rem, p }: LiveDraw) {
     for (let i = 0; i < 9; i++) {
       const a = Math.PI + (i * Math.PI) / 8;
       const out = r * (0.45 + (reduceMotion ? 0.3 : t));
-      ellipse(c, X(b.x) + Math.cos(a) * out, mid + Math.sin(a) * out, r * 0.28 * fade, r * 0.28 * fade, i % 2 ? `rgb(255 236 170 / ${fade})` : `rgb(255 120 60 / ${fade})`);
+      ellipse(c, X(b.x) + Math.cos(a) * out, mid + (Math.sin(a) * out * CLEAR * u) / r, r * 0.2 * fade, r * 0.2 * fade, i % 2 ? `rgb(255 236 170 / ${fade})` : `rgb(255 120 60 / ${fade})`);
     }
   }
 
@@ -178,15 +178,17 @@ function draw(s: SaucerState, { ctx: c, w, h, time, rem, p }: LiveDraw) {
     // In the air its legs are flung out.
     const step = reduceMotion ? 0 : g.y > 0 ? Math.PI / 2 : running ? time * 16 : 0;
     const feet = y - g.y * u - (running && g.y <= 0 && !reduceMotion ? Math.abs(Math.sin(step)) * 0.6 * k : 0);
+    // Just landed: it squats till it can jump again.
+    const squat = g.y <= 0 && g.winded > 0 ? 0.8 : 1;
     const shade = 1 - Math.min(0.5, g.y / 20);
     ellipse(c, x, y, 4.3 * k * shade, 1.1 * k * shade, 'rgb(10 20 20 / 0.45)');
     c.save();
     c.translate(x, feet);
-    c.scale(g.face, 1);
+    c.scale(g.face, squat);
     drawGoat(c, k, colorOf(p, g.seat), step);
     c.restore();
     c.save();
-    c.translate(x + g.face * 2.7 * k, feet - 6.6 * k);
+    c.translate(x + g.face * 2.7 * k, feet - 6.6 * k * squat);
     drawHorns(c, 3 * k);
     face(c, p, g.seat, 3 * k);
     c.restore();
@@ -270,7 +272,7 @@ export default liveScreens<SaucerState, SaucerHud>({
     const left = `${many(up, 'goat')} standing`;
     if (v.a.includes(p.you ?? ''))
       return { button: 'Drop!', top: <Top title={v.a.length > 1 ? 'You’re flying a UFO' : 'You’re the UFO'} line={`${left}. ${need === 1 ? 'Bomb them all' : `Get it under ${need}`} to win.`} />, hint: 'Drag to fly', color };
-    return { button: 'Jump!', top: <Top title="You’re a goat" line={`${left}. ${need === 1 ? 'One' : need} must last the minute.`} />, hint: 'Drag left or right. Stay out of the red!', color };
+    return { button: 'Jump!', top: <Top title="You’re a goat" line={`${left}. ${need === 1 ? 'One' : need} must last till time runs out.`} />, hint: 'Run out of the red, or jump the blast!', color };
   },
   Out(v, p) {
     if (!p.you || !v.hud.out.includes(p.you)) return null;

@@ -1,11 +1,11 @@
 /**
  * Saucer Attack (shared/quest/minigames/saucer.ts): its rules, and its balance, played by
  * simple computer players: goats who notice a mark a moment late and run out of it the
- * shorter way, jumping if they won't make it, and UFOs who chase a goat and drop where it's heading.
+ * shorter way, mostly jumping (not always on time) if they won't make it, and UFOs who chase a goat and drop where it's heading.
  */
 import { describe, expect, it } from 'vitest';
 import { LIVE_HZ, liveRandom, type PadInput } from '../shared/quest/kits/live';
-import { FALL, FIELD_W, FLY_HIGH, FLY_LOW, SAUCER_RUN_MS, blastAt, bombAt, dropsPerSecond, goatsToLast, landing, saucer, saucerSim, standing, type Bomb, type SaucerState } from '../shared/quest/minigames/saucer';
+import { FALL, FIELD_W, FLY_HIGH, FLY_LOW, GOAT_SPEED, WINDED, SAUCER_RUN_MS, blastAt, bombAt, dropsPerSecond, goatsToLast, landing, saucer, saucerSim, standing, type Bomb, type SaucerState } from '../shared/quest/minigames/saucer';
 
 const seats = (prefix: string, n: number) => Array.from({ length: n }, (_, i) => `${prefix}${i}`);
 const begin = (ufos: number, goats: number, seed = 7, at = 0, out: string[] = []) => saucerSim.create({ a: seats('u', ufos), b: seats('g', goats), seed, hud: { out } }, at);
@@ -20,6 +20,8 @@ function play(ufos: number, goats: number, seed: number): { winner: 'a' | 'b'; s
   const rand = liveRandom(seed * 7919 + 13);
   // Each goat notices each bomb a moment late, a few hardly at all.
   const notices = new Map<string, number>();
+  // When each goat jumps a bomb it can't outrun: seconds before it lands, or never.
+  const jumps = new Map<string, number>();
   const wander = new Map<string, { x: number; till: number }>();
   const chase = new Map<string, { seat: string; till: number }>();
   const presses = new Map<string, number>();
@@ -55,8 +57,15 @@ function play(ufos: number, goats: number, seed: number): { winner: 'a' | 'b'; s
           break;
         }
       }
-      const soon = seen.find((b) => Math.abs(g.x - b.x) < b.r && b.fuse < 0.3);
-      if (soon && g.y <= 0 && rand() < 0.03) press(seat);
+      for (const b of seen) {
+        const key = `${b.id}:${seat}`;
+        if (!jumps.has(key)) jumps.set(key, rand() < 0.3 ? -1 : 0.02 + rand() * 0.6);
+        // Still in it when it lands, however it runs?
+        const trapped = b.r - Math.abs(g.x - b.x) > GOAT_SPEED * b.fuse;
+        if (b.fuse > jumps.get(key)! || !trapped) continue;
+        jumps.set(key, -1);
+        press(seat);
+      }
       return { x: Math.sign(to - g.x), y: 0, n: n() };
     }
     let w = wander.get(seat);
@@ -119,36 +128,50 @@ describe('the rules', () => {
     expect(landing(u)).toBeLessThan(FIELD_W);
   });
 
-  it('jumps once a press, over the edge of a blast but not its middle', () => {
-    const jumper = (x: number, jump: boolean) => {
+  it('clears a blast with a jump just before it lands, even right under it', () => {
+    const jumper = (x: number, fuse: number | null) => {
       const s = begin(1, 3);
       s.at = 10 * LIVE_HZ;
       Object.assign(s.goats[0]!, { x });
-      s.bombs.push({ id: 9, seat: 'u0', from: { x: 80, y: FLY_HIGH }, x: 80, r: 14, fall: FALL, fuse: 0.3 });
-      let top = 0;
+      s.bombs.push({ id: 9, seat: 'u0', from: { x: 80, y: FLY_HIGH }, x: 80, r: 14, fall: FALL, fuse: 1 });
       let jumps = 0;
       for (let i = 0; i < 2 * LIVE_HZ; i++) {
-        saucerSim.step(s, (seat) => (seat === 'g0' && jump ? { x: 0, y: 0, n: 1 } : null));
-        top = Math.max(top, s.goats[0]!.y);
+        const jump = fuse !== null && i >= (1 - fuse) * LIVE_HZ;
+        saucerSim.step(s, (seat) => (seat === 'g0' ? { x: 0, y: 0, n: jump ? 1 : 0 } : null));
         jumps += s.did.jumps;
       }
-      return { out: s.goats[0]!.out, top, jumps };
+      return { out: s.goats[0]!.out, jumps };
     };
-    expect(jumper(92, false)).toEqual({ out: true, top: 0, jumps: 0 });
-    expect(jumper(92, true)).toMatchObject({ out: false, jumps: 1 });
-    expect(jumper(92, true).top).toBeGreaterThan(8);
-    expect(jumper(82, true).out).toBe(true);
+    for (const x of [80, 86, 92]) {
+      expect(jumper(x, null)).toEqual({ out: true, jumps: 0 });
+      for (const fuse of [0.2, 0.3, 0.45]) expect(jumper(x, fuse)).toEqual({ out: false, jumps: 1 });
+      // Back on the ground already, or hardly off it.
+      expect(jumper(x, 0.75).out).toBe(true);
+      expect(jumper(x, 0.05).out).toBe(true);
+    }
+  });
+
+  it('needs a moment after landing before it jumps again', () => {
+    const s = begin(1, 3);
+    const at: number[] = [];
+    for (let i = 0; i < 4 * LIVE_HZ; i++) {
+      saucerSim.step(s, (seat) => (seat === 'g0' ? { x: 0, y: 0, n: i + 1 } : null));
+      if (s.did.jumps) at.push(i / LIVE_HZ);
+    }
+    expect(at.length).toBeGreaterThan(2);
+    // In the air for about 0.64 seconds, then winded.
+    for (let i = 1; i < at.length; i++) expect(at[i]! - at[i - 1]!).toBeGreaterThan(0.6 + WINDED - 0.02);
   });
 
   it('lets a goat who runs from the middle of the biggest blast get clear in time', () => {
     for (const [ufos, goats] of [[1, 2], [1, 3], [1, 7], [2, 6], [6, 18]] as const) {
       const s = begin(ufos, goats);
-      s.at = 58 * LIVE_HZ;
+      s.at = SAUCER_RUN_MS / 1000 * LIVE_HZ;
       s.goats.forEach((g, i) => i && Object.assign(g, { out: true }));
       Object.assign(s.goats[0]!, { x: 60 });
       s.safeTill = 0;
       const fall = FALL * Math.sqrt(FLY_LOW / FLY_HIGH);
-      s.bombs.push({ id: 99, seat: 'u0', from: { x: 60, y: FLY_LOW }, x: 60, r: blastAt(58, ufos, goats), fall, fuse: fall });
+      s.bombs.push({ id: 99, seat: 'u0', from: { x: 60, y: FLY_LOW }, x: 60, r: blastAt(SAUCER_RUN_MS / 1000, ufos, goats), fall, fuse: fall });
       // Not at once: a third of a second to see it.
       run(s, 0.33);
       run(s, FALL, (seat) => (seat === 'g0' ? { x: 1, y: 0, n: 0 } : null));
@@ -207,7 +230,7 @@ describe('the rules', () => {
 describe('the odds', () => {
   const GAMES = Number(process.env.GAMES ?? 80);
   it.each([[1, 2], [1, 3], [1, 5], [1, 7], [2, 4], [2, 6], [2, 10], [3, 9], [3, 21], [6, 18]])(
-    '%i UFOs against %i goats come out about even, inside a minute',
+    '%i UFOs against %i goats come out about even, in time',
     (ufos, goats) => {
       let wins = 0;
       for (let seed = 1; seed <= GAMES; seed++) {

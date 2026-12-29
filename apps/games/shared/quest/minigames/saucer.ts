@@ -9,8 +9,10 @@
  *   about a second (a little sooner from lower down) and carries some of the UFO's speed. A mark
  *   on the ground shows where it lands and how wide its blast is from the moment it drops, so
  *   a goat who sees it can get clear.
- * - **A blast** is a dome: any goat within it when it lands is out, whatever its row. A jump
- *   clears its low edges but never its middle.
+ * - **A blast** rolls low along the ground: any goat in its mark when it lands is out, whatever
+ *   its row, unless it's in the air (`CLEAR`). So a jump at the right moment always saves a goat,
+ *   even right under the bomb. Landing leaves it winded for a moment (`WINDED`), so jumping
+ *   over and over doesn't.
  * - **Reloading:** all the UFOs together drop so many bombs a second (`dropsPerSecond`): more
  *   against more goats, and more as time goes on. Two UFOs share it, so each reloads at half
  *   the speed. Blasts grow through the game too (`blastAt`).
@@ -22,7 +24,9 @@
  */
 import { LIVE_HZ, liveGame, liveRandom, placeAll, spotsOf, type LiveSim, type PadInput } from '../kits/live';
 
-export const SAUCER_RUN_MS = 60_000;
+export const SAUCER_RUN_MS = 45_000;
+/** The same in seconds: bombs come faster and blasts grow all the way to the end. */
+const RUN = SAUCER_RUN_MS / 1000;
 /** How wide the ground is, in its own units. Heights are up from the ground. */
 export const FIELD_W = 160;
 /** How low and how high a UFO flies. */
@@ -35,6 +39,10 @@ const UFO_CLIMB = 26;
 /** A jump: how fast it starts, and what pulls it back down. */
 const JUMP = 64;
 const GRAVITY = 200;
+/** How high a blast rolls: a goat with its feet over this is clear of it. A jump is over it for about 0.4 of its 0.64 seconds. */
+export const CLEAR = 6;
+/** Seconds after landing before a goat can jump again. */
+export const WINDED = 0.6;
 /** Seconds a bomb falls from the very top. */
 export const FALL = 1.2;
 /** How much of the UFO's speed its bomb keeps. */
@@ -59,6 +67,8 @@ export interface GroundGoat {
   y: number;
   vx: number;
   vy: number;
+  /** Seconds till it can jump again, once it's landed. */
+  winded: number;
   /** Which row it stands in: 0 is the back. */
   row: number;
   /** Which way it last ran: 1 right, -1 left. */
@@ -132,17 +142,17 @@ export const rowsFor = (goats: number): number => (goats <= 4 ? 2 : goats <= 12 
 
 /** Bombs a second from all the UFOs together, `t` seconds in, against this many goats. */
 export function dropsPerSecond(goats: number, t: number): number {
-  return Math.min(1.25, 0.75 + 0.06 * goats) * (1 + (1.2 * Math.min(60, t)) / 60);
+  return Math.min(1.9, 1.13 + 0.09 * goats) * (1 + (1.2 * Math.min(RUN, t)) / RUN);
 }
 
 /** How big blasts are from 1 to 6 UFOs (more of them trap goats between them), and a touch more or less against 2 to 7 goats: near even chances, from the test's games. */
-const BY_UFOS = [1.12, 0.95, 0.875, 0.83, 0.775, 0.735];
-const BY_GOATS = [-0.03, 0.05, -0.04, 0.03, 0.05, -0.02];
+const BY_UFOS = [1.21, 1.06, 1.03, 0.95, 0.88, 0.81];
+const BY_GOATS = [-0.03, 0.05, -0.01, 0.03, 0.05, -0.05];
 
 /** How far a blast goes each way `t` seconds in. */
 export function blastAt(t: number, ufos: number, goats: number): number {
   const size = BY_UFOS[clamp(ufos, 1, 6) - 1]! + BY_GOATS[clamp(goats, 2, 7) - 2]!;
-  return (12 + (7 * Math.min(60, t)) / 60) * size;
+  return (12 + (7 * Math.min(RUN, t)) / RUN) * size;
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -175,7 +185,7 @@ export const saucerSim: LiveSim<SaucerState, PadInput, SaucerHud> = {
     const goats = b.map((seat, i): GroundGoat => {
       const n = places[i]!;
       const x = 16 + ((FIELD_W - 32) * (n + 0.5)) / b.length;
-      return { seat, x, y: 0, vx: 0, vy: 0, row: n % rows, face: x > FIELD_W / 2 ? -1 : 1, heard: 0, early: 0, out: hud.out.includes(seat), gone: false };
+      return { seat, x, y: 0, vx: 0, vy: 0, winded: 0, row: n % rows, face: x > FIELD_W / 2 ? -1 : 1, heard: 0, early: 0, out: hud.out.includes(seat), gone: false };
     });
     const ufos = a.map((seat, i): Ufo => ({ seat, x: (FIELD_W * (i + 1)) / (a.length + 1), y: FLY_HIGH - (i % 2) * 8, vx: 0, vy: 0, wait: SAFE * 0.5 + i * 0.3, reload: SAFE * 0.5 + i * 0.3, heard: 0, early: 0, gone: false }));
     return { at, safeTill: at + SAFE * LIVE_HZ, rows, goats, ufos, bombs: [], out: hud.out.filter((k) => b.includes(k)), nextBomb: 1, blasts: [], flung: [], did: { drops: 0, blasts: 0, hits: 0, jumps: 0 } };
@@ -192,9 +202,11 @@ export const saucerSim: LiveSim<SaucerState, PadInput, SaucerHud> = {
       const grounded = g.y <= 0;
       g.vx += ((i?.x ?? 0) * GOAT_SPEED - g.vx) * (grounded ? 0.22 : 0.08);
       if (Math.abs(g.vx) > 3) g.face = g.vx > 0 ? 1 : -1;
-      if (pressed(g, i, EARLY_JUMP) && grounded) {
+      if (grounded) g.winded = Math.max(0, g.winded - dt);
+      if (pressed(g, i, EARLY_JUMP) && grounded && g.winded <= 0) {
         g.early = 0;
         g.vy = JUMP;
+        g.winded = WINDED;
         s.did.jumps++;
       }
       g.x = clamp(g.x + g.vx * dt, EDGE, FIELD_W - EDGE);
@@ -247,7 +259,7 @@ export const saucerSim: LiveSim<SaucerState, PadInput, SaucerHud> = {
       s.blasts.push({ x: b.x, r: b.r, at: s.at });
       if (s.at < s.safeTill) continue;
       for (const g of standing(s)) {
-        if (Math.hypot(g.x - b.x, g.y) > b.r) continue;
+        if (g.y > CLEAR || Math.abs(g.x - b.x) > b.r) continue;
         g.out = true;
         s.out.push(g.seat);
         s.flung.push({ seat: g.seat, x: g.x, y: g.y, row: g.row, dx: g.x >= b.x ? 1 : -1, at: s.at });
@@ -281,7 +293,7 @@ export const saucerSim: LiveSim<SaucerState, PadInput, SaucerHud> = {
 
   winner(s) {
     if (standing(s).length < goatsToLast(herd(s).length)) return 'a';
-    if (s.ufos.every((u) => u.gone) || s.at >= (SAUCER_RUN_MS / 1000) * LIVE_HZ) return 'b';
+    if (s.ufos.every((u) => u.gone) || s.at >= RUN * LIVE_HZ) return 'b';
     return null;
   },
 };
@@ -289,20 +301,20 @@ export const saucerSim: LiveSim<SaucerState, PadInput, SaucerHud> = {
 export const saucer = liveGame<SaucerHud>({
   id: 'saucer',
   name: 'Saucer Attack',
-  how: 'UFOs, bomb the goats. Goats, run clear of the red marks before the bombs land, and last a minute.',
+  how: 'UFOs, bomb the goats. Goats, run clear of the red marks or jump the blasts, and last 45 seconds.',
   controls: 'Stick to move. Tap to drop, or to jump',
   tips: [
     'A red mark on the ground is where a bomb will land. Run left or right, out of it.',
-    'Goats, a jump clears the edge of a blast, never the middle.',
-    'The goats win if enough of them last the whole minute. The TV says how many.',
+    'Goats, jump just before a bomb lands and the blast goes under you. Then you need a moment before the next jump.',
+    'The goats win if enough of them last till time runs out. The TV says how many.',
     'UFOs, your bombs keep some of your speed, so swing them ahead of the goats.',
     'Bombs come faster and blow up bigger as time goes on.',
     'Two UFOs reload at half the speed. Trap goats between you.',
   ],
   sides: {
     shape: 'few',
-    a: { one: 'UFO', many: 'UFOs', how: 'Fly over the goats and bomb them before the minute is up.' },
-    b: { one: 'Goat', many: 'Goats', how: 'Run left and right, out of the red marks, till the minute is up. Jump if you’re nearly clear!' },
+    a: { one: 'UFO', many: 'UFOs', how: 'Fly over the goats and bomb them before time runs out.' },
+    b: { one: 'Goat', many: 'Goats', how: 'Run left and right, out of the red marks, till time runs out. Trapped? Jump just before the bomb lands!' },
   },
   min: 3,
   runMs: SAUCER_RUN_MS,
