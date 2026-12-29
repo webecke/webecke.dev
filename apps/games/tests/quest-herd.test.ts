@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Looking } from '../shared/party/activity';
 import { LIVE_COUNT_MS, LIVE_HZ, liveRandom, type LiveData, type PadInput } from '../shared/quest/kits/live';
-import { ALL_FLAGS, FLAG_R, HERD_H, HERD_RUN_MS, HERD_W, SAFE_BONUS, THROW_STEPS, balloonsFor, herd, herdSim, isDone, lineup, meAt, sneakBonus, sneaksNeeded, stride, wayOf, type HerdHud, type HerdState, type Spot } from '../shared/quest/minigames/herd';
+import { ALL_FLAGS, FLAG_R, HERD_H, HERD_RUN_MS, HERD_W, SAFE_BONUS, SPLASH_R, THROW_STEPS, balloonsFor, herd, herdSim, isDone, lineup, meAt, sneakBonus, sneaksNeeded, stride, wayOf, type HerdHud, type HerdState, type Spot } from '../shared/quest/minigames/herd';
 
 const names = (n: number, p = 's') => Array.from({ length: n }, (_, i) => `${p}${i + 1}`);
 const fresh = (sneaks: number, hunters = 1, seed = 7) => {
@@ -203,6 +203,27 @@ describe('balloons and winning', () => {
     expect(s.events.map((e) => e.t)).toContain('miss');
   });
 
+  it('splashes every goat in the ring with one balloon, and none outside it or safe', () => {
+    const s = herdSim.create(fresh(4), 0);
+    const had = s.hunters[0]!.left;
+    s.goats.forEach((o) => Object.assign(o, { x: 5, y: 80, to: { x: 5, y: 80 }, wait: 999, going: false }));
+    const cpu = s.goats.findIndex((g) => g.seat === null);
+    const put = (g: Spot, dx: number) => Object.assign(g, { x: 80 + dx, y: 43 });
+    put(goatOf(s, 's1'), -SPLASH_R + 0.5);
+    put(goatOf(s, 's2'), SPLASH_R - 0.5);
+    put(s.goats[cpu]!, 1);
+    put(goatOf(s, 's3'), SPLASH_R + 0.5);
+    put(goatOf(s, 's4'), 0);
+    s.reached.s4 = s.got.s4 = ALL_FLAGS;
+    Object.assign(s.hunters[0]!, { x: 80, y: 40 });
+    throwOnce(s, 'h1');
+    expect(herdSim.hud(s)).toMatchObject({ out: expect.toSatisfy((o: string[]) => [...o].sort().join() === 's1,s2'), gone: [cpu], left: { h1: had - 1 } });
+    expect(s.splashes).toHaveLength(1);
+    expect(s.splashes[0]!.goats).toHaveLength(3);
+    // One sound for the lot, a sneak's.
+    expect(s.events.filter((e) => e.t === 'splash')).toEqual([{ t: 'splash', sneak: true }]);
+  });
+
   it('doesn’t throw for a phone’s first word, or one that reloaded and counts from elsewhere', () => {
     const s = herdSim.create(fresh(3), 0);
     herdSim.step(s, () => ({ x: 0, y: 0, n: 500 }));
@@ -253,11 +274,40 @@ describe('balloons and winning', () => {
     expect(herdSim.winner(y)).toBe('a');
   });
 
-  it('plays on when the hunters run out of balloons, and is the hunters’ at time up', () => {
+  it('is the sneaks’ when the hunters run out of balloons, however many are splashed', () => {
     const s = herdSim.create(fresh(3), 0);
+    for (const k of ['s1', 's2']) goatOf(s, k).hit = 0;
+    s.hunters[0]!.left = 1;
+    run(s, 200);
+    expect(s.over).toBeNull();
+    s.goats.forEach((o) => Object.assign(o, { x: 5, y: 80, to: { x: 5, y: 80 }, wait: 999, going: false }));
+    Object.assign(s.hunters[0]!, { x: 150, y: 20 });
+    throwOnce(s, 'h1');
+    run(s, 200);
+    expect(herdSim.winner(s)).toBe('b');
+  });
+
+  it('is still the hunters’ when their last balloon splashes the last sneak', () => {
+    const s = herdSim.create(fresh(3), 0);
+    for (const k of ['s1', 's2']) goatOf(s, k).hit = 0;
+    const g = goatOf(s, 's3');
+    Object.assign(s.hunters[0]!, { x: g.x, y: g.y - 3, left: 1 });
+    throwOnce(s, 'h1');
+    run(s, 200);
+    expect(herdSim.winner(s)).toBe('a');
+  });
+
+  it('plays on while either hunter has a balloon', () => {
+    const s = herdSim.create(fresh(5, 2), 0);
     s.hunters[0]!.left = 0;
     run(s, 200);
-    expect(herdSim.winner(s)).toBeNull();
+    expect(s.over).toBeNull();
+    s.hunters[1]!.left = 0;
+    run(s, 200);
+    expect(herdSim.winner(s)).toBe('b');
+  });
+
+  it('is the hunters’ at time up', () => {
     const x = herdSim.create(fresh(3), 0);
     run(x, 100_000);
     expect(herdSim.winner(x)).toBe('a');

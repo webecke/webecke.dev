@@ -100,10 +100,10 @@ function draw(s: HerdState, { ctx: c, w, h, time, rem, p }: LiveDraw) {
       return;
     }
     // Splashed where it stood: a computer goat runs off, a sneak sits there dripping, named.
-    const at = s.splashes.find((x) => x.goat === i);
+    const at = s.splashes.flatMap((x) => x.goats).find((x) => x.goat === i);
     if (!at) return;
     const ago = (s.t - g.hit) / LIVE_HZ;
-    const y = at.y + 3;
+    const y = at.y;
     if (g.seat !== null && s.sneaks.includes(g.seat)) {
       const seat = g.seat;
       things.push({
@@ -128,7 +128,7 @@ function draw(s: HerdState, { ctx: c, w, h, time, rem, p }: LiveDraw) {
   for (const x of s.splashes) {
     c.save();
     c.translate(x.x, x.y);
-    drawSplash(c, (s.t - x.at) / LIVE_HZ / 0.7);
+    drawSplash(c, SPLASH_R, (s.t - x.at) / LIVE_HZ / 0.7, still);
     c.restore();
   }
   const hunters = (p.view as LiveView<HerdHud>).a;
