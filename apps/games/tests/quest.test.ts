@@ -1443,7 +1443,7 @@ describe('people coming and going', () => {
 
 describe('the end', () => {
   it('ranks by Boxes, then marbles: the winners are the top goat’s people', () => {
-    let d = begin(['Ann', 'Ben', 'Cat', 'Dan'], { teams: 'pairs', rounds: 6 });
+    let d = begin(['Ann', 'Ben', 'Cat', 'Dan'], { teams: 'pairs', rounds: 6, bonus: false });
     d = { ...d, round: 6, phase: 'payout', until: t, pieces: d.pieces.map((p, i) => ({ ...p, boxes: 2, marbles: [5, 9][i]! })) };
     expect(result(d)).toBeNull();
     d = wait(d);
@@ -1452,8 +1452,9 @@ describe('the end', () => {
     expect(result(d)!.places).toHaveLength(2);
   });
 
-  it('gives Bonus Boxes, when the host turned them on, before the winner', () => {
-    let d = begin(['Ann', 'Ben', 'Cat'], { rounds: 6, bonus: true });
+  it('gives Bonus Boxes, on unless the host turns them off, before the winner', () => {
+    expect(DEFAULT_SETTINGS.bonus).toBe(true);
+    let d = begin(['Ann', 'Ben', 'Cat'], { rounds: 6 });
     d = { ...d, round: 6, phase: 'payout', until: t, pieces: d.pieces.map((p, i) => ({ ...p, won: [3, 1, 0][i]!, found: [0, 9, 9][i]!, duels: 0 })) };
     d = wait(d);
     expect(d.phase).toBe('bonus');
