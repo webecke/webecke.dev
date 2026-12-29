@@ -9,11 +9,12 @@ import { describe, expect, it } from 'vitest';
 import { flap, glide as beeGlide, newRun as newBee, step as beeStep, GROUND_Y, TRUNK_W, BEE_X, type BeeState } from '../shared/buzzybee';
 import { STEPS, W, act, distances, enemyAt, isWall, score as dashScore, type DashState, type Dir } from '../shared/dash';
 import { parry as parryAt, step as parryStep } from '../shared/parry';
+import { questActivity } from '../shared/quest/activity';
 import { MINIGAMES } from '../shared/quest/minigames/index';
 import { BUZZYBEE_MAX_SCORE, BUZZYBEE_OPTIONS, BUZZYBEE_RUN_MS, buzzybee } from '../shared/quest/minigames/buzzybee';
 import { TURKEYTROT_MAX_SCORE, TURKEYTROT_RUN_MS, turkeytrot } from '../shared/quest/minigames/turkeytrot';
 import { newRun as newTrot, start as trotStart, step as trotStep, STEP_MS as TROT_STEP } from '../shared/turkeytrot';
-import { DASH_MAX_SCORE, DASH_RUN_MS, dash, dashDown, dashFloor, dashRaceRun } from '../shared/quest/minigames/dash';
+import { DASH_MAX_SCORE, DASH_RUN_MS, dash, dashDown, dashFloor, dashRaceRun, dashSeen, packLeft, unpackLeft } from '../shared/quest/minigames/dash';
 import { PARRY_MAX_SCORE, PARRY_RUN_MS, parry, parryRaceRun, parrySkipPick } from '../shared/quest/minigames/parry';
 import { SLINGER_MAX_SCORE, SLINGER_RUN_MS, slinger, slingerRaceRun, slingerSkipPick } from '../shared/quest/minigames/slinger';
 import { STARSLICE_LEVEL, STARSLICE_MAX_SCORE, STARSLICE_OPTIONS, STARSLICE_RUN_MS, starslice } from '../shared/quest/minigames/starslice';
@@ -81,6 +82,51 @@ describe('Dash Race', () => {
       }
       expect(seen).toBeGreaterThanOrEqual(3);
     }
+  });
+
+  it('streams the monsters and gold left on a floor, for the TV to draw, within the stream’s 200 bytes', () => {
+    const plain = (s: Pick<DashState, 'enemies' | 'items'>) => ({
+      enemies: s.enemies.map((e) => [e.kind, e.x, e.y, e.resting]),
+      items: s.items.map((i) => [i.kind, i.x, i.y]),
+    });
+    let deepest = 1;
+    let killed = 0;
+    for (const seed of SEEDS) {
+      let s = dashRaceRun(seed);
+      for (let m = 0; m < 450 && s.phase !== 'dead'; m++) {
+        const floor = dashFloor(seed, s.depth);
+        const sent = JSON.parse(JSON.stringify(packLeft(s, floor)));
+        expect(plain(unpackLeft(sent, floor)!)).toEqual(plain(s));
+        if (s.enemies.length < floor.enemies.length) killed++;
+        s = dashDown(act(s, botMove(s)), seed);
+        deepest = Math.max(deepest, s.depth);
+      }
+    }
+    expect(deepest).toBeGreaterThanOrEqual(4);
+    expect(killed).toBeGreaterThan(0);
+    // The deepest floors have the most monsters.
+    for (const seed of SEEDS) {
+      const floor = dashFloor(seed, 20);
+      const m = { mg: 'dash', m: [20, 6, 8, 5, 0, packLeft(floor, floor)] };
+      expect(questActivity.stream!.player!.parse(m)).not.toBeNull();
+    }
+  });
+
+  it('turns away what isn’t a floor’s monsters and gold', () => {
+    const floor = dashFloor(42, 1);
+    for (const bad of [undefined, null, 5, [], [[], 0], [floor.enemies.map(() => 999), 0], [floor.enemies.map(() => 'x'), 0], [floor.enemies.map(() => 0), 'x']]) expect(unpackLeft(bad, floor)).toBeNull();
+  });
+
+  it('shows on one floor everyone’s own monsters and gold: once where they agree, and whose where they don’t', () => {
+    const { enemies, items } = dashFloor(42, 1);
+    const same = dashSeen([{ key: 'ann', enemies, items }, { key: 'ben', enemies, items }]);
+    expect(same.enemies.map((e) => e.whose)).toEqual(enemies.map(() => ['ann', 'ben']));
+    expect(same.items.map((i) => i.whose)).toEqual(items.map(() => ['ann', 'ben']));
+    // Ben has killed the first monster and taken the first item.
+    const apart = dashSeen([{ key: 'ann', enemies, items }, { key: 'ben', enemies: enemies.slice(1), items: items.slice(1) }]);
+    expect(apart.enemies.find((e) => e.enemy.id === enemies[0]!.id)!.whose).toEqual(['ann']);
+    expect(apart.items.find((i) => i.item.id === items[0]!.id)!.whose).toEqual(['ann']);
+    expect(dashSeen([{ key: 'ben', enemies: [], items: [] }])).toEqual({ enemies: [], items: [] });
   });
 
   it('gives everyone the same floors from the seed, however they played the one before', () => {

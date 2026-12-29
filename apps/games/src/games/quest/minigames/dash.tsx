@@ -4,27 +4,29 @@
  * takes no pick. Moves: Dungeon Dash's D-pad (`dash/Pad.tsx`, on touch, not release), a
  * swipe or a tap on the board, the arrow keys or WASD, and Space to wait.
  *
- * Each phone streams where its hero is after every move (`DashAt`). The TV (`Field`) draws
- * the floors people are on from the seed (`dashFloor`), as big as the stage allows and
- * never overlapping, with everyone's picture and name on the square they stand on.
+ * Each phone streams where its hero is, and what's left on its floor, after every move
+ * (`DashAt`). The TV (`Field`) draws the floors people are on from the seed (`dashFloor`),
+ * as big as the stage allows and never overlapping, with everyone's picture and name on the
+ * square they stand on, and their monsters, gold and potions (`dashSeen`).
  */
 import { cn } from '@webecke/ui';
 import { useEffect, useId, useMemo, useReducer, useRef, useState } from 'react';
-import { H, W, act, score, type DashState, type Dir } from '../../../../shared/dash';
-import { dashDown, dashFloor, dashRaceRun } from '../../../../shared/quest/minigames/dash';
+import { H, KINDS, W, act, score, type DashState, type Dir } from '../../../../shared/dash';
+import { dashDown, dashFloor, dashRaceRun, dashSeen, packLeft, unpackLeft, type DashLeft } from '../../../../shared/quest/minigames/dash';
 import { keyDirection, useKeys } from '../../arcade/Arcade';
-import { Board, DASH_CELL, Terrain } from '../../dash/Board';
+import { Board, DASH_CELL, Terrain, Thing } from '../../dash/Board';
 import { Pad } from '../../dash/Pad';
+import { Gold, Monster, Potion } from '../../dash/Sprites';
 import { haptic } from '../../waddle/haptics';
 import { scoreRaceScreens, useBoxSize, type ScoreFieldProps, type ScoreRunProps } from '../kits/race';
 import { inkOn } from '../props';
 import { gridFit } from './field-layout';
 import { RunHud } from './hud';
 
-/** What a phone streams after each move: its floor, where it stands, its hearts, and 1 once it's out. */
-type DashAt = [depth: number, x: number, y: number, hp: number, out?: 1];
+/** What a phone streams after each move: its floor, where it stands, its hearts, 1 once it's out, and what's left on its floor. */
+type DashAt = [depth: number, x: number, y: number, hp: number, out: 0 | 1, left: DashLeft];
 
-const at = (s: DashState): DashAt => (s.phase === 'dead' ? [s.depth, s.player.x, s.player.y, s.player.hp, 1] : [s.depth, s.player.x, s.player.y, s.player.hp]);
+const at = (s: DashState, seed: number): DashAt => [s.depth, s.player.x, s.player.y, s.player.hp, s.phase === 'dead' ? 1 : 0, packLeft(s, dashFloor(seed, s.depth))];
 
 const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;
 
@@ -38,7 +40,7 @@ function Run({ seed, playing, onScore, onOut, stream }: ScoreRunProps) {
 
   // Where everyone starts, the moment the race does.
   useEffect(() => {
-    if (playing) sendTo.current?.send(at(run.state));
+    if (playing) sendTo.current?.send(at(run.state, seed));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playing, seed]);
 
@@ -51,7 +53,7 @@ function Run({ seed, playing, onScore, onOut, stream }: ScoreRunProps) {
     if (next.phase === 'boon') next = dashDown(next, seed);
     setRun({ seed, state: next });
     onScore(score(next));
-    if (next !== state) stream?.send(at(next));
+    if (next !== state) stream?.send(at(next, seed));
     if (next.phase === 'dead') onOut();
   }
 
@@ -101,10 +103,15 @@ interface Delver {
   out: boolean;
   /** Hearts lost so far, so each loss flashes once. */
   hurts: number;
+  /** What's left on their floor: everyone fights their own monsters. */
+  enemies: DashState['enemies'];
+  items: DashState['items'];
 }
 
 /** The most floors on the TV at once; anyone further up is listed under them. */
 const MAX_FLOORS = 4;
+/** The most dots under a monster, saying whose it is: what fits its square. */
+const MAX_DOTS = 4;
 const BOARD_W = W * DASH_CELL;
 const BOARD_H = H * DASH_CELL;
 /** Room round a board in its own units, for its frame. */
@@ -117,7 +124,9 @@ const rem = () => (typeof document === 'undefined' ? 16 : parseFloat(getComputed
  * and never over one another (in a row, or in rows; the deepest last, and the floor whoever's
  * ahead on points is on in gold),
  * and everyone's picture on the square they stand on, ringed in their team's color, with
- * their name on the square under it. A hit flashes red; someone out stays where they fell,
+ * their name on the square under it. Everyone's monsters are their own, so one that isn't in
+ * the same place for everyone there has a dot in the color of each person it's after, and gold
+ * someone there has taken is faint until they all have. A hit flashes red; someone out stays where they fell,
  * in grey.
  */
 function Field({ view, stream, players, colors, people }: ScoreFieldProps) {
@@ -144,21 +153,22 @@ function Field({ view, stream, players, colors, people }: ScoreFieldProps) {
     if (!stream) return;
     return stream.listen((from, raw) => {
       if (!from || !Array.isArray(raw)) return;
-      const [depth, x, y, hp, out] = raw as DashAt;
+      const [depth, x, y, hp, out, left] = raw as DashAt;
       if (![depth, x, y, hp].every((n) => typeof n === 'number' && Number.isFinite(n))) return;
-      if (depth < 1 || depth > 99 || x < 0 || x >= W || y < 0 || y >= H) return;
+      if (!Number.isInteger(depth) || depth < 1 || depth > 99 || x < 0 || x >= W || y < 0 || y >= H) return;
       const was = delvers.current.get(from);
       if (was?.out) return;
       const hurts = (was?.hurts ?? 0) + (was && hp < was.hp && depth === was.depth ? 1 : 0);
-      delvers.current.set(from, { depth, x, y, hp, out: out === 1, hurts });
+      const { enemies, items } = unpackLeft(left, floors(depth)) ?? floors(depth);
+      delvers.current.set(from, { depth, x, y, hp, out: out === 1, hurts, enemies, items });
       redraw();
     });
-  }, [stream]);
+  }, [stream, floors]);
 
-  const start = floors(1).player;
+  const first = floors(1);
   const outInView = new Set(view.scores.filter((r) => r.finished !== null && r.finished < view.runMs).map((r) => r.seat));
   const everyone = players.map((k) => {
-    const d = delvers.current.get(k) ?? { depth: 1, x: start.x, y: start.y, hp: 5, out: false, hurts: 0 };
+    const d = delvers.current.get(k) ?? { depth: 1, x: first.player.x, y: first.player.y, hp: 5, out: false, hurts: 0, enemies: first.enemies, items: first.items };
     return { key: k, ...d, out: d.out || outInView.has(k) };
   });
 
@@ -199,6 +209,9 @@ function Field({ view, stream, players, colors, people }: ScoreFieldProps) {
           {shown.map((depth) => {
             const gold = leading.has(depth) && n > 1;
             const here = everyone.filter((d) => d.depth === depth).sort((a, z) => Number(!a.out) - Number(!z.out));
+            // Those still in, or whoever fell here once nobody is.
+            const playing = here.some((d) => !d.out) ? here.filter((d) => !d.out) : here;
+            const seen = dashSeen(playing);
             // Who's on each square: a few on one share it, their pictures smaller and around
             // its middle, and one name tag (those still in first).
             const bySquare = new Map<number, typeof here>();
@@ -233,6 +246,22 @@ function Field({ view, stream, players, colors, people }: ScoreFieldProps) {
                   <g style={{ filter: 'brightness(1.45)' }}>
                     <Terrain state={floors(depth)} />
                   </g>
+                  {seen.items.map(({ item, whose }) => (
+                    <g key={`i${item.id}`} opacity={whose.length < playing.length ? 0.45 : 1}>
+                      <Thing x={item.x} y={item.y}>
+                        {item.kind === 'gold' ? <Gold /> : <Potion />}
+                      </Thing>
+                    </g>
+                  ))}
+                  {seen.enemies.map(({ enemy: e, whose }) => (
+                    <Thing key={`${whose[0]}-${e.id}`} x={e.x} y={e.y}>
+                      <Monster kind={e.kind} resting={KINDS[e.kind].slow && e.resting} />
+                      {whose.length < playing.length &&
+                        whose.slice(0, MAX_DOTS).map((k, i, all) => (
+                          <circle key={k} cx={50 + (i - (all.length - 1) / 2) * 20} cy="90" r="8" fill={colors?.[k] ?? '#64748b'} stroke="#ffffff" strokeWidth="2.5" />
+                        ))}
+                    </Thing>
+                  ))}
                   {here.map((d) => {
                     const same = bySquare.get(d.y * W + d.x)!;
                     const j = same.indexOf(d);

@@ -84,7 +84,7 @@ export function Board({ state, facing, onMove }: { state: DashState; facing: 1 |
 
 /**
  * A floor's ground alone, its tiles, walls and stairs, in a `W` by `H` grid of `CELL` units,
- * with nothing on it: what Quest's Dash Race draws everyone on, on the TV.
+ * with nothing on it: what Quest's Dash Race draws everyone, their monsters and gold on, on the TV.
  */
 export function Terrain({ state }: { state: Pick<DashState, 'walls' | 'stairs'> }) {
   return (
@@ -123,7 +123,7 @@ function Floor({ state }: { state: Pick<DashState, 'walls'> }) {
 }
 
 /** Something on the board, sliding from square to square. */
-function Thing({ x, y, children, className, flashKey }: { x: number; y: number; children: ReactNode; className?: string; flashKey?: number }) {
+export function Thing({ x, y, children, className, flashKey }: { x: number; y: number; children: ReactNode; className?: string; flashKey?: number }) {
   return (
     <g className="dash-slide" style={{ transform: `translate(${x * CELL}px, ${y * CELL}px)` }}>
       <g className={className} key={className ? flashKey : undefined}>
