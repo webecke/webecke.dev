@@ -1,0 +1,47 @@
+/*
+ * The shared webecke.dev look (packages/ui): shapes, sizes, type and fonts. Change
+ * them there and every app follows. This app's own colors and styles go below.
+ */
+@import "tailwindcss";
+@import "@webecke/ui/styles.css";
+@import "@webecke/ui/fonts.css";
+/* Let Tailwind see the classes used in this app. */
+@source "../src";
+
+/*
+ * LoopLog craft-notebook palette: forest green for the header and buttons (white text
+ * reads clearly on it) and warm amber as the highlight (dark text reads clearly on it).
+ * Dark mode works itself out from these. Keep theme-color in index.html in sync with --brand.
+ */
+:root {
+  --brand: #2d5a43;
+  --brand-accent: #d99b38;
+}
+
+/* Warm linen craft-notebook dot grid behind the page, using semantic tokens for dark mode. */
+.looplog-page {
+  background-color: color-mix(in oklab, var(--background) 96%, var(--brand-accent));
+  background-image:
+    radial-gradient(color-mix(in oklab, var(--brand) 14%, transparent) 1px, transparent 1px),
+    radial-gradient(circle at 86% 10%, color-mix(in oklab, var(--brand-accent) 12%, transparent) 0, transparent 44%);
+  background-size: 20px 20px, 100% 100%;
+}
+
+.yarn-swatch {
+  display: block;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: 0.55rem;
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 16%, transparent);
+}
+
+.blanket-preview {
+  overflow: hidden;
+  border-radius: 0.85rem;
+  border: 1px solid var(--border);
+  background: var(--card);
+}
+
+.tab-bar {
+  padding-bottom: env(safe-area-inset-bottom);
+}
