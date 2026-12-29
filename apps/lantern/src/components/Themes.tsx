@@ -2,7 +2,7 @@
 import { Alert, Badge, Button, Container, Dialog, Label, Textarea } from '@webecke/ui';
 import { LoaderCircle, Pencil, Plus } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
-import { addDays, moved, periodLabel, periodRange, themesOfWeek, weekLabel, weeksTouched } from '../../shared/calendar';
+import { addDays, moved, periodLabel, periodRange, stepsDone, themesOfWeek, weekLabel, weeksTouched } from '../../shared/calendar';
 import { LEVELS, MAX, type Focus, type Journal, type Theme, type Week } from '../../shared/types';
 import { useSave, type Change } from '../journal';
 import { Patch, Scene } from './Scene';
@@ -130,7 +130,7 @@ function Weeks({ weeks, focuses }: { weeks: Week[]; focuses: Focus[] }) {
           <li key={w.start} className="min-w-0 border-t pt-3">
             <p className="text-muted-foreground text-sm">{weekLabel(w.start)}</p>
             {w.win && <p className="font-heading mt-1 text-lg whitespace-pre-line break-words">{w.win}</p>}
-            {did.length > 0 && <p className="text-muted-foreground mt-1 break-words">{did.map((f) => f.body).join(' · ')}</p>}
+            {did.length > 0 && <p className="text-muted-foreground mt-1 break-words">{did.map((f) => (stepsDone(f) ? `${f.body}: ${stepsDone(f)}` : f.body)).join(' · ')}</p>}
             {w.note && <p className="text-muted-foreground mt-1 text-sm whitespace-pre-line break-words">{w.note}</p>}
           </li>
         );

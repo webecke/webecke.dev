@@ -98,8 +98,17 @@ export function themesOfWeek(themes: Theme[], start: string): Theme[] {
   });
 }
 
-/** Something happened on it: tapped midweek, or "yes" or "kind of" at the check-in. */
-export const moved = (f: Focus) => f.touched || f.outcome === 'yes' || f.outcome === 'some';
+/** Something happened on it: tapped midweek, a step done, or "yes" or "kind of" at the check-in. */
+export const moved = (f: Focus) => f.touched || f.steps.some((s) => s.done.length > 0) || f.outcome === 'yes' || f.outcome === 'some';
+
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+/** The days a step was done: 'Mon, Thu', or 'Mon ×2'. */
+export function daysDone(done: string[]): string {
+  return [...new Set(done)].map((d) => [DAYS[dayOfWeek(d)], done.filter((x) => x === d).length] as const).map(([d, n]) => (n > 1 ? `${d} ×${n}` : d)).join(', ');
+}
+
+/** What got done, and only that: 'Run ×2, Buy shoes'. Never how many were planned. */
+export const stepsDone = (f: Focus) => f.steps.filter((s) => s.done.length).map((s) => (s.done.length > 1 ? `${s.body} ×${s.done.length}` : s.body)).join(', ');
 
 /** How many weeks moved a theme along. It only ever goes up. */
 export function weeksTouched(theme: Theme, themes: Theme[], focuses: Focus[]): number {

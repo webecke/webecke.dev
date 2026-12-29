@@ -4,7 +4,7 @@ import { fakeNotify, type NotifyBinding } from '@webecke/sdk/notify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readToday, todaysPassages } from '../shared/anchors';
 import { inPlay, themesOfWeek } from '../shared/calendar';
-import type { Journal } from '../shared/types';
+import type { Journal, Step } from '../shared/types';
 import type { Env } from '../worker/env';
 import worker from '../worker/index';
 import { localTime, sendReminders } from '../worker/reminders';
@@ -135,6 +135,61 @@ describe('weeks', () => {
     for (const date of ['2027-01-09', '2027-01-13', 'nope', null]) {
       expect((await call('PUT', '/api/weeks/2027-01-11', { focuses: [{ body: 'Run' }] }, { date })).status, String(date)).toBe(400);
     }
+  });
+});
+
+describe('steps', () => {
+  const plan = (steps: unknown, more: object = {}) => call('PUT', '/api/weeks/2027-01-04', { focuses: [{ body: 'Run again', steps, ...more }] });
+  const did = (id: string, done: unknown, opts = {}) => call('PUT', `/api/steps/${id}`, { done }, opts);
+
+  it('records the day of each time, and takes back the latest', async () => {
+    const [run, shoes] = (await plan([{ body: 'Run', times: 3 }, { body: 'Buy shoes', times: 1 }])).focuses[0]!.steps as [Step, Step];
+    expect(run).toMatchObject({ body: 'Run', times: 3, done: [] });
+    await did(run.id, 1);
+    await did(run.id, 1); // sent twice, counted once
+    setDay('2027-01-08');
+    expect((await did(run.id, 2)).focuses[0]!.steps[0]!.done).toEqual(['2027-01-06', '2027-01-08']);
+    expect((await did(run.id, 1)).focuses[0]!.steps[0]!.done).toEqual(['2027-01-06']);
+    await did(shoes.id, 1);
+    for (const n of [2, -1, 0.5, '1', undefined]) expect((await did(shoes.id, n)).status, String(n)).toBe(400);
+  });
+
+  it('keeps what’s done when the week changes, even with fewer planned', async () => {
+    const f = (await plan([{ body: 'Run', times: 3 }, { body: 'Stretch', times: 1 }])).focuses[0]!;
+    const run = f.steps[0]!.id;
+    await did(run, 2);
+    const after = await plan([{ body: 'Walk', times: 1 }, { id: run, body: 'Jog', times: 1 }], { id: f.id });
+    expect(after.focuses[0]!.steps).toMatchObject([{ body: 'Walk', done: [] }, { id: run, body: 'Jog', times: 1, done: ['2027-01-06', '2027-01-06'] }]);
+    expect((await did(run, 1)).status).toBe(200);
+    expect((await plan([], { id: f.id })).focuses[0]!.steps).toEqual([]);
+  });
+
+  it('only counts during its week, before the check-in', async () => {
+    const id = (await plan([{ body: 'Run', times: 3 }])).focuses[0]!.steps[0]!.id;
+    await did(id, 1);
+    const { focuses } = await checkIn('2027-01-04', 'yes', 'keep', { next: [{ body: 'Run again', steps: [{ body: 'Run', times: 3 }] }] });
+    expect((await did(id, 2)).status).toBe(404);
+    const next = focuses.find((f) => f.weekStart === '2027-01-11')!.steps[0]!;
+    expect(next).toMatchObject({ body: 'Run', done: [] });
+    expect((await did(next.id, 1)).status).toBe(404); // not yet
+    setDay('2027-01-11');
+    expect((await did(next.id, 1)).status).toBe(200);
+  });
+
+  it('refuses bad steps', async () => {
+    for (const steps of ['x', ['x'], [{ body: '', times: 1 }], [{ body: 'x'.repeat(81), times: 1 }], [{ body: 'x' }], [{ body: 'x', times: 0 }], [{ body: 'x', times: 8 }], Array(6).fill({ body: 'x', times: 1 })]) {
+      expect((await plan(steps)).status, JSON.stringify(steps).slice(0, 40)).toBe(400);
+    }
+  });
+
+  it('are each person’s own', async () => {
+    const id = (await plan([{ body: 'Run', times: 3 }])).focuses[0]!.steps[0]!.id;
+    expect((await did(id, 1, { who: 'alex' })).status).toBe(404);
+    // Someone else's step id in your own week makes a new, empty one.
+    await did(id, 1);
+    const theirs = (await call('PUT', '/api/weeks/2027-01-04', { focuses: [{ body: 'Mine', steps: [{ id, body: 'Run', times: 3 }] }] }, { who: 'alex' })).focuses[0]!.steps[0]!;
+    expect(theirs.id).not.toBe(id);
+    expect(theirs.done).toEqual([]);
   });
 });
 

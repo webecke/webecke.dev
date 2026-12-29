@@ -6,7 +6,7 @@ const theme = (level: Level, period: string, startedOn: string, more: Partial<Th
   id: `${period}:${startedOn}`, level, period, name: period, why: '', signs: [], startedOn, endsOn: periodRange(period).end, closedOn: null, learned: '', createdAt: startedOn, ...more,
 });
 const focus = (weekStart: string, more: Partial<Focus> = {}): Focus => ({
-  id: weekStart, weekStart, position: 0, body: 'Run', plan: '', offTheme: false, touched: false, passes: 0, outcome: null, decision: null, ...more,
+  id: weekStart, weekStart, position: 0, body: 'Run', plan: '', offTheme: false, touched: false, steps: [], passes: 0, outcome: null, decision: null, ...more,
 });
 const names = (list: Theme[]) => list.map((t) => t.period);
 
@@ -86,9 +86,10 @@ describe('which themes count', () => {
       focus('2027-01-04', { outcome: 'some' }),
       focus('2027-01-11', { outcome: 'no' }),
       focus('2027-01-18', { touched: true }),
+      focus('2027-02-15', { steps: [{ id: 's', body: 'Run', times: 3, done: ['2027-02-16'] }] }),
       focus('2027-01-25', { outcome: 'yes', offTheme: true }),
       focus('2027-02-08', { outcome: 'yes' }),
     ];
-    expect(themes.map((t) => weeksTouched(t, themes, focuses))).toEqual([3, 3, 2]);
+    expect(themes.map((t) => weeksTouched(t, themes, focuses))).toEqual([4, 4, 2]);
   });
 });

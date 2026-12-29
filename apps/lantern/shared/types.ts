@@ -31,6 +31,16 @@ export interface Week {
 export type Outcome = 'yes' | 'some' | 'no';
 export type Decision = 'keep' | 'change' | 'drop';
 
+/** Something concrete to do for a focus, once or a few times that week. */
+export interface Step {
+  id: string;
+  body: string;
+  /** How many times they planned. */
+  times: number;
+  /** The date of each time they did it, oldest first. */
+  done: string[];
+}
+
 export interface Focus {
   id: string;
   weekStart: string;
@@ -41,6 +51,7 @@ export interface Focus {
   plan: string;
   offTheme: boolean;
   touched: boolean;
+  steps: Step[];
   /** Weeks in a row it was kept after "not this week". */
   passes: number;
   outcome: Outcome | null;
@@ -88,6 +99,13 @@ export interface Journal {
 
 // ---------- What the page sends ----------
 
+export interface StepInput {
+  /** When editing a week: the step being kept, with what's done on it. */
+  id?: string;
+  body: string;
+  times: number;
+}
+
 export interface FocusInput {
   /** When editing a week: the focus being kept. */
   id?: string;
@@ -96,6 +114,7 @@ export interface FocusInput {
   body: string;
   plan?: string;
   offTheme?: boolean;
+  steps?: StepInput[];
 }
 
 export interface ThemeInput {
@@ -124,4 +143,4 @@ export interface CheckInInput {
   next: FocusInput[];
 }
 
-export const MAX = { name: 60, why: 400, signs: 3, sign: 140, learned: 600, focuses: 3, body: 140, plan: 140, win: 600, note: 2000, anchors: 7, passages: 12, passage: 1000, source: 100 } as const;
+export const MAX = { name: 60, why: 400, signs: 3, sign: 140, learned: 600, focuses: 3, body: 140, plan: 140, steps: 5, step: 80, times: 7, win: 600, note: 2000, anchors: 7, passages: 12, passage: 1000, source: 100 } as const;

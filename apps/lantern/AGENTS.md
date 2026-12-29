@@ -21,6 +21,10 @@ work on each week. **The rule behind everything: the app never says you're behin
   shorter themes and this week's focuses, with a way to all the themes.
 - A **week** (Monday to Sunday) exists only if the person opened it. It has one main focus
   with a when and where, and up to two extras. Nothing carries over by itself.
+- The nearer in time, the more concrete. The main focus can have **steps** (optional): a
+  thing to do, once or up to 7 times that week. Each tap records the day; steps are never
+  assigned to days. How many were planned shows only during that week, as circles; the
+  check-in and past weeks show only what was done. A step done counts as touching the theme.
 - A week finds its themes by date (`themesOfWeek` in `shared/calendar.ts`); nothing is
   tagged or stored, except a focus marked as outside the theme.
 - The **check-in** closes a week: a win, how each focus went, themes whose period is
