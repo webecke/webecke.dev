@@ -291,8 +291,11 @@ as a fork or the Shop):
 - **A Box:** only if you both have one. The loser gives one Box to the winner.
 
 The duel is a two-player minigame on your phones, shown on the TV for the room to watch:
-first a face-off card (who against whom, for what), then the game. In teams, each team
-sends whoever is rolling this turn. A Shield turns a duel down. Duels are quick: Quick
+first a face-off card (who against whom, for what), then the wheel spins to its minigame
+(only duel ones are on it), then the same intro card as a round's (see "Minigames"): it
+starts once the two are ready or the host starts it, they can practice first, and the host
+can spin for another. In teams, each team sends whoever is rolling this turn. If one of the
+two leaves before it starts, a teammate takes over, or the duel is off if they have none. A Shield turns a duel down. Duels are quick: Quick
 Draw, and Connect 4, Dots and Boxes, Filler and Tack with only 3 seconds a move, so the
 room isn't waiting on them.
 

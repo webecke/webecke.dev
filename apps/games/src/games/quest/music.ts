@@ -99,9 +99,13 @@ export function questMusic(v: QuestView): MusicPick | null {
       return { cue: 'theme' };
     case 'round':
       return { cue: v.round === 1 ? 'theme' : home };
-    case 'intro':
     case 'faceoff':
-      return { cue: (mg && minigameCue(mg.id)) ?? home, volume: INTRO_VOLUME };
+      return { cue: 'showdown', volume: INTRO_VOLUME };
+    case 'wheel':
+      // A duel keeps its song from the face-off through the wheel.
+      return v.duel ? { cue: 'showdown', volume: INTRO_VOLUME } : { cue: home };
+    case 'intro':
+      return { cue: (mg && minigameCue(mg.id)) ?? (v.duel ? 'showdown' : home), volume: INTRO_VOLUME };
     case 'minigame': {
       const cue = mg ? minigameCue(mg.id) : null;
       return cue ? { cue } : null;

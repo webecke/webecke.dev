@@ -12,7 +12,7 @@ import { Button, Dialog, cn } from '@webecke/ui';
 import { CircleHelp, Dumbbell, X } from 'lucide-react';
 import { useState } from 'react';
 import type { MinigameId } from '../../../shared/quest/minigames/index';
-import { gameFor } from '../../../shared/quest/rules';
+import { gameFor, type Stakes } from '../../../shared/quest/rules';
 import { scoringLine } from './howto';
 
 /** Across the top of every phone while the room practices: that nothing counts, who started it, and End practice. */
@@ -47,7 +47,7 @@ export function TvPracticeBanner({ name, className }: { name: string; className?
 }
 
 /** The ?: how to play the minigame, its controls, how it scores in Quest and its tips, in a dialog. */
-export function HowToPlay({ id, sided, double, teams }: { id: MinigameId; /** Played with two sides, which has its own words. */ sided: boolean; double: boolean; teams: boolean }) {
+export function HowToPlay({ id, sided, double, teams, duel }: { id: MinigameId; /** Played with two sides, which has its own words. */ sided: boolean; double: boolean; teams: boolean; /** A duel's stakes. */ duel?: Stakes }) {
   const [open, setOpen] = useState(false);
   const game = gameFor(id, sided);
   return (
@@ -64,7 +64,7 @@ export function HowToPlay({ id, sided, double, teams }: { id: MinigameId; /** Pl
           </div>
           <div>
             <h4 className="font-semibold">Scoring in Quest</h4>
-            <p className="text-muted-foreground">{scoringLine({ double, teams }, game.sides)}</p>
+            <p className="text-muted-foreground">{scoringLine({ double, teams, duel }, game.sides)}</p>
           </div>
           {!!game.tips?.length && (
             <div>

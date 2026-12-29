@@ -45,6 +45,7 @@ export interface IntroSide {
 }
 
 export function MinigameIntro({
+  label = 'Minigame',
   name,
   how,
   controls,
@@ -54,6 +55,8 @@ export function MinigameIntro({
   sides,
   lines = [],
 }: {
+  /** What's over its name: "Minigame", or a duel and its stakes. */
+  label?: string;
   name: string;
   /** One line on how to play. */
   how: string;
@@ -87,7 +90,7 @@ export function MinigameIntro({
     <MomentFrame label={`Next minigame: ${name}`} dim>
       <div className={cn('absolute inset-0 flex flex-col items-center justify-between px-[5rem]', boxed ? 'gap-[0.8rem] pt-[2.2rem] pb-[1.6rem]' : roomy ? 'pt-[4rem] pb-[3.2rem]' : 'pt-[2.4rem] pb-[1.8rem]')}>
         <p className="quest-rise flex items-center gap-[0.8rem] rounded-full bg-white/12 px-[1.6rem] py-[0.5rem] text-[1.4rem] font-semibold tracking-[0.3em] text-[#ffd36a] uppercase ring-1 ring-white/20 backdrop-blur-sm">
-          Minigame
+          {label}
         </p>
 
         <div className="flex w-full max-w-[78rem] items-center justify-center gap-[3.5rem]">

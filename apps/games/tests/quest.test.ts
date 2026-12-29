@@ -851,10 +851,17 @@ describe('duels', () => {
     expect(apply(d, 'ann', false, { t: 'duel', piece: 1, stakes: 'box' }, ctx())).toEqual({ error: expect.stringContaining('both need a Box') });
     rolls = [0]; // the duel minigame: the first that can be one, Quick Draw
     d = send(d, 'ann', { t: 'duel', piece: 1, stakes: 'marbles' });
-    // First the face-off on the TV, then the minigame.
+    // First the face-off on the TV, then the wheel, then the intro card, then the minigame.
     expect(d.phase).toBe('faceoff');
     expect(d.mg).toMatchObject({ id: 'quickdraw', duel: { a: 0, b: 1, stakes: 'marbles' } });
     d = wait(d);
+    expect(d).toMatchObject({ phase: 'wheel', until: t + WHEEL_MS });
+    d = wait(d);
+    expect(d).toMatchObject({ phase: 'intro', until: null, ready: [] });
+    d = send(d, 'ann', { t: 'ready' });
+    d = send(d, 'cat', { t: 'ready' }); // only watching: doesn't count
+    expect(d).toMatchObject({ phase: 'intro', ready: ['ann'] });
+    d = send(d, 'ben', { t: 'ready' });
     expect(d.phase).toBe('minigame');
     expect(d.mg).toMatchObject({ id: 'quickdraw', players: ['ann', 'ben'], duel: { a: 0, b: 1, stakes: 'marbles' } });
     d = wait(d); // GO
@@ -876,6 +883,84 @@ describe('duels', () => {
     d = wait(d);
     expect(d.phase).toBe('moved');
     expect(d.events.at(-1)).toMatchObject({ t: 'duel', outcome: 'passed' });
+  });
+
+  /** Ann's duel with Ben, on its intro card. */
+  function duelIntro() {
+    const d = wait(wait(send(atDuel(), 'ann', { t: 'duel', piece: 1, stakes: 'marbles' })));
+    expect(d.phase).toBe('intro');
+    return d;
+  }
+
+  it('keeps its minigame secret till the wheel lands, and the wheel has only duel minigames', () => {
+    let d = send(atDuel(), 'ann', { t: 'duel', piece: 1, stakes: 'marbles' });
+    const pick = d.mg!.id;
+    const duel = { a: 0, b: 1, stakes: 'marbles' };
+    for (const seat of ['ann', null]) expect(view(d, looking(seat))).toMatchObject({ phase: 'faceoff', minigame: null, wheel: null, duel });
+    d = wait(d);
+    expect(view(d, looking('ann'))).toMatchObject({ phase: 'wheel', minigame: null, wheel: null, duel });
+    const { wheel } = view(d, looking(null));
+    expect(wheel!.slices[wheel!.land]!.id).toBe(pick);
+    for (const s of wheel!.slices) expect(MINIGAMES[s.id].duel, s.id).toBe(true);
+    d = wait(d);
+    expect(view(d, looking('cat'))).toMatchObject({ minigame: { id: pick, players: ['ann', 'ben'], out: [] }, duel });
+  });
+
+  it('lets the host start it, or skip it for another duel minigame', () => {
+    let d = duelIntro();
+    const was = d.mg!;
+    d = send(d, 'cat', { t: 'skip' }, true);
+    expect(d).toMatchObject({ phase: 'wheel', until: t + WHEEL_AGAIN_MS, mg: { players: ['ann', 'ben'], duel: was.duel } });
+    expect(d.mg!.id).not.toBe(was.id);
+    expect(MINIGAMES[d.mg!.id].duel).toBe(true);
+    const sat = d.sat;
+    d = send(wait(d), 'cat', { t: 'start' }, true);
+    expect(d).toMatchObject({ phase: 'minigame', mg: { players: ['ann', 'ben'] } });
+    // Watching a duel isn't sitting a minigame out.
+    expect(d.sat).toEqual(sat);
+  });
+
+  it('can be practiced, for nothing, then played', () => {
+    let d = duelIntro();
+    d = { ...d, mg: { ...d.mg!, id: 'quickdraw' } };
+    const before = d.pieces;
+    expect(apply(d, 'cat', false, { t: 'practice' }, ctx())).toEqual({ error: expect.any(String) });
+    d = wait(send(d, 'ann', { t: 'practice' })); // GO
+    for (const k of ['ben', 'ann']) d = send(d, k, { t: 'mg', m: { t: 'tap' } });
+    d = wait(d);
+    expect(d.phase).toBe('practiced');
+    d = wait(d);
+    expect(d).toMatchObject({ phase: 'intro', mg: { duel: { a: 0, b: 1 }, players: ['ann', 'ben'] } });
+    expect(d.pieces).toEqual(before);
+  });
+
+  it.each(['wheel', 'intro'])('is called off if one of the two leaves at the %s', (phase) => {
+    let d = wait(send(atDuel(), 'ann', { t: 'duel', piece: 1, stakes: 'marbles' }));
+    if (phase === 'intro') d = send(wait(d), 'ann', { t: 'ready' });
+    expect(d.phase).toBe(phase);
+    d = leave(d, 'ben', ctx());
+    expect(d).toMatchObject({ phase: 'moved', mg: null });
+    expect(d.events.at(-1)).toMatchObject({ t: 'duel', outcome: 'passed' });
+  });
+
+  it('takes a teammate for one who leaves, who says Ready for themselves', () => {
+    let d = duelIntro();
+    d = { ...d, people: { ...d.people, dan: { name: 'Dan', picture: null } }, pieces: d.pieces.map((q, i) => (i === 1 ? { ...q, players: ['ben', 'dan'], roller: 0 } : q)) };
+    d = send(d, 'ben', { t: 'ready' });
+    d = leave(d, 'ben', ctx());
+    expect(d).toMatchObject({ phase: 'intro', ready: [], mg: { players: ['ann', 'dan'] } });
+    d = send(send(d, 'ann', { t: 'ready' }), 'dan', { t: 'ready' });
+    expect(d).toMatchObject({ phase: 'minigame', mg: { players: ['ann', 'dan'] } });
+  });
+
+  it('goes to the one still here when the challenger leaves mid-duel', () => {
+    let d = duelIntro();
+    d = { ...d, mg: { ...d.mg!, id: 'quickdraw' } };
+    d = wait(send(d, 'cat', { t: 'start' }, true)); // GO
+    d = leave(d, 'ann', ctx());
+    if (d.phase === 'minigame') d = send(d, 'ben', { t: 'mg', m: { t: 'tap' } });
+    while (d.phase === 'minigame') d = wait(d);
+    expect(d.pieces[1]).toMatchObject({ marbles: 19, duels: 1 });
   });
 
   it('is turned down by a Shield, which is used up', () => {

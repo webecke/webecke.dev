@@ -6,7 +6,7 @@
  * moments/MinigameIntro.tsx), so it holds while the party is paused. No React.
  */
 import type { Minigame } from '../../../shared/quest/minigame';
-import { PAYOUT, PAYOUT_REST } from '../../../shared/quest/rules';
+import { DUEL_MARBLES, PAYOUT, PAYOUT_REST, type Stakes } from '../../../shared/quest/rules';
 import { SIDE_PAYOUT } from '../../../shared/quest/sides';
 
 export interface HowToLine {
@@ -18,8 +18,16 @@ export interface HowToLine {
 /** How long each line stays on the TV. */
 export const HOWTO_STEP_MS = 5_000;
 
-/** How places pay in Quest: the same for every minigame, doubled in the last rounds. One with two sides pays by side. */
-export function scoringLine({ double, teams }: { double: boolean; teams: boolean }, sides?: Minigame['sides']): string {
+/** What the scoring depends on. `duel`: the stakes, when it's a duel. */
+export interface ScoringOpts {
+  double: boolean;
+  teams: boolean;
+  duel?: Stakes;
+}
+
+/** How places pay in Quest: the same for every minigame, doubled in the last rounds. One with two sides pays by side, and a duel its stakes. */
+export function scoringLine({ double, teams, duel }: ScoringOpts, sides?: Minigame['sides']): string {
+  if (duel) return duel === 'box' ? 'The winner takes a Box from the loser. A tie changes nothing.' : `The winner takes up to ${DUEL_MARBLES} marbles from the loser. A tie changes nothing.`;
   if (sides) {
     const pay = SIDE_PAYOUT[sides.shape];
     const [a, b, lost] = [pay.a, pay.b, pay.lost].map((n) => (double ? n * 2 : n));
@@ -52,7 +60,7 @@ export function inParts(text: string, max = HOWTO_MAX_CHARS): string[] {
 }
 
 /** Every line, in the order the TV shows them. */
-export function howToLines(game: Pick<Minigame, 'how' | 'controls' | 'tips' | 'sides'>, opts: { double: boolean; teams: boolean }): HowToLine[] {
+export function howToLines(game: Pick<Minigame, 'how' | 'controls' | 'tips' | 'sides'>, opts: ScoringOpts): HowToLine[] {
   return [
     ...inParts(game.how).map((text) => ({ label: 'How to play', text })),
     { label: 'Controls', text: game.controls },

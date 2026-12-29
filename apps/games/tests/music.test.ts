@@ -182,8 +182,12 @@ describe('Webecke Quest’s music', () => {
   it('plays a minigame’s song quietly on its intro and a duel’s face-off, then full', () => {
     expect(questMusic(view({ phase: 'intro', mg: 'dash' }))).toEqual({ cue: 'arcade', volume: INTRO_VOLUME });
     expect(questMusic(view({ phase: 'minigame', mg: 'dash' }))).toEqual({ cue: 'arcade' });
-    expect(questMusic(view({ phase: 'faceoff', mg: 'connect4' }))).toEqual({ cue: 'showdown', volume: INTRO_VOLUME });
+    expect(questMusic(view({ phase: 'faceoff' }))).toEqual({ cue: 'showdown', volume: INTRO_VOLUME });
     expect(questMusic(view({ phase: 'minigame', mg: 'connect4' }))).toEqual({ cue: 'showdown' });
+    // The duel's song goes on through its wheel, and its intro card if the minigame has none.
+    const duel = { a: 0, b: 1, stakes: 'marbles' } as const;
+    expect(questMusic(view({ phase: 'wheel', duel }))).toEqual({ cue: 'showdown', volume: INTRO_VOLUME });
+    expect(questMusic(view({ phase: 'intro', duel, mg: 'quickdraw' }))).toEqual({ cue: 'showdown', volume: INTRO_VOLUME });
     expect(INTRO_VOLUME).toBeCloseTo(0.4);
   });
 
