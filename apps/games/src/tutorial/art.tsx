@@ -3294,7 +3294,7 @@ export const ART: Record<ArtName, () => ReactNode> = {
       <rect x="76" y="8" width="88" height="134" rx="12" fill="#0c1f33" stroke={CON_GOLD} strokeWidth="2" />
       <rect x="83" y="18" width="74" height="22" rx="3" fill="#f3e3b8" />
       <Label x={120} y={31} c="#2b1c00" size={5.5}>
-        UMBRELLAS FOR FISH
+        FISH IN THE RAIN
       </Label>
       <rect x="83" y="46" width="74" height="70" rx="3" fill={CON_PAPER} />
       <ConDoodle x={120} y={82} />
@@ -3306,17 +3306,17 @@ export const ART: Record<ArtName, () => ReactNode> = {
   'conartists-2': () => (
     <Scene bg={CON_WALL}>
       <ConPiece x={16} y={28} />
-      <ConCard x={116} y={26} text="HATS FOR WHALES" w={108} />
-      <ConCard x={116} y={56} text="A BEACH FOR TUNA" w={108} />
+      <ConCard x={116} y={26} text="SINGING FISH" w={108} />
+      <ConCard x={116} y={56} text="BAD BEACH DAY" w={108} />
       <ConCard x={116} y={86} text="…" w={108} />
       <Person x={170} y={142} c={CON_PAPER} />
     </Scene>
   ),
   'conartists-3': () => (
     <Scene bg={CON_WALL}>
-      <ConCard x={40} y={14} text="HATS FOR WHALES" w={160} />
-      <ConCard x={40} y={42} text="UMBRELLAS FOR FISH" w={160} c="#fde7b3" />
-      <ConCard x={40} y={70} text="A BEACH FOR TUNA" w={160} />
+      <ConCard x={40} y={14} text="SINGING FISH" w={160} />
+      <ConCard x={40} y={42} text="FISH IN THE RAIN" w={160} c="#fde7b3" />
+      <ConCard x={40} y={70} text="BAD BEACH DAY" w={160} />
       <Person x={80} y={138} c={CON_PAPER} />
       <Person x={120} y={138} c={CON_PAPER} />
       <Person x={160} y={138} c={CON_PAPER} />
@@ -3324,7 +3324,7 @@ export const ART: Record<ArtName, () => ReactNode> = {
   ),
   'conartists-4': () => (
     <Scene bg={CON_WALL}>
-      <ConCard x={30} y={18} text="UMBRELLAS FOR FISH" w={180} c="#f0c04f" ink="#2b1c00" />
+      <ConCard x={30} y={18} text="FISH IN THE RAIN" w={180} c="#f0c04f" ink="#2b1c00" />
       {[70, 48, 30].map((h, i) => (
         <g key={h}>
           <rect x={52 + i * 50} y={136 - h} width="36" height={h} rx="3" fill={CON_GOLD} />
