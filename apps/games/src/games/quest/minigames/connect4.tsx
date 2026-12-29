@@ -77,4 +77,4 @@ function Board({ view, you, toAct, onMove, disabled, sides }: DuelBoardProps) {
   );
 }
 
-export default speedDuelScreens({ Board, seatColors: (_, sides) => [0, 1].map((s) => SIDES[discOf(s, sides)].main) });
+export default speedDuelScreens({ Board, seatColors: (_, sides) => [0, 1].map((s) => SIDES[discOf(s, sides)].main), aspect: 1.1 });
