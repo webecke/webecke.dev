@@ -3,6 +3,7 @@
  * this app; webeckeApp() checks the gate's pass and hands over `user`.
  *
  * - /api/*: the app's API (worker/api.ts)
+ * - /q/<code>: a shared quote's page, open to anyone with the link (worker/share.ts)
  * - everything else: the built page from dist/ (the React app in src/)
  */
 import type { AppConfig } from '@webecke/sdk';
@@ -10,6 +11,7 @@ import { webeckeApp } from '@webecke/sdk/worker';
 import appJson from '../app.json';
 import { handleApi } from './api';
 import type { Env } from './env';
+import { handleShared } from './share';
 
 /**
  * Where pages may load things from. Widen it when the app needs another source (and
@@ -31,9 +33,11 @@ export default webeckeApp<Env>({
   app: appJson as AppConfig,
   async fetch(request, env, { user }) {
     const url = new URL(request.url);
-    const res = url.pathname.startsWith('/api/') ? await handleApi(request, env, user) : await env.ASSETS.fetch(request);
+    // "/q" too: it's as public as "/q/…", and must not fall through to the app's page.
+    const shared = url.pathname === '/q' || url.pathname.startsWith('/q/');
+    const res = shared ? await handleShared(request, env) : url.pathname.startsWith('/api/') ? await handleApi(request, env, user) : await env.ASSETS.fetch(request);
     const out = new Response(res.body, res);
-    out.headers.set('content-security-policy', CSP);
+    if (!shared) out.headers.set('content-security-policy', CSP); // a shared quote's page sets its own, stricter one
     out.headers.set('x-content-type-options', 'nosniff');
     out.headers.set('referrer-policy', 'same-origin');
     return out;

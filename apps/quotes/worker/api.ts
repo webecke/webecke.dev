@@ -6,6 +6,8 @@
  *   POST   /api/quotes            QuoteInput → Board & { id }
  *   PUT    /api/quotes/:id        QuoteInput; only whoever pinned it
  *   DELETE /api/quotes/:id        only whoever pinned it
+ *   POST   /api/quotes/:id/share  → Board & { code }: its public link, made if it has none
+ *   DELETE /api/quotes/:id/share  turns the link off; only whoever pinned the quote
  *   PATCH  /api/people/:id        { name }: rename
  *   POST   /api/people/:id/link   { userId }: they have an account; their quotes move to it
  *   DELETE /api/people/:id        only with no quotes
@@ -28,6 +30,7 @@ import {
   type Speaker,
 } from '../shared/quotes';
 import type { Env } from './env';
+import { newCode } from './share';
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -38,7 +41,7 @@ const fail = (status: number, error: string) => json({ error }, status);
 
 const isId = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 128 && !/[\s,]/.test(v);
 
-type QuoteRow = { id: string; quote: string; saidBy: string; color: string; saidOn: string | null; createdBy: string; createdAt: string };
+type QuoteRow = { id: string; quote: string; saidBy: string; color: string; saidOn: string | null; createdBy: string; createdAt: string; shared: number };
 type PersonRow = { id: string; userId: string | null; name: string | null; addedBy: string };
 
 const mayManage = (person: PersonRow, user: WebeckeUser) => person.userId === null && (person.addedBy === user.id || user.role === 'admin');
@@ -46,7 +49,8 @@ const mayManage = (person: PersonRow, user: WebeckeUser) => person.userId === nu
 async function board(db: D1Database, user: WebeckeUser): Promise<Board> {
   const [quotes, parts, people] = await db.batch<any>([
     db.prepare(
-      `select id, quote, said_by as saidBy, color, said_on as saidOn, created_by as createdBy, created_at as createdAt
+      `select id, quote, said_by as saidBy, color, said_on as saidOn, created_by as createdBy, created_at as createdAt,
+         exists (select 1 from share_links where quote_id = quotes.id) as shared
        from quotes order by created_at desc, id desc limit 2000`,
     ),
     db.prepare('select quote_id as quoteId, text, person_id as personId from quote_parts order by position'),
@@ -66,6 +70,7 @@ async function board(db: D1Database, user: WebeckeUser): Promise<Board> {
         saidOn: row.saidOn,
         createdAt: row.createdAt,
         mine: row.createdBy === user.id,
+        shared: row.shared === 1,
       })),
     people: (people!.results as PersonRow[]).map((row) => ({
       id: row.id,
@@ -184,6 +189,26 @@ export async function handleApi(request: Request, env: Env, user: WebeckeUser | 
       ...addParts(db, id, input.parts, user, new Date().toISOString()),
     ]);
     return saved ? json(await board(db, user)) : fail(409, STALE);
+  }
+
+  const share = pathname.match(/^\/api\/quotes\/([^/]+)\/share$/);
+  if (share && method === 'POST') {
+    const id = share[1]!;
+    // One link per quote: whoever shares it next, or at the same moment, gets the same one.
+    await db
+      .prepare('insert or ignore into share_links (code, quote_id, shared_by, created_at) select ?, id, ?, ? from quotes where id = ?')
+      .bind(newCode(), user.id, new Date().toISOString(), id)
+      .run();
+    const link = await db.prepare('select code from share_links where quote_id = ?').bind(id).first<{ code: string }>();
+    return link ? json({ code: link.code, ...(await board(db, user)) }) : fail(404, 'That quote is gone.');
+  }
+  if (share && method === 'DELETE') {
+    const id = share[1]!;
+    const row = await db.prepare('select created_by as createdBy from quotes where id = ?').bind(id).first<{ createdBy: string }>();
+    if (!row) return fail(404, 'That quote is gone.');
+    if (row.createdBy !== user.id) return fail(403, 'Only whoever pinned the quote can turn its link off.');
+    await db.prepare('delete from share_links where quote_id = ?').bind(id).run();
+    return json(await board(db, user));
   }
 
   const onePerson = pathname.match(/^\/api\/people\/([^/]+)(\/link)?$/);

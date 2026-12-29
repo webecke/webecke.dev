@@ -34,6 +34,8 @@ export interface Quote {
   createdAt: string;
   /** You pinned it, so you can edit and remove it. */
   mine: boolean;
+  /** It has a public link, so anyone with that can see it. */
+  shared: boolean;
 }
 
 /** Someone on the shared list: an account (`userId`) or just a `name`, never both. */

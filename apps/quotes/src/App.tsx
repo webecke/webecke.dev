@@ -7,7 +7,7 @@
  */
 import { useUser } from '@webecke/sdk/react';
 import { Alert, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Container, Dialog } from '@webecke/ui';
-import { LoaderCircle, Pencil, StickyNote, Trash2 } from 'lucide-react';
+import { LoaderCircle, Pencil, Share, StickyNote, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import appJson from '../app.json';
 import type { Board, Quote, QuoteInput, QuotePart } from '../shared/quotes';
@@ -16,8 +16,10 @@ import { Header } from './components/Header';
 import { PeopleDialog } from './components/PeopleDialog';
 import { PeopleFilter } from './components/PeopleFilter';
 import { QuoteForm } from './components/QuoteForm';
+import { ShareDialog } from './components/ShareDialog';
 import { quoteDate } from './dates';
 import { useNamedPeople } from './people';
+import { shareMessage } from './share';
 
 /** A small, stable tilt from the quote id, between -2° and +2°. */
 export function noteTilt(id: string): number {
@@ -46,6 +48,7 @@ export function App() {
   const [editing, setEditing] = useState<Quote | null>(null);
   const [managing, setManaging] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
+  const [sharing, setSharing] = useState<{ id: string; code: string | null; error: string | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const people = useNamedPeople(board?.people ?? NO_PEOPLE);
   const byId = new Map(people.map((p) => [p.id, p]));
@@ -88,11 +91,30 @@ export function App() {
     }
   }
 
+  async function share(id: string) {
+    setSharing({ id, code: null, error: null });
+    // Only if that quote's dialog is still the one open.
+    const update = (result: { code: string | null; error: string | null }) => setSharing((now) => (now?.id === id ? { id, ...result } : now));
+    try {
+      const { code, ...next } = await api<Board & { code: string }>(`/api/quotes/${id}/share`, { method: 'POST' });
+      setBoard(next);
+      update({ code, error: null });
+    } catch (err) {
+      update({ code: null, error: (err as Error).message });
+    }
+  }
+
+  async function turnOffLink(id: string) {
+    await change('DELETE', `/api/quotes/${id}/share`);
+    setSharing(null);
+  }
+
   const waiting = loading || (user && board === null && !error);
   // Someone picked in the filter may have lost their last quote, or been linked, since.
   const selected = new Set([...filter].filter((id) => byId.get(id)?.quotes));
   const shown = board?.quotes.filter((q) => selected.size === 0 || q.parts.some((p) => p.person && selected.has(p.person))) ?? [];
   const whoSaid = (part: QuotePart) => part.saidBy ?? byId.get(part.person!)?.label ?? 'Someone';
+  const sharedQuote = board?.quotes.find((q) => q.id === sharing?.id);
 
   return (
     <div className="quote-page flex min-h-svh flex-col">
@@ -152,7 +174,15 @@ export function App() {
                           </div>
                         ))}
                       </div>
-                      <p className="sticky-date">{quoteDate(item)}</p>
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="sticky-date">
+                          {quoteDate(item)}
+                          {item.shared && ' · Has a public link'}
+                        </p>
+                        <Button type="button" variant="ghost" size="icon" className="-mr-2 -mb-2 shrink-0 text-[#2a2118] hover:bg-black/10 hover:text-[#2a2118]" aria-label="Share quote" disabled={removing === item.id} onClick={() => share(item.id)}>
+                          <Share />
+                        </Button>
+                      </div>
                     </article>
                   </li>
                 ))}
@@ -165,6 +195,13 @@ export function App() {
       <Dialog open={editing !== null} onClose={() => setEditing(null)} title="Edit quote">
         {editing && <QuoteForm key={editing.id} people={people} editing={editing} onSave={edit} />}
       </Dialog>
+      <ShareDialog
+        open={sharing !== null}
+        onClose={() => setSharing(null)}
+        message={sharing?.code && sharedQuote ? shareMessage(sharedQuote.parts.map((p) => ({ text: p.text, name: whoSaid(p) })), sharing.code, location.origin) : null}
+        error={sharing?.error ?? null}
+        onTurnOff={sharedQuote?.mine ? () => turnOffLink(sharedQuote.id) : undefined}
+      />
       <PeopleDialog
         open={managing}
         onClose={() => setManaging(false)}

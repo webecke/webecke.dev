@@ -27,6 +27,7 @@ on first run). Set it to `anonymous` to see the app signed out.
 | `src/styles.css` | Tailwind, the shared look, and **this app's colors** |
 | `worker/index.ts` | The Worker: `webeckeApp()` hands you `user`; sets security headers |
 | `worker/api.ts` | The API under `/api/*` |
+| `worker/share.ts` | A shared quote's public page, `/q/<code>` |
 | `shared/` | Types and limits used by both the page and the Worker |
 | `migrations/` | The database schema: `0001_….sql`, then `0002_….sql`, and so on |
 | `tests/` | Tests for the Worker (Vitest) |
@@ -46,6 +47,16 @@ on first run). Set it to `anonymous` to see the app signed out.
   (only with no quotes).
 - `quotes.said_on` is the day it was said, or null if unknown; then the note shows
   when it was pinned. `quotes.quote` and `quotes.said_by` are from before parts: see migration 0002.
+
+## Sharing a quote
+
+- **Share** on a note makes its link, `/q/<code>` (`share_links`), and offers the words,
+  the names and the link to send or copy. Anyone in the family can share any quote.
+- `/q/` is in `publicPaths`: anyone with the link sees that one quote, signed in or not.
+  Never show anything else there. Names of people with accounts are left out, because
+  they aren't stored and signed-out visitors can't look them up; typed-in names show.
+- Whoever pinned the quote can turn its link off. That, or removing the quote, kills the
+  link for good; sharing again makes a new one. Editing the quote changes its page.
 
 ## Phones first, good on desktop too
 
