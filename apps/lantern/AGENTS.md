@@ -17,6 +17,8 @@ work on each week. **The rule behind everything: the app never says you're behin
   ("6 weeks touched this theme"), and weeks away aren't shown as gaps.
 - A **theme** is for a year, a quarter or a month. Every level is optional, with one open
   theme per period. They nest by the calendar, so there's no parent to pick.
+- The front page leads with the **year's theme** (or the longest one in play), then the
+  shorter themes and this week's focuses, with a way to all the themes.
 - A **week** (Monday to Sunday) exists only if the person opened it. It has one main focus
   with a when and where, and up to two extras. Nothing carries over by itself.
 - A week finds its themes by date (`themesOfWeek` in `shared/calendar.ts`); nothing is
