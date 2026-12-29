@@ -308,7 +308,7 @@ After the last round, the most Boxes wins, then the most marbles; a tie in both 
 the win. The TV says the winner "won all the marbles". The room counts Quest's winners
 like any game's: in teams, everyone on the winning team.
 
-**Bonus Boxes**, a host setting, off unless the host turns it on: before the winner, three
+**Bonus Boxes**, a host setting, on unless the host turns it off: before the winner, three
 awards, each worth a Box: the most minigames won, the most marbles found on the map, and
 the most duels won.
 
