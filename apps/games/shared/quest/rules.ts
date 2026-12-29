@@ -50,7 +50,7 @@ export const START_MARBLES = 8;
 export const THORNS = 3;
 /** Duel stakes in marbles: up to this many go from the loser to the winner. */
 export const DUEL_MARBLES = 10;
-/** How long the TV shows a duel's face-off before it starts (ms). */
+/** How long the TV shows a duel's face-off before the wheel spins for its minigame (ms). */
 export const FACEOFF_MS = 4200;
 export const MAX_PIECES = 8;
 export const SHOP_PRICES: Record<PowerUpId, number> = { double: 5, steady: 4, gamble: 4, extra: 6, shield: 5 };
@@ -1134,29 +1134,44 @@ function challenge(d: QuestData, other: number, stakes: Stakes, ctx: ActivityCtx
     d = setPiece(d, other, { items: o.items.filter((_, i) => i !== shield) });
     return { data: moved(addEvent(d, me, { t: 'duel', other, stakes, outcome: 'shield', amount: 0 }), ctx) };
   }
-  // The face-off: the TV shows who's fighting for what, then the duel's minigame starts.
-  const game = duelGame(ctx);
+  // The face-off: the TV shows who's fighting for what, then its wheel spins to the duel's minigame.
+  const game = duelGame(ctx)!;
   d = caughtUp(d, nowOf(ctx));
   return { data: { ...d, phase: 'faceoff', until: d.showUntil + FACEOFF_MS, mg: { id: game, data: null, players: [], duel: { a: me, b: other, stakes } } } };
 }
 
-/** The face-off is over: the two goats' rollers play the duel's minigame (or it's off, if one has nobody left). */
-function startDuel(d: QuestData, ctx: ActivityCtx): QuestData {
-  const mg = d.mg!;
-  const { a, b, stakes } = mg.duel!;
-  const players = [rollerOf(d.pieces[a]!), rollerOf(d.pieces[b]!)];
-  if (!players[0] || !players[1]) return moved(addEvent({ ...d, mg: null }, a, { t: 'duel', other: b, stakes, outcome: 'passed', amount: 0 }), ctx);
-  const keys = players as string[];
-  const data = MINIGAMES[mg.id].start(
-    keys.map((k) => ({ key: k, ...d.people[k]! })),
-    ctx,
-  );
-  return { ...d, phase: 'minigame', until: null, mg: { ...mg, data, players: keys } };
+/**
+ * The face-off is over, or the host skipped its minigame (`not`, for another one): the wheel
+ * spins to the duel's minigame, then its intro card, as for a round's. It's off if either
+ * goat has nobody left.
+ */
+function duelWheel(d: QuestData, ctx: ActivityCtx, not?: MinigameId): QuestData {
+  d = duelLineup(d, ctx);
+  const mg = d.mg;
+  if (!mg) return d;
+  const id = not ? (duelGame(ctx, not) ?? mg.id) : mg.id;
+  return toWheel(d, { ...mg, id, data: null }, DUEL_GAMES, !!not, ctx);
 }
 
-function duelGame(ctx: ActivityCtx): MinigameId {
-  const ids = MINIGAME_IDS.filter((id) => MINIGAMES[id].duel);
-  return ids[Math.floor(ctx.rand() * ids.length)]!;
+/**
+ * A duel's two: each goat's roller. Whoever's in it stays; if they've left, their goat's
+ * roller now takes over, and with nobody left on it the duel is off and the turn's over.
+ */
+function duelLineup(d: QuestData, ctx: ActivityCtx): QuestData {
+  const mg = d.mg!;
+  const { a, b, stakes } = mg.duel!;
+  const [ka, kb] = [a, b].map((i) => mg.players.find((k) => pieceOf(d, k) === i) ?? rollerOf(d.pieces[i]!));
+  if (!ka || !kb) return moved(addEvent({ ...d, mg: null, wheel: null, ready: [], practice: null }, a, { t: 'duel', other: b, stakes, outcome: 'passed', amount: 0 }), ctx);
+  return { ...d, mg: { ...mg, players: [ka, kb] } };
+}
+
+/** The minigames a duel can be. */
+const DUEL_GAMES = MINIGAME_IDS.filter((id) => MINIGAMES[id].duel);
+
+/** One of them at random, other than `not`. */
+function duelGame(ctx: ActivityCtx, not?: MinigameId): MinigameId | undefined {
+  const ids = DUEL_GAMES.filter((id) => id !== not);
+  return ids[Math.floor(ctx.rand() * ids.length)];
 }
 
 // ---------- Minigames ----------
@@ -1195,11 +1210,12 @@ export function lineup(d: QuestData, rand: () => number): string[] {
 /**
  * The round's minigame's lineup, kept if it's still even (someone may have left), else picked
  * again. With two sides, one that's lost too many people to play goes to a free-for-all: the
- * wheel spins again.
+ * wheel spins again. A duel's two are kept up the same way, and it's off if a goat has nobody left.
  */
 function relineup(d: QuestData, ctx: ActivityCtx): QuestData {
   const mg = d.mg;
-  if (!mg || mg.duel) return d;
+  if (!mg) return d;
+  if (mg.duel) return duelLineup(d, ctx);
   const keep = mg.players.filter((k) => pieceOf(d, k) >= 0);
   const players = evenLineup(d, keep) ? keep : lineup(d, ctx.rand);
   if (!mg.sides) return { ...d, mg: { ...mg, players } };
@@ -1340,15 +1356,17 @@ function startMinigame(d: QuestData, ctx: ActivityCtx): QuestData {
     return { ...d, phase: 'minigame', until: null, wheel: null, practice: null, mg: { ...mg, data } };
   }
   d = relineup(d, ctx);
-  // Its sides fell through (someone left): the wheel is spinning for another.
-  if (d.phase === 'wheel') return d;
+  // Its sides fell through (someone left): the wheel is spinning for another. Or a duel is off.
+  if (d.phase !== 'intro') return d;
   const mg = d.mg!;
   const players = mg.players;
-  // Who sits this one out, counted so it goes round fairly.
-  const out = everyone(d).filter((k) => !players.includes(k));
-  const sat = { ...(d.sat ?? {}) };
-  for (const k of out) sat[k] = (sat[k] ?? 0) + 1;
-  d = { ...d, sat, satLast: out };
+  if (!mg.duel) {
+    // Who sits this one out, counted so it goes round fairly (watching a duel isn't sitting out).
+    const out = everyone(d).filter((k) => !players.includes(k));
+    const sat = { ...(d.sat ?? {}) };
+    for (const k of out) sat[k] = (sat[k] ?? 0) + 1;
+    d = { ...d, sat, satLast: out };
+  }
   const data = runningGame(mg).start(
     players.map((k) => ({ key: k, ...d.people[k]! })),
     ctx,
@@ -1370,9 +1388,10 @@ function checkMinigame(d: QuestData, ctx: ActivityCtx): QuestData {
 
 function endDuel(d: QuestData, result: Result, ctx: ActivityCtx): QuestData {
   const { a, b, stakes } = d.mg!.duel!;
-  const [ka, kb] = d.mg!.players as [string, string];
   const first = placesOf(result, d.mg!.players)[0] ?? [];
-  const winner = first.length === 1 ? (first[0] === ka ? a : first[0] === kb ? b : null) : null;
+  // By the winner's piece: `players` has only one left if the other has gone.
+  const won = first.length === 1 ? pieceOf(d, first[0]!) : -1;
+  const winner = won === a || won === b ? won : null;
   d = { ...d, mg: null };
   if (winner === null) return moved(addEvent(d, a, { t: 'duel', other: b, stakes, outcome: 'tie', amount: 0 }), ctx);
   const loser = winner === a ? b : a;
@@ -1737,8 +1756,8 @@ export function apply(d: QuestData, seat: string, host: boolean, msg: QuestMessa
     if (mine < 0 || d.ready.includes(seat)) return { data: d };
     if (d.practice) return { error: PRACTICING };
     if (d.phase !== 'intro') return { data: d };
-    // The Library's duel: only its two say Ready.
-    if (isLibrary(d) && !d.mg?.players.includes(seat)) return { data: d };
+    // A duel, here or in The Library: only its two say Ready.
+    if ((isLibrary(d) || d.mg?.duel) && !d.mg?.players.includes(seat)) return { data: d };
     const next = { ...d, ready: [...d.ready, seat] };
     return { data: allReady(next) ? startMinigame(next, ctx) : next };
   }
@@ -1753,7 +1772,7 @@ export function apply(d: QuestData, seat: string, host: boolean, msg: QuestMessa
     if (!host) return { error: 'Only the host can skip a minigame.' };
     if (d.practice) return { error: PRACTICING };
     if (d.phase !== 'intro') return { error: 'There’s no minigame to skip.' };
-    return { data: pickMinigame(d, ctx, d.mg!.id) };
+    return { data: d.mg!.duel ? duelWheel(d, ctx, d.mg!.id) : pickMinigame(d, ctx, d.mg!.id) };
   }
   const t = d.turn;
   if (!t || mine !== t.piece) return { error: 'It’s not your turn.' };
@@ -1848,7 +1867,7 @@ export function timeout(d: QuestData, ctx: ActivityCtx): QuestData | null {
       // starts when everyone playing is ready, or when the host taps Start.
       return { ...d, phase: 'intro', until: null };
     case 'faceoff':
-      return startDuel(d, ctx);
+      return duelWheel(d, ctx);
     case 'payout':
       return afterPayout(d, ctx);
     case 'practiced':
@@ -1985,6 +2004,8 @@ export interface QuestView {
   events: QuestEvent[];
   /** ms until this phase ends by itself, or null. */
   endsIn: number | null;
+  /** The duel that's on, from its face-off (when `minigame` is still secret) to its end: its two pieces and the stakes. */
+  duel: Running['duel'];
   minigame: {
     id: MinigameId;
     name: string;
@@ -1993,7 +2014,6 @@ export interface QuestView {
     players: string[];
     /** Who sits a round's minigame out (uneven teams): everyone on a team who isn't playing it. */
     out: string[];
-    duel: Running['duel'];
     /** Its two sides, with what each is called and does; null in any other. */
     sides: (Sides & { roles: { a: SideRole; b: SideRole } }) | null;
     ready: string[];
@@ -2038,9 +2058,9 @@ export function view(d: QuestData, looking: Looking): QuestView {
     const before = all.slice(0, i).reduce((n, t) => n + t.length, 0);
     for (const p of tie) place.set(p, before + 1);
   });
-  // While the wheel spins nobody is told the pick: TVs get the wheel, which lands on it.
+  // While the wheel spins nobody is told the pick: TVs get the wheel, which lands on it. Nor in the face-off before a duel's.
   const spinning = d.phase === 'wheel';
-  const mg = spinning ? null : d.mg;
+  const mg = spinning || d.phase === 'faceoff' ? null : d.mg;
   const game = mg ? runningGame(mg) : null;
   const until = deadline(d);
   const w = spinning && looking.tv ? d.wheel : null;
@@ -2075,6 +2095,7 @@ export function view(d: QuestData, looking: Looking): QuestView {
     box: d.box,
     events: d.events,
     endsIn: until === null ? null : Math.max(0, until - looking.now),
+    duel: d.mg?.duel ?? null,
     minigame:
       mg && game
         ? {
@@ -2084,7 +2105,6 @@ export function view(d: QuestData, looking: Looking): QuestView {
             controls: game.controls,
             players: mg.players,
             out: mg.duel ? [] : everyone(d).filter((k) => !mg.players.includes(k)),
-            duel: mg.duel,
             sides: mg.sides && game.sides ? { ...mg.sides, roles: { a: game.sides.a, b: game.sides.b } } : null,
             ready: d.ready,
             practice: d.practice ?? null,

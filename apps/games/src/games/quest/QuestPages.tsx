@@ -144,6 +144,12 @@ export function pieceName(p: PieceView | undefined, i: number, you?: number | nu
 /** "Ann", "Ann and Ben", "Ann, Ben and Cat". */
 const andList = (xs: string[]) => (xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
 
+/** Who's in the duel that's on, and what for: "You against Ben, for up to 10 marbles." */
+function duelLine(v: QuestView): string {
+  const { a, b, stakes } = v.duel!;
+  return `${pieceName(v.pieces[a], a, v.you)} against ${pieceName(v.pieces[b], b, v.you)}, for ${stakes === 'box' ? 'a Box' : `up to ${DUEL_MARBLES} marbles`}.`;
+}
+
 /** For someone sitting the round's minigame out (uneven teams): who on their team to cheer on. */
 export function sitOutLine(v: QuestView, you: string | null): string | null {
   const mg = v.minigame;
@@ -1070,17 +1076,13 @@ export function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; roo
         </Panel>
       );
     case 'faceoff': {
-      const duel = v.minigame?.duel;
+      const duel = v.duel;
       if (!duel) return null;
-      // The duel's screens come now, so they're here when it starts.
-      void loadMinigame(v.minigame!.id).catch(() => {});
       const mine = room.you !== null && [duel.a, duel.b].some((i) => v.pieces[i]?.players.some((q) => q.key === room.you));
       return (
         <Panel title="A duel!" icon={<Swords className="text-primary size-5" />}>
-          <p>
-            {pieceName(v.pieces[duel.a], duel.a, v.you)} against {pieceName(v.pieces[duel.b], duel.b, v.you)}, for {duel.stakes === 'box' ? 'a Box' : `up to ${DUEL_MARBLES} marbles`}.
-          </p>
-          <p className="text-muted-foreground">{mine ? 'Get ready: it starts in a moment.' : 'Watch the TV.'}</p>
+          <p>{duelLine(v)}</p>
+          <p className="text-muted-foreground">{mine ? 'Get ready: the wheel picks your minigame next.' : 'Watch the TV.'}</p>
         </Panel>
       );
     }
@@ -1090,7 +1092,7 @@ export function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; roo
       // The pick stays secret until the TV's wheel lands on it.
       return (
         <Panel title="Spinning the wheel…" icon={<PartyPopper className="text-primary size-5" />}>
-          <p className="text-muted-foreground">Watch the TV: the wheel picks this round’s minigame.</p>
+          <p className="text-muted-foreground">Watch the TV: the wheel picks {v.duel ? 'the duel’s' : 'this round’s'} minigame.</p>
         </Panel>
       );
     case 'intro': {
@@ -1125,7 +1127,7 @@ export function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; roo
           {mg.ready.length} of {mg.players.length} ready{host && ' · start when you like'}
         </>
       );
-      const help = <HowToPlay id={mg.id} sided={!!mg.sides} double={v.double} teams={v.settings.teams !== 'solo'} />;
+      const help = <HowToPlay id={mg.id} sided={!!mg.sides} double={v.double} teams={v.settings.teams !== 'solo'} duel={v.duel?.stakes} />;
       const takeHost = room.canTakeHost && (
         // The host's phone has been away a while: someone else can take over and start it.
         <Button variant="outline" onClick={() => send({ t: 'take-host' })} disabled={disabled} className="self-start">
@@ -1134,6 +1136,7 @@ export function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; roo
       );
       return (
         <Panel title={`Next: ${mg.name}`} icon={<Icon className="text-primary size-5" />} action={help}>
+          {v.duel && <p className="bg-muted rounded-lg px-3 py-2 font-medium">{duelLine(v)}</p>}
           {out && <p className="bg-muted rounded-lg px-3 py-2 font-medium">{out}</p>}
           {mg.sides ? <SidesCard v={v} you={room.you} /> : <p>{mg.how}</p>}
           <p className="text-muted-foreground text-sm">{mg.controls}</p>
@@ -1158,7 +1161,7 @@ export function PhaseCard({ v, room, send, disabled, host }: { v: QuestView; roo
     case 'minigame':
       return (
         <Panel title={v.minigame?.name}>
-          <p className="text-muted-foreground">{v.minigame?.duel ? 'A duel is on. Watch the TV.' : (sitOutLine(v, room.you) ?? 'Watch the TV.')}</p>
+          <p className="text-muted-foreground">{v.duel ? 'A duel is on. Watch the TV.' : (sitOutLine(v, room.you) ?? 'Watch the TV.')}</p>
         </Panel>
       );
     case 'practiced':
@@ -1937,16 +1940,14 @@ export function QuestTv({ view, room, connected, corner, send, stream }: { view:
     );
 
   if (v.library) return <LibraryTv v={v} connected={connected} corner={corner} run={run} stream={stream} sound={sound} full={full} />;
-  // A duel's screens come during the face-off, so they're here when it starts.
-  if (v.phase === 'faceoff' && mg) void loadMinigame(mg.id).catch(() => {});
   // The big moments fill the whole TV; the minigame itself sits beside the standings.
   let moment: ReactNode = null;
   let over: ReactNode = null;
   if (v.phase === 'round') moment = <RoundCard key={`round-${v.round}`} round={v.round} rounds={v.rounds} double={v.double} />;
   else if (v.phase === 'sides' && v.split) moment = <TakingSides key={`sides-${v.round}`} split={v.split} who={v.pieces.map((_, i) => who(i))} endsIn={v.endsIn} />;
   else if (v.phase === 'wheel' && v.wheel) moment = <MomentWheel key={`wheel-${v.round}-${v.wheel.slices.map((s) => s.id).join()}-${v.wheel.land}`} wheel={v.wheel} />;
-  else if (v.phase === 'faceoff' && mg?.duel)
-    moment = <DuelCard key={`duel-${v.round}-${v.turnAt}`} a={who(mg.duel.a)} b={who(mg.duel.b)} stakes={mg.duel.stakes} />;
+  else if (v.phase === 'faceoff' && v.duel)
+    moment = <DuelCard key={`duel-${v.round}-${v.turnAt}`} a={who(v.duel.a)} b={who(v.duel.b)} stakes={v.duel.stakes} />;
   else if (v.phase === 'intro' && mg) {
     const Icon = minigameIcon(mg.id);
     void loadMinigame(mg.id).catch(() => {});
@@ -1961,7 +1962,8 @@ export function QuestTv({ view, room, connected, corner, send, stream }: { view:
           const i = pieceOfKey(k);
           return { name: people[k]?.name ?? '', picture: people[k]?.picture ?? null, color: i >= 0 ? colorOf(v.pieces[i]) : undefined, ready: mg.ready.includes(k) };
         })}
-        lines={howToLines(gameFor(mg.id, !!mg.sides), { double: v.double, teams: v.settings.teams !== 'solo' })}
+        lines={howToLines(gameFor(mg.id, !!mg.sides), { double: v.double, teams: v.settings.teams !== 'solo', duel: v.duel?.stakes })}
+        label={v.duel ? `Duel · for ${v.duel.stakes === 'box' ? 'a Box' : `${DUEL_MARBLES} marbles`}` : undefined}
         sides={introSides(v)}
         teams={
           mg.out.length
@@ -1980,14 +1982,14 @@ export function QuestTv({ view, room, connected, corner, send, stream }: { view:
   } else if (v.phase === 'minigame' && mg) {
     over = (
       <div className="quest-card absolute inset-0 overflow-hidden rounded-[2rem] bg-slate-950/92 text-white">
-        {mg.duel && (
+        {v.duel && (
           <div className="absolute inset-x-0 top-4 z-10 flex items-center justify-center gap-6 text-4xl font-bold">
-            <DuelFace v={v} piece={mg.duel.a} keys={mg.players} />
-            <span className="font-heading">{pieceName(v.pieces[mg.duel.a], mg.duel.a)}</span>
+            <DuelFace v={v} piece={v.duel.a} keys={mg.players} />
+            <span className="font-heading">{pieceName(v.pieces[v.duel.a], v.duel.a)}</span>
             <Swords className="text-(--brand-accent) size-12" />
-            <span className="font-heading">{pieceName(v.pieces[mg.duel.b], mg.duel.b)}</span>
-            <DuelFace v={v} piece={mg.duel.b} keys={mg.players} />
-            <span className="text-2xl opacity-80">for {mg.duel.stakes === 'box' ? 'a Box' : `${DUEL_MARBLES} marbles`}</span>
+            <span className="font-heading">{pieceName(v.pieces[v.duel.b], v.duel.b)}</span>
+            <DuelFace v={v} piece={v.duel.b} keys={mg.players} />
+            {!mg.practice && <span className="text-2xl opacity-80">for {v.duel.stakes === 'box' ? 'a Box' : `${DUEL_MARBLES} marbles`}</span>}
           </div>
         )}
         <MinigameTv id={mg.id} view={mg.view} people={people} players={mg.players} you={null} send={() => {}} run={run} stream={stream} disabled colors={Object.fromEntries(mg.players.map((k) => [k, colorOf(v.pieces[pieceOfKey(k)])]))} />

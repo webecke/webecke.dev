@@ -955,7 +955,9 @@ then marbles: they "won all the marbles".
   pockets filling as they buy. Landing on a duel puts **Duel!** on the TV at once (`TvDuelPick`),
   with everyone who could be picked and what each has to lose. **Duels**: landing on one
   picks a rival, for up to 10 marbles or a Box if both have one; the TV shows a face-off
-  (`FACEOFF_MS`; the duel minigame's screens download meanwhile), then the two play a duel minigame. **Bonus Boxes** (an option) go to the
+  (`FACEOFF_MS`), then the wheel spins to a duel minigame (`duelWheel`) and its intro card waits
+  for the two to be ready, as for a round's (Start, Practice and A different minigame too). The
+  view's `duel` has the two pieces and the stakes throughout. **Bonus Boxes** (an option) go to the
   minigame star, the marble finder and the duelist at the end.
 - **Minigames** (`shared/quest/minigames/`): each is a `Minigame` (`minigame.ts`: its rules
   as plain functions, like an activity's, and its places). Quest's own are **Quick Draw**

@@ -83,6 +83,8 @@ describe('how to play', () => {
 
   it('holds the box on its line while the party is paused', () => {
     vi.useFakeTimers({ toFake: ['Date', 'performance'] });
+    expect(scoringLine({ double: true, teams: true, duel: 'marbles' })).toContain('up to 10 marbles');
+    expect(scoringLine({ double: true, teams: true, duel: 'box' })).toContain('a Box');
     const lines = howToLines(MINIGAMES.tiles, { double: false, teams: false });
     const since = screenNow();
     vi.advanceTimersByTime(6_000);
