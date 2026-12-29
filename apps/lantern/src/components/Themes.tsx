@@ -1,7 +1,7 @@
 /** Every theme, nested by the calendar, with the weeks that belong to each: the story so far. */
 import { Alert, Badge, Button, Container, Dialog, Label, Textarea } from '@webecke/ui';
 import { LoaderCircle, Pencil, Plus } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { addDays, moved, periodLabel, periodRange, themesOfWeek, weekLabel, weeksTouched } from '../../shared/calendar';
 import { LEVELS, MAX, type Focus, type Journal, type Theme, type Week } from '../../shared/types';
 import { useSave, type Change } from '../journal';
@@ -23,11 +23,15 @@ function parentOf(t: Theme, themes: Theme[]): Theme | undefined {
 
 const LEVEL_SIZE = { year: 'text-3xl', quarter: 'text-2xl', month: 'text-xl' } as const;
 
-export function ThemesPage({ journal, today, change }: { journal: Journal; today: string; change: Change }) {
+export function ThemesPage({ at, journal, today, change }: { /** A theme's id, to open the page there. */ at?: string; journal: Journal; today: string; change: Change }) {
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Theme | null>(null);
   const [finishing, setFinishing] = useState<Theme | null>(null);
   const { themes, focuses } = journal;
+
+  useEffect(() => {
+    if (at) document.getElementById(`theme-${at}`)?.scrollIntoView();
+  }, [at]);
 
   // Weeks with something to tell. The others aren't gaps, so they aren't shown.
   const told = journal.weeks.filter((w) => w.win || w.note || focuses.some((f) => f.weekStart === w.start && moved(f)));
@@ -42,7 +46,7 @@ export function ThemesPage({ journal, today, change }: { journal: Journal; today
   const years = [...new Set([...roots.map((t) => t.period.slice(0, 4)), ...loose.map(yearOf)])].sort().reverse();
 
   const block = (t: Theme) => (
-    <section key={t.id} className="flex flex-col gap-4">
+    <section key={t.id} id={`theme-${t.id}`} className="flex scroll-mt-36 sm:scroll-mt-24 flex-col gap-4">
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <p className="text-muted-foreground flex flex-wrap items-center gap-2 text-sm">

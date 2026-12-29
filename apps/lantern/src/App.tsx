@@ -20,9 +20,12 @@ export function App() {
   const [page, setPage] = useState<Page>('week');
   const [checkingIn, setCheckingIn] = useState<string | null>(null);
 
+  /** The theme to open Themes at, when they tapped one. */
+  const [themeAt, setThemeAt] = useState<string>();
   const [reading, setReading] = useState(false);
 
-  const go = (p: Page) => {
+  const go = (p: Page, theme?: string) => {
+    setThemeAt(theme);
     setCheckingIn(null);
     setReading(false);
     setPage(p);
@@ -36,7 +39,7 @@ export function App() {
 
   return (
     <div className="flex min-h-svh flex-col">
-      <Header appName={appJson.name} page={page} onPage={go} />
+      <Header appName={appJson.name} page={page} onPage={(p) => go(p)} />
       <main className={cn('flex-1 pb-[max(1.5rem,env(safe-area-inset-bottom))]', reading && 'bg-header text-header-foreground flex flex-col')}>
         {error && (
           <Container className="pt-6">
@@ -55,11 +58,11 @@ export function App() {
         ) : checkingIn ? (
           <CheckIn key={checkingIn} journal={journal} start={checkingIn} today={today} change={change} onClose={() => go('week')} />
         ) : page === 'themes' ? (
-          <ThemesPage journal={journal} today={today} change={change} />
+          <ThemesPage at={themeAt} journal={journal} today={today} change={change} />
         ) : page === 'anchors' ? (
           <AnchorsPage journal={journal} today={today} change={change} onRead={read} />
         ) : (
-          <WeekPage journal={journal} today={today} change={change} onCheckIn={setCheckingIn} onRead={read} />
+          <WeekPage journal={journal} today={today} change={change} onCheckIn={setCheckingIn} onRead={read} onThemes={(id) => go('themes', id)} />
         )}
       </main>
     </div>

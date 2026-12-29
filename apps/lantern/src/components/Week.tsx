@@ -1,8 +1,8 @@
-/** The front page: the theme, this week's focuses, and whichever way into the week fits. */
+/** The front page: the year's theme, the shorter ones inside it, this week's focuses, and whichever way into the week fits. */
 import { Alert, Button, Container, Dialog } from '@webecke/ui';
-import { Check, LoaderCircle, Pencil } from 'lucide-react';
+import { ArrowRight, Check, LoaderCircle, Pencil } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { addDays, dayOfWeek, inPlay, weekLabel, weekStart, weeksTouched } from '../../shared/calendar';
+import { addDays, dayOfWeek, inPlay, periodLabel, weekLabel, weekStart, weeksTouched } from '../../shared/calendar';
 import type { Focus, FocusInput, Journal } from '../../shared/types';
 import { useSave, type Change } from '../journal';
 import { ReadButton } from './Anchors';
@@ -19,6 +19,8 @@ interface Props {
   onCheckIn: (start: string) => void;
   /** Opens today's anchors. */
   onRead: () => void;
+  /** Opens Themes, at one of them if it was tapped. */
+  onThemes: (id?: string) => void;
 }
 
 function FocusList({ focuses, onTouch }: { focuses: Focus[]; onTouch?: (f: Focus) => void }) {
@@ -87,7 +89,7 @@ function WeekForm({ start, initial, hasTheme, change, submit, onDone, onCancel }
   );
 }
 
-export function WeekPage({ journal, today, change, onCheckIn, onRead }: Props) {
+export function WeekPage({ journal, today, change, onCheckIn, onRead, onThemes }: Props) {
   const [editing, setEditing] = useState<string | null>(null);
   const [addingTheme, setAddingTheme] = useState(false);
   const [skipped, setSkipped] = useState(false);
@@ -102,11 +104,11 @@ export function WeekPage({ journal, today, change, onCheckIn, onRead }: Props) {
   const lastOpen = !week && weeks.find((w) => w.start === last && !w.checkedInAt);
   const of = (s: string) => focuses.filter((f) => f.weekStart === s);
   const current = inPlay(themes, today);
-  const headline = current.at(-1);
+  // The year's, or the longest there is; the shorter ones are what it means for now.
+  const [headline, ...shorter] = current;
   const lights = headline ? weeksTouched(headline, themes, focuses) : 0;
-  // The shorter theme often leaves these to the longer one.
-  const why = current.filter((t) => t.why).at(-1);
-  const signs = current.filter((t) => t.signs.length).at(-1)?.signs;
+  const why = current.find((t) => t.why);
+  const signs = current.find((t) => t.signs.length)?.signs;
 
   if (!themes.length && !weeks.length && !skipped) {
     return (
@@ -133,14 +135,40 @@ export function WeekPage({ journal, today, change, onCheckIn, onRead }: Props) {
   return (
     <>
       <Scene today={today} lights={lights} wide>
-        {current.length > 1 && <p className="mb-1 opacity-85">{current.slice(0, -1).map((t) => t.name).join(' › ')}</p>}
+        {headline && <p className="mb-1 text-lg opacity-85">{periodLabel(headline.period)}</p>}
         <h2 className="text-4xl font-bold text-balance break-words sm:text-6xl">{headline?.name ?? 'This week'}</h2>
-        <p className="mt-2 opacity-85">{weekLabel(start)}</p>
-        <ReadButton journal={journal} today={today} onRead={onRead} className="mt-4" />
+        <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1">
+          <ReadButton journal={journal} today={today} onRead={onRead} />
+          {themes.length > 0 && (
+            <Button variant="ghost" className="border border-current/40 text-current hover:bg-white/15 hover:text-current" onClick={() => onThemes()}>
+              All themes
+            </Button>
+          )}
+        </div>
       </Scene>
       <Container wide className="relative -mt-6 grid items-start gap-x-12 gap-y-10 pb-8 sm:-mt-10 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <section aria-label="This week">
           <Patch className="flex flex-col gap-8">
+          {shorter.length > 0 && (
+            <ul aria-label="Themes for now" className="-mt-2 border-b pb-4">
+              {shorter.map((t) => (
+                <li key={t.id}>
+                  <button
+                    type="button"
+                    onClick={() => onThemes(t.id)}
+                    className="hover:bg-accent focus-visible:ring-ring/60 -mx-2 flex min-h-11 w-[calc(100%+1rem)] cursor-pointer items-center gap-3 rounded-md px-2 py-2 text-left outline-none focus-visible:ring-[3px]"
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="text-muted-foreground block text-sm">{periodLabel(t.period)}</span>
+                      <span className="font-heading block text-xl font-bold break-words">{t.name}</span>
+                    </span>
+                    <ArrowRight className="text-muted-foreground size-5 shrink-0" aria-hidden />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="text-muted-foreground -mb-5">{headline ? 'This week, ' : ''}{weekLabel(start)}</p>
           {week && !week.checkedInAt && (
             <>
               <FocusList focuses={of(start)} onTouch={(f) => void touching.save(() => change('PUT', `/api/focuses/${f.id}`, { touched: !f.touched }))} />
@@ -213,6 +241,9 @@ export function WeekPage({ journal, today, change, onCheckIn, onRead }: Props) {
                 </section>
               )}
               <Touched count={lights} name={headline.name}>Each one lights a lantern.</Touched>
+              {headline.level !== 'year' && (
+                <Button variant="outline" className="self-start" onClick={() => setAddingTheme(true)}>Pick a theme for the year</Button>
+              )}
             </>
           ) : (
             <section className="flex flex-col gap-3">
