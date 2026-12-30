@@ -3,6 +3,7 @@
 // gate would have signed in.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Person, Quote } from '../shared/quotes';
+import { layOut } from '../src/pictureLayout';
 import { shareMessage } from '../src/share';
 import type { Env } from '../worker/env';
 import worker from '../worker/index';
@@ -246,6 +247,7 @@ describe('Quote Board', () => {
     old.run('q3', 'Uncle Bo', ALEX.id, '2026-03-01T00:00:00.000Z');
     applyMigration(raw, '0002_people_and_dates.sql');
     applyMigration(raw, '0003_share_links.sql');
+    applyMigration(raw, '0004_share_pictures.sql');
     // Pinned by the old code just after the migration ran.
     old.run('q4', 'Late Name', SAM.id, '2026-04-01T00:00:00.000Z');
 
@@ -337,6 +339,80 @@ describe('Quote Board', () => {
       raw.prepare("insert into quotes (id, quote, said_by, color, created_by, created_at) values ('old', 'Hi', 'Late Name', 'mint', ?, '2026-04-01T00:00:00.000Z')").run(SAM.id);
       const { html } = await visit(`/q/${(await share(SAM, 'old')).body.code}`);
       expect(html).toContain('<blockquote>Hi</blockquote><figcaption>— Late Name</figcaption>');
+    });
+
+    describe('preview picture', () => {
+      /** The start of a PNG: signature, then the header with its size. */
+      const png = (width = 1200, height = 630, length = 100) => {
+        const bytes = new Uint8Array(length);
+        bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+        new DataView(bytes.buffer).setUint32(16, width);
+        new DataView(bytes.buffer).setUint32(20, height);
+        return bytes;
+      };
+      async function upload(id: string, body: Uint8Array<ArrayBuffer>, as: Caller = SAM) {
+        const env = { DB: db, ASSETS: assets, WEBECKE_DEV_USER: as === 'anonymous' ? as : JSON.stringify(as) } as unknown as Env;
+        const request = new Request(`http://localhost:8787/api/quotes/${id}/share/picture`, { method: 'PUT', body, headers: { 'content-type': 'image/png' } });
+        return (await worker.fetch!(request as Request<unknown, IncomingRequestCfProperties>, env, ctx)).status;
+      }
+
+      it('shows with the link while it matches the quote, and the icon after an edit', async () => {
+        const { id } = (await pin(SAM)).body;
+        const before = (await share(SAM, id)).body;
+        expect(before.pictured).toBe(false);
+        expect((await visit(`/q/${before.code}`)).html).toContain('/icons/icon-512.png');
+        expect((await visit(`/q/${before.code}.png`)).status).toBe(404);
+
+        expect(await upload(id, png())).toBe(204);
+        expect((await share(ALEX, id)).body.pictured).toBe(true);
+        const { html } = await visit(`/q/${before.code}`);
+        expect(html).toContain(`property="og:image" content="https://quotes.webecke.dev/q/${before.code}.png"`);
+        expect(html).toContain('property="og:title" content="Said by Grandma Jo"');
+        const picture = await visit(`/q/${before.code}.png`);
+        expect(picture.status).toBe(200);
+        expect(picture.headers.get('content-type')).toBe('image/png');
+        expect(picture.headers.get('x-content-type-options')).toBe('nosniff');
+
+        await call(SAM, 'PUT', `/api/quotes/${id}`, { parts: [part('Better', { name: 'Grandma Jo' })] });
+        expect((await visit(`/q/${before.code}.png`)).status).toBe(404);
+        expect((await visit(`/q/${before.code}`)).html).toContain('/icons/icon-512.png');
+        expect((await share(SAM, id)).body.pictured).toBe(false);
+        expect(await upload(id, png())).toBe(204);
+        expect((await visit(`/q/${before.code}.png`)).status).toBe(200);
+      });
+
+      it('goes when the link does', async () => {
+        const { id } = (await pin(SAM)).body;
+        const { code } = (await share(SAM, id)).body;
+        await upload(id, png());
+        await call(SAM, 'DELETE', `/api/quotes/${id}/share`);
+        expect((await visit(`/q/${code}.png`)).status).toBe(404);
+        expect(count('select count(*) as n from share_pictures')).toBe(0);
+      });
+
+      it('takes only a PNG of the right size, from someone signed in, for a quote with a link', async () => {
+        const { id } = (await pin(SAM)).body;
+        expect(await upload(id, png())).toBe(404);
+        await share(SAM, id);
+        const html = new Uint8Array(new TextEncoder().encode('<script>alert(1)</script>'.repeat(5)));
+        for (const bad of [html, new Uint8Array(0), png(1200, 631), png(20000, 630), png(1200, 630, 1_000_001)]) expect(await upload(id, bad)).toBe(400);
+        expect(await upload(id, png(), 'anonymous')).toBe(401);
+        expect(count('select count(*) as n from share_pictures')).toBe(0);
+      });
+
+      it('fits the words: big when short, smaller when long, cut with … when they can\'t fit', () => {
+        const measure = (text: string, size: number) => text.length * size * 0.55;
+        const short = layOut([{ text: 'Hi', name: 'Jo' }], 1000, 450, measure);
+        expect(short.lines.map((l) => l.text)).toEqual(['Hi', '— Jo']);
+        const long = layOut([{ text: 'some words '.repeat(12), name: null }], 1000, 450, measure);
+        expect(long.lines[0]!.size).toBeLessThan(short.lines[0]!.size);
+        const huge = layOut([{ text: 'x'.repeat(300), name: null }, { text: 'some words '.repeat(45), name: 'Jo' }], 1000, 450, measure);
+        expect(huge.lines.at(-1)!.text).toMatch(/…$/);
+        for (const { lines, height } of [short, long, huge]) {
+          expect(height).toBeLessThanOrEqual(450);
+          for (const l of lines) expect(measure(l.text, l.size)).toBeLessThanOrEqual(1000);
+        }
+      });
     });
 
     it('writes the text to send: each part, who said it, then the link', () => {

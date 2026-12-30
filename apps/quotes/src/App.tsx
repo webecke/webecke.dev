@@ -19,6 +19,7 @@ import { QuoteForm } from './components/QuoteForm';
 import { ShareDialog } from './components/ShareDialog';
 import { quoteDate } from './dates';
 import { useNamedPeople } from './people';
+import { drawPicture } from './picture';
 import { shareMessage } from './share';
 
 /** A small, stable tilt from the quote id, between -2° and +2°. */
@@ -96,8 +97,17 @@ export function App() {
     // Only if that quote's dialog is still the one open.
     const update = (result: { code: string | null; error: string | null }) => setSharing((now) => (now?.id === id ? { id, ...result } : now));
     try {
-      const { code, ...next } = await api<Board & { code: string }>(`/api/quotes/${id}/share`, { method: 'POST' });
+      const { code, pictured, ...next } = await api<Board & { code: string; pictured: boolean }>(`/api/quotes/${id}/share`, { method: 'POST' });
       setBoard(next);
+      const quote = next.quotes.find((q) => q.id === id);
+      if (!pictured && quote) {
+        // Before the link can be sent: chats fetch the picture right away, once. Without
+        // one they show the app's icon, so a problem here doesn't stop the share.
+        const typedName = (part: QuotePart) => part.saidBy ?? next.people.find((p) => p.id === part.person)?.name ?? null;
+        await drawPicture(quote.parts.map((p) => ({ text: p.text, name: typedName(p) })), quote.color)
+          .then((body) => api(`/api/quotes/${id}/share/picture`, { method: 'PUT', body, headers: { 'content-type': 'image/png' } }))
+          .catch(() => {});
+      }
       update({ code, error: null });
     } catch (err) {
       update({ code: null, error: (err as Error).message });
