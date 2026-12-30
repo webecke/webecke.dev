@@ -6,7 +6,8 @@
  *   POST   /api/quotes            QuoteInput → Board & { id }
  *   PUT    /api/quotes/:id        QuoteInput; only whoever pinned it
  *   DELETE /api/quotes/:id        only whoever pinned it
- *   POST   /api/quotes/:id/share  → Board & { code }: its public link, made if it has none
+ *   POST   /api/quotes/:id/share  → Board & { code, pictured }: its public link, made if it has none
+ *   PUT    /api/quotes/:id/share/picture  a PNG for chats to show with the link
  *   DELETE /api/quotes/:id/share  turns the link off; only whoever pinned the quote
  *   PATCH  /api/people/:id        { name }: rename
  *   POST   /api/people/:id/link   { userId }: they have an account; their quotes move to it
@@ -30,7 +31,7 @@ import {
   type Speaker,
 } from '../shared/quotes';
 import type { Env } from './env';
-import { newCode } from './share';
+import { hasPicture, newCode, savePicture } from './share';
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -200,7 +201,13 @@ export async function handleApi(request: Request, env: Env, user: WebeckeUser | 
       .bind(newCode(), user.id, new Date().toISOString(), id)
       .run();
     const link = await db.prepare('select code from share_links where quote_id = ?').bind(id).first<{ code: string }>();
-    return link ? json({ code: link.code, ...(await board(db, user)) }) : fail(404, 'That quote is gone.');
+    return link ? json({ code: link.code, pictured: await hasPicture(db, link.code), ...(await board(db, user)) }) : fail(404, 'That quote is gone.');
+  }
+  const picture = pathname.match(/^\/api\/quotes\/([^/]+)\/share\/picture$/);
+  if (picture && method === 'PUT') {
+    const link = await db.prepare('select code from share_links where quote_id = ?').bind(picture[1]!).first<{ code: string }>();
+    if (!link) return fail(404, 'That quote has no link.');
+    return (await savePicture(db, link.code, request)) ? new Response(null, { status: 204 }) : fail(400, 'That picture can’t be used.');
   }
   if (share && method === 'DELETE') {
     const id = share[1]!;

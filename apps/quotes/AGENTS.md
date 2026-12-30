@@ -57,6 +57,10 @@ on first run). Set it to `anonymous` to see the app signed out.
   they aren't stored and signed-out visitors can't look them up; typed-in names show.
 - Whoever pinned the quote can turn its link off. That, or removing the quote, kills the
   link for good; sharing again makes a new one. Editing the quote changes its page.
+- The picture chats show with the link (`/q/<code>.png`, `share_pictures`) is drawn by the
+  sharer's browser (`src/picture.ts`), with the same words and names as the public page.
+  It's used only while it matches the quote: after an edit the link shows the app's icon
+  until someone taps Share again.
 
 ## Phones first, good on desktop too
 

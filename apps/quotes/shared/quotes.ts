@@ -7,6 +7,20 @@ export const MIN_SAID_ON = '1800-01-01';
 export const QUOTE_COLORS = ['yellow', 'pink', 'mint', 'blue', 'peach'] as const;
 export type QuoteColor = (typeof QUOTE_COLORS)[number];
 
+/** The paper colors, for the preview picture. Same as .sticky-note in src/styles.css. */
+export const NOTE_COLORS: Record<QuoteColor, string> = {
+  yellow: '#fff59a',
+  pink: '#ffc9de',
+  mint: '#c8f5d4',
+  blue: '#c5e4ff',
+  peach: '#ffd7b0',
+};
+
+/** The preview picture for a shared quote's link: the shape chats show wide. */
+export const PICTURE_WIDTH = 1200;
+export const PICTURE_HEIGHT = 630;
+export const MAX_PICTURE_BYTES = 1_000_000;
+
 export const COLOR_LABELS: Record<QuoteColor, string> = {
   yellow: 'Yellow',
   pink: 'Pink',
